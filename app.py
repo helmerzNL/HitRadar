@@ -7,6 +7,7 @@ import re
 import sqlite3
 import time
 from contextlib import closing
+from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,6 +18,7 @@ from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 from quart import Quart, abort, jsonify, render_template, request, send_from_directory
 
+from auth import Auth
 from updates import ReleaseCheck
 
 ROOT = Path(__file__).resolve().parent
@@ -101,17 +103,31 @@ def create_app():
     app.config["MAX_CONTENT_LENGTH"] = 8192
     origin = os.environ.get("HITRADAR_ORIGIN", "http://localhost:7272").rstrip("/")
     parsed_origin = urlsplit(origin)
+    if parsed_origin.hostname:
+        try:
+            ip_address(parsed_origin.hostname)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError(
+                "Passkeys require a hostname: set HITRADAR_ORIGIN to HTTPS or local http://localhost."
+            )
     if (
         parsed_origin.path
         or parsed_origin.query
         or parsed_origin.fragment
+        or parsed_origin.username is not None
         or not (
             (parsed_origin.scheme == "https" and parsed_origin.hostname)
-            or (parsed_origin.scheme == "http" and parsed_origin.hostname in {"localhost", "127.0.0.1"})
+            or (parsed_origin.scheme == "http" and parsed_origin.hostname == "localhost")
         )
     ):
         raise RuntimeError("Set HITRADAR_ORIGIN to the public HTTPS origin (HTTP only for localhost).")
     data = Path(os.environ.get("HITRADAR_DATA_DIR", str(ROOT / "data")))
+    auth = Auth(
+        data / "auth.sqlite3", origin, parsed_origin.hostname, os.environ.get("HITRADAR_SETUP_CODE", "")
+    )
+    auth.register_routes(app)
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
         raise RuntimeError("Set DATA_PATH to an absolute folder on the Linux Docker host.")
@@ -141,6 +157,7 @@ def create_app():
             raise RuntimeError(
                 f"Data directory {data} is not writable by HitRadar. Check ownership on the Docker host."
             )
+        await asyncio.to_thread(auth.initialize)
 
     @app.after_request
     async def security_headers(response):
@@ -156,6 +173,16 @@ def create_app():
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
+        signed_in = await auth.signed_in()
+        if not signed_in:
+            owner = await asyncio.to_thread(auth.owner)
+            return await render_template(
+                "login.html",
+                locale=locale,
+                messages=MESSAGES[locale],
+                mode="login" if owner else "setup" if auth.setup_hash else "unconfigured",
+                beta=beta,
+            )
         return await render_template(
             "index.html",
             locale=locale,
@@ -178,6 +205,8 @@ def create_app():
 
     @app.get("/api/update")
     async def update_status():
+        if not await auth.signed_in():
+            abort(401)
         response = jsonify(await asyncio.to_thread(release_check.status))
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -204,6 +233,8 @@ def create_app():
     async def test_push():
         if request.headers.get("Origin") != origin:
             abort(403)
+        if not await auth.signed_in():
+            abort(401)
         if not public_key:
             return jsonify(error="push_not_configured"), 503
         payload = await request.get_json()

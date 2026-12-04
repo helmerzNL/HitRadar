@@ -5,6 +5,19 @@ const copy = byId("copy").dataset;
 const body = document.body.dataset;
 const status = (key) => { byId("push-status").textContent = copy[key]; };
 const show = (id, visible) => { byId(id).hidden = !visible; };
+byId("logout").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/auth/logout", { method: "POST" });
+    if (!response.ok) throw new Error(`Logout: HTTP ${response.status}`);
+    location.reload();
+  } catch (error) {
+    console.warn("Could not sign out", error);
+    byId("logout-status").textContent = button.dataset.error;
+    button.disabled = false;
+  }
+});
 let installPrompt;
 
 window.addEventListener("beforeinstallprompt", (event) => {
