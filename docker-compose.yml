@@ -1,0 +1,19 @@
+services:
+  app:
+    image: ghcr.io/helmerznl/hitradar:${HITRADAR_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      DATA_PATH: ${DATA_PATH:?Set DATA_PATH in .env to an absolute Docker host folder}
+      HITRADAR_TAG: ${HITRADAR_TAG:-latest}
+      HITRADAR_ORIGIN: ${HITRADAR_ORIGIN:?Set HITRADAR_ORIGIN in .env to the public HTTPS origin}
+      HITRADAR_UPDATE_CHECK: ${HITRADAR_UPDATE_CHECK:-true}
+      HITRADAR_VAPID_PRIVATE_KEY: ${HITRADAR_VAPID_PRIVATE_KEY:-}
+      HITRADAR_VAPID_SUBJECT: ${HITRADAR_VAPID_SUBJECT:-}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-7272}:7272"
+    volumes:
+      - type: bind
+        source: ${DATA_PATH:?Set DATA_PATH in .env to an absolute Docker host folder}
+        target: /data
+        bind:
+          create_host_path: false

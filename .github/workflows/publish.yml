@@ -1,0 +1,81 @@
+name: Publish container
+on:
+  push:
+    branches: [beta]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Reviewed release tag, matching docs/releases/<tag>.md
+        required: true
+        type: string
+permissions:
+  contents: write
+  packages: write
+concurrency:
+  group: publish-${{ github.ref }}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the merge-time version bump
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/version.py --base "$BEFORE"
+      - name: Choose image tags
+        id: tags
+        env:
+          IMAGE: ghcr.io/helmerznl/hitradar
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          version="$(cat VERSION)"
+          if [[ "$EVENT" == push ]]; then
+            channel=beta
+            tags="$IMAGE:beta,$IMAGE:beta-${GITHUB_SHA}"
+          elif [[ "$GITHUB_REF" == refs/heads/main && "$TAG" == "v$version" ]]; then
+            channel=latest
+            tags="$IMAGE:latest,$IMAGE:$TAG"
+          elif [[ "$GITHUB_REF" == refs/heads/beta && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ && "$TAG" == "v$version"-beta.* ]]; then
+            channel=beta
+            tags="$IMAGE:$TAG"
+          else
+            echo "Use vX.Y.Z from main or vX.Y.Z-beta.N from beta, matching VERSION." >&2
+            exit 1
+          fi
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            test -s "docs/releases/$TAG.md" || { echo "Add reviewed docs/releases/$TAG.md first." >&2; exit 1; }
+            existing="$(git ls-remote --tags origin "refs/tags/$TAG")"
+            test -z "$existing" || { echo "Tag $TAG already exists; choose a new release version." >&2; exit 1; }
+          fi
+          printf 'channel=%s\ntags=%s\n' "$channel" "$tags" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
+            BUILD_TAG=${{ steps.tags.outputs.channel }}
+      - name: Create GitHub release after the image is available
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          flags=(--latest)
+          if [[ "$TAG" == *-beta.* ]]; then flags=(--prerelease --latest=false); fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file "docs/releases/$TAG.md" "${flags[@]}"

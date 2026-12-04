@@ -1,0 +1,75 @@
+# HitRadar
+
+HitRadar is a self-hosted chart application in development. This foundation provides an installable PWA in six languages,
+opt-in Web Push test notifications and an update notice. Chart import, passkeys/roles and MCP are not in this checkout yet.
+The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
+tracks that scope.
+
+## Local setup
+
+With Python 3.15.2 and uv 0.13.13:
+
+```sh
+uv sync --locked
+uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
+```
+
+Open `http://localhost:7272` and stop with Ctrl+C. `GET /healthz` returns `{"status":"ok"}`;
+`GET /api/version` reports the running version, build and channel.
+
+## Deploy and install
+
+Use a Linux Docker host (amd64 or arm64). Copy `.env.example` to `.env`, set the public HTTPS origin, and create the
+absolute `DATA_PATH` as a directory writable by UID/GID `10001`. Route HTTPS to the host's loopback web port (`7272`
+by default). With a published image available, run `docker compose pull app` and `docker compose up -d --wait app`;
+stop with `docker compose stop app`. To build this checkout before the first image is published, run
+`docker build -t ghcr.io/helmerznl/hitradar:dev .` and set `HITRADAR_TAG=dev` before `docker compose up -d --wait app`.
+Until passkeys and roles are implemented, restrict the HTTPS proxy to trusted users; the update notice is not yet
+gated by an in-app administrator role.
+
+Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
+Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
+the service worker does not cache application responses.
+
+### Web Push
+
+Generate and store a VAPID key once, outside Git:
+
+```sh
+uv run --locked python -c 'import base64; from py_vapid import Vapid; v = Vapid(); v.generate_keys(); print(base64.urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32)).decode().rstrip("="))'
+```
+
+Set the generated text as `HITRADAR_VAPID_PRIVATE_KEY` and set `HITRADAR_VAPID_SUBJECT=mailto:operator@example.com`
+using your own contact. Keep the same key across normal updates. Users enable or disable their device subscription explicitly.
+This foundation sends only test notifications, to supported Apple, Mozilla and Google browser push services. It does not
+keep device endpoints server-side or send chart alerts yet. Reverse proxies must allow 8 KiB request bodies on
+`/api/push/test`; that route is limited to five test sends per minute per installation and a five-second provider timeout.
+
+## Updates and rollback
+
+Stable instances check the latest stable GitHub Release and show a dismissible popup for a newer version, with a link to
+release notes. A dismissal applies to that version on that device. The check sends only a fixed user agent (no instance
+or user data); set `HITRADAR_UPDATE_CHECK=false` to turn it off. Beta does not announce stable builds as an update.
+The popup never pulls or restarts anything. An installed PWA offers a reload separately after the server changes.
+
+1. Note the running version from `/api/version` and save a copy of `.env` off-host. Make sure the previous version is
+   available as a pinned registry image before updating.
+2. Keep `HITRADAR_TAG=latest` for stable, `beta` for beta (with a separate `DATA_PATH`), or set a pinned release tag such
+   as `v0.1.0`. Run `sh scripts/update.sh` from the deployment checkout. The script validates Compose, takes an online
+   SQLite backup if needed, pulls, recreates, waits for health, and reports what is running.
+3. If an update fails, inspect `docker compose logs app`, put the previous tag in `.env`, then run
+   `docker compose pull app` and `docker compose up -d --wait app`. Verify `/api/version` and `/healthz`. Restore data
+   only if required for the version you are returning to.
+
+## Data and backups
+
+One Quart/Hypercorn container serves web and push. Its only database today is the SQLite test-notification rate limit at
+`DATA_PATH/push.sqlite3`. Backups are under `DATA_PATH/backups/`; copy them and the separate `.env` to protected off-host
+storage. To restore, stop the app, preserve the current database, replace it with a chosen backup with UID/GID `10001`,
+and restart. No other app data is written in this foundation.
+
+## Releases
+
+Feature PRs go to `beta`; only promotions go to `main`. CI builds and smoke-tests both Linux architectures.
+Pushes to `beta` publish `beta` and `beta-<sha>`. Use the release workflow with reviewed `docs/releases/<tag>.md`
+to publish an immutable version from `main` (`vX.Y.Z`, also `latest`) or a prerelease from `beta` (`vX.Y.Z-beta.N`).

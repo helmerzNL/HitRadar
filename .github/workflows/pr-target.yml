@@ -1,0 +1,17 @@
+name: Pull request target
+on:
+  pull_request:
+    branches: [main]
+permissions: {}
+jobs:
+  only-from-beta:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$HEAD_REF" != beta || "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]]; then
+            echo "Retarget feature pull requests to beta. Only beta promotes to main." >&2
+            exit 1
+          fi

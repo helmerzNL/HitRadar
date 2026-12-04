@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="/manifest.webmanifest{% if beta %}?channel=beta{% endif %}">
+  <link rel="icon" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <title>HitRadar{% if beta %} beta{% endif %}</title>
+  <script src="/static/theme.js"></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body data-vapid="{{ public_key }}" data-build="{{ build }}">
+  <main>
+    <header>
+      <img src="/static/icon-192.png" width="56" height="56" alt="">
+      <div>
+        <h1>HitRadar{% if beta %} <small>beta</small>{% endif %}</h1>
+        <p>v{{ version }}</p>
+      </div>
+    </header>
+    <nav aria-label="{{ messages.language }}">
+      {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
+      <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
+      {% endfor %}
+    </nav>
+    <section>
+      <h2>{{ messages.install }}</h2>
+      <p>{{ messages.install_help }}</p>
+      <button id="install" type="button" hidden>{{ messages.install }}</button>
+    </section>
+    <section>
+      <h2>{{ messages.push }}</h2>
+      <p id="push-status" aria-live="polite">{{ messages.push_help }}</p>
+      <button id="subscribe" type="button" hidden>{{ messages.enable }}</button>
+      <button id="unsubscribe" type="button" hidden>{{ messages.disable }}</button>
+      <button id="test-push" type="button" hidden>{{ messages.test }}</button>
+    </section>
+    <section id="reload" hidden>
+      <h2>{{ messages.reload_title }}</h2>
+      <button id="reload-now" type="button">{{ messages.reload }}</button>
+    </section>
+    <dialog id="release" aria-labelledby="release-title">
+      <h2 id="release-title">{{ messages.update_title }}</h2>
+      <p>{{ messages.update_help }} <strong id="release-version"></strong></p>
+      <a id="release-link" target="_blank" rel="noopener noreferrer">{{ messages.notes }}</a>
+      <form method="dialog"><button type="submit">{{ messages.later }}</button></form>
+    </dialog>
+    <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
+  </main>
+  <div id="copy" hidden
+       data-push-unavailable="{{ messages.push_unavailable }}"
+       data-push-unconfigured="{{ messages.push_unconfigured }}"
+       data-push-blocked="{{ messages.push_blocked }}"
+       data-push-help="{{ messages.push_help }}"
+       data-push-enabled="{{ messages.push_enabled }}"
+       data-push-error="{{ messages.push_error }}"
+       data-push-sent="{{ messages.push_sent }}"
+       data-push-expired="{{ messages.push_expired }}"
+       data-push-busy="{{ messages.push_busy }}"></div>
+</body>
+</html>
