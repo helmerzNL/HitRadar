@@ -47,10 +47,20 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           build-args: GIT_COMMIT=${{ github.sha }}
           load: true
-          tags: hitradar:ci
-      - run: |
-          docker run -d --name hitradar -p 127.0.0.1:7272:7272 hitradar:ci
-          if ! curl --retry 10 --retry-delay 2 --retry-all-errors --max-time 3 --fail --silent --show-error http://127.0.0.1:7272/healthz; then
-            docker logs hitradar
+          tags: ghcr.io/helmerznl/hitradar:ci
+      - name: Start Compose with a missing data directory
+        env:
+          HITRADAR_TAG: ci
+          HITRADAR_ORIGIN: http://localhost:7272
+          DATA_PATH: ${{ runner.temp }}/hitradar-compose-data
+        run: |
+          test ! -e "$DATA_PATH"
+          if ! docker compose up -d --wait --wait-timeout 60; then
+            docker compose logs
             exit 1
           fi
+          curl --fail --silent --show-error http://127.0.0.1:7272/healthz
+          docker compose exec -T app sh -ec 'test "$(id -u)" = 10001; echo persistent > /data/smoke'
+          docker compose run --rm --no-deps data-init
+          test "$(cat "$DATA_PATH/smoke")" = persistent
+          test "$(stat -c '%u:%g' "$DATA_PATH")" = 10001:10001
