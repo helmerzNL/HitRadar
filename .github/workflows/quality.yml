@@ -28,13 +28,18 @@ jobs:
           BEFORE: ${{ github.event.before }}
       - run: sh -n scripts/update.sh
   image:
-    runs-on: ubuntu-latest
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     strategy:
+      fail-fast: false
       matrix:
-        arch: [amd64, arm64]
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: docker/setup-qemu-action@v4.4.0
       - uses: docker/setup-buildx-action@v4.4.1
       - uses: docker/build-push-action@v7.4.0
         with:
@@ -45,4 +50,7 @@ jobs:
           tags: hitradar:ci
       - run: |
           docker run -d --name hitradar -p 127.0.0.1:7272:7272 hitradar:ci
-          curl --retry 10 --retry-delay 2 --retry-connrefused --fail --silent http://127.0.0.1:7272/healthz
+          if ! curl --retry 10 --retry-delay 2 --retry-all-errors --max-time 3 --fail --silent --show-error http://127.0.0.1:7272/healthz; then
+            docker logs hitradar
+            exit 1
+          fi
