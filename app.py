@@ -137,6 +137,10 @@ def create_app():
     @app.before_serving
     async def create_data_folder():
         await asyncio.to_thread(data.mkdir, parents=True, exist_ok=True)
+        if not os.access(data, os.W_OK | os.X_OK):
+            raise RuntimeError(
+                f"Data directory {data} is not writable by HitRadar. Check ownership on the Docker host."
+            )
 
     @app.after_request
     async def security_headers(response):

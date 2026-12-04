@@ -19,8 +19,11 @@ Open `http://localhost:7272` and stop with Ctrl+C. `GET /healthz` returns `{"sta
 
 ## Deploy and install
 
-Use a Linux Docker host (amd64 or arm64). Copy `.env.example` to `.env`, set the public HTTPS origin, and create the
-absolute `DATA_PATH` as a directory writable by UID/GID `10001`. Route HTTPS to the host's loopback web port (`7272`
+Use a Linux Docker host (amd64 or arm64). Copy `.env.example` to `.env`, set the public HTTPS origin, and set
+`DATA_PATH` to an absolute path on the Docker host, outside the Dockhand checkout (for example `/srv/hitradar-beta`).
+Compose creates a missing directory and initializes its ownership for UID/GID `10001` before the app starts. For an
+existing directory, keep the same path and ensure it is writable by that user; existing data is not re-owned.
+Route HTTPS to the host's loopback web port (`7272`
 by default). With a published image available, run `docker compose pull app` and `docker compose up -d --wait app`;
 stop with `docker compose stop app`. To build this checkout before the first image is published, run
 `docker build -t ghcr.io/helmerznl/hitradar:dev .` and set `HITRADAR_TAG=dev` before `docker compose up -d --wait app`.
