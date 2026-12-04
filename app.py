@@ -1,0 +1,232 @@
+import asyncio
+import base64
+import binascii
+import json
+import os
+import re
+import sqlite3
+import time
+from contextlib import closing
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import requests
+from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, EllipticCurvePublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from py_vapid import Vapid
+from pywebpush import WebPushException, webpush
+from quart import Quart, abort, jsonify, render_template, request, send_from_directory
+
+from updates import ReleaseCheck
+
+ROOT = Path(__file__).resolve().parent
+VERSION = (ROOT / "VERSION").read_text().strip()
+MESSAGES = json.loads((ROOT / "messages.json").read_text(encoding="utf-8"))
+PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
+WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
+
+
+class NoRedirectSession(requests.Session):
+    def post(self, url, **kwargs):
+        return super().post(url, **{**kwargs, "allow_redirects": False})
+
+
+def decode_key(value, length):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", value):
+        raise ValueError("Invalid Web Push key")
+    decoded = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+    if len(decoded) != length:
+        raise ValueError("Invalid Web Push key length")
+    return decoded
+
+
+def validate_subscription(subscription):
+    if not isinstance(subscription, dict):
+        raise TypeError("Missing Web Push subscription")
+    endpoint = subscription.get("endpoint")
+    if (
+        not isinstance(endpoint, str)
+        or not endpoint.isascii()
+        or not 1 <= len(endpoint) <= 2048
+        or any(ord(char) <= 32 or ord(char) == 127 for char in endpoint)
+        or "\\" in endpoint
+    ):
+        raise ValueError("Invalid Web Push endpoint")
+    parsed = urlsplit(endpoint)
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc not in PUSH_HOSTS
+        or not parsed.path.startswith("/")
+        or parsed.fragment
+    ):
+        raise ValueError("Unsupported Web Push service")
+    keys = subscription.get("keys")
+    if not isinstance(keys, dict):
+        raise TypeError("Invalid Web Push public key")
+    EllipticCurvePublicKey.from_encoded_point(SECP256R1(), decode_key(keys.get("p256dh"), 65))
+    decode_key(keys.get("auth"), 16)
+    return {"endpoint": endpoint, "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]}}
+
+
+def reserve_test(database):
+    now = int(time.time())
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("CREATE TABLE IF NOT EXISTS push_tests (sent_at INTEGER NOT NULL)")
+        connection.execute("DELETE FROM push_tests WHERE sent_at <= ?", (now - 60,))
+        if connection.execute("SELECT COUNT(*) FROM push_tests").fetchone()[0] >= 5:
+            return False
+        connection.execute("INSERT INTO push_tests (sent_at) VALUES (?)", (now,))
+        return True
+
+
+def deliver_test(subscription, private_key, subject, text):
+    with NoRedirectSession() as session:
+        response = webpush(
+            subscription,
+            data=json.dumps({"title": "HitRadar", "body": text}),
+            vapid_private_key=private_key,
+            vapid_claims={"sub": subject},
+            content_encoding="aes128gcm",
+            ttl=WEB_PUSH_TTL,
+            headers={"Urgency": "normal", "Topic": "hitradar-test"},
+            timeout=5,
+            requests_session=session,
+        )
+    return response.status_code
+
+
+def create_app():
+    app = Quart(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 8192
+    origin = os.environ.get("HITRADAR_ORIGIN", "http://localhost:7272").rstrip("/")
+    parsed_origin = urlsplit(origin)
+    if (
+        parsed_origin.path
+        or parsed_origin.query
+        or parsed_origin.fragment
+        or not (
+            (parsed_origin.scheme == "https" and parsed_origin.hostname)
+            or (parsed_origin.scheme == "http" and parsed_origin.hostname in {"localhost", "127.0.0.1"})
+        )
+    ):
+        raise RuntimeError("Set HITRADAR_ORIGIN to the public HTTPS origin (HTTP only for localhost).")
+    data = Path(os.environ.get("HITRADAR_DATA_DIR", str(ROOT / "data")))
+    host_data = os.environ.get("DATA_PATH")
+    if host_data is not None and not host_data.startswith("/"):
+        raise RuntimeError("Set DATA_PATH to an absolute folder on the Linux Docker host.")
+    private_key = os.environ.get("HITRADAR_VAPID_PRIVATE_KEY", "")
+    subject = os.environ.get("HITRADAR_VAPID_SUBJECT", "")
+    beta = "beta" in os.environ.get("HITRADAR_TAG", "")
+    build = os.environ.get("HITRADAR_COMMIT") or VERSION
+    release_check = ReleaseCheck(
+        VERSION,
+        not beta
+        and os.environ.get("HITRADAR_UPDATE_CHECK", "true").lower() not in {"false", "off", "no", "0"},
+        app.logger,
+    )
+    public_key = ""
+    if private_key or subject:
+        if not private_key or not subject.startswith(("mailto:", "https://")):
+            raise RuntimeError("Set both HITRADAR_VAPID_PRIVATE_KEY and HITRADAR_VAPID_SUBJECT.")
+        key_bytes = Vapid.from_string(private_key).public_key.public_bytes(
+            Encoding.X962, PublicFormat.UncompressedPoint
+        )
+        public_key = base64.urlsafe_b64encode(key_bytes).decode().rstrip("=")
+
+    @app.before_serving
+    async def create_data_folder():
+        await asyncio.to_thread(data.mkdir, parents=True, exist_ok=True)
+
+    @app.after_request
+    async def security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+            "object-src 'none'; form-action 'self'"
+        )
+        return response
+
+    @app.get("/")
+    async def index():
+        locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
+        if locale not in MESSAGES:
+            locale = "en"
+        return await render_template(
+            "index.html",
+            locale=locale,
+            messages=MESSAGES[locale],
+            public_key=public_key,
+            version=VERSION,
+            beta=beta,
+            build=build,
+        )
+
+    @app.get("/healthz")
+    async def health():
+        return {"status": "ok"}
+
+    @app.get("/api/version")
+    async def version():
+        response = jsonify(version=VERSION, build=build, channel="beta" if beta else "stable")
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/api/update")
+    async def update_status():
+        response = jsonify(await asyncio.to_thread(release_check.status))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/sw.js")
+    async def service_worker():
+        response = await app.make_response(await render_template("sw.js", build=build))
+        response.content_type = "text/javascript"
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        if beta:
+            manifest_data = json.loads((ROOT / "static" / "manifest.webmanifest").read_text(encoding="utf-8"))
+            response = jsonify({**manifest_data, "name": "HitRadar beta", "short_name": "HitRadar beta"})
+            response.content_type = "application/manifest+json"
+            return response
+        return await send_from_directory(
+            app.static_folder, "manifest.webmanifest", mimetype="application/manifest+json"
+        )
+
+    @app.post("/api/push/test")
+    async def test_push():
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        if not public_key:
+            return jsonify(error="push_not_configured"), 503
+        payload = await request.get_json()
+        try:
+            subscription = validate_subscription(
+                payload.get("subscription") if isinstance(payload, dict) else None
+            )
+            locale = payload.get("locale")
+            text = MESSAGES[locale if isinstance(locale, str) and locale in MESSAGES else "en"]["test_body"]
+        except ValueError, TypeError, binascii.Error:
+            return jsonify(error="invalid_subscription"), 400
+        if not await asyncio.to_thread(reserve_test, data / "push.sqlite3"):
+            return jsonify(error="try_again_later"), 429
+        try:
+            status = await asyncio.to_thread(deliver_test, subscription, private_key, subject, text)
+        except WebPushException as error:
+            status = error.response.status_code if error.response is not None else None
+        except requests.RequestException:
+            status = None
+        if status in {404, 410}:
+            return jsonify(error="subscription_expired"), 410
+        if status is None or not 200 <= status < 300:
+            app.logger.warning("Web Push provider did not accept the test notification (status %s)", status)
+            return jsonify(error="delivery_failed"), 502
+        return "", 204
+
+    return app
+
+
+app = create_app()
