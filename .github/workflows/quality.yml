@@ -2,7 +2,7 @@ name: Quality
 on:
   pull_request:
   push:
-    branches: [beta]
+    branches: ['**']
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
         run: uv run --locked python scripts/version.py --base "$BASE_SHA"
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      - if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+      - if: github.event_name == 'push' && github.ref_name == 'beta' && github.event.before != '0000000000000000000000000000000000000000'
         run: uv run --locked python scripts/version.py --base "$BEFORE"
         env:
           BEFORE: ${{ github.event.before }}

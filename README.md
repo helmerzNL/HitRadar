@@ -70,6 +70,11 @@ and restart. No other app data is written in this foundation.
 
 ## Releases
 
-Feature PRs go to `beta`; only promotions go to `main`. CI builds and smoke-tests both Linux architectures.
-Pushes to `beta` publish `beta` and `beta-<sha>`. Use the release workflow with reviewed `docs/releases/<tag>.md`
+Feature PRs go to `beta`; only promotions go to `main`. Every branch push and pull request builds and smoke-tests
+Docker images for `linux/amd64` and `linux/arm64`. Validation builds are not published. Only pushes to `beta`
+automatically publish to GHCR (`beta` and `beta-<sha>`).
+
+For each version bump, write `docs/releases/vX.Y.Z.md` with `## Nederlands` and `## English` sections. CI checks
+that both sections contain notes. Run the publish workflow manually with reviewed `docs/releases/<tag>.md`
 to publish an immutable version from `main` (`vX.Y.Z`, also `latest`) or a prerelease from `beta` (`vX.Y.Z-beta.N`).
+Both languages are required for each release tag, and the same Markdown is used in the GitHub Release.

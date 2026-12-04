@@ -49,7 +49,7 @@ jobs:
             exit 1
           fi
           if [[ "$EVENT" == workflow_dispatch ]]; then
-            test -s "docs/releases/$TAG.md" || { echo "Add reviewed docs/releases/$TAG.md first." >&2; exit 1; }
+            python3 scripts/release_notes.py "docs/releases/$TAG.md"
             existing="$(git ls-remote --tags origin "refs/tags/$TAG")"
             test -z "$existing" || { echo "Tag $TAG already exists; choose a new release version." >&2; exit 1; }
           fi

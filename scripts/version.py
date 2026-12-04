@@ -4,6 +4,8 @@ import subprocess
 import tomllib
 from pathlib import Path
 
+from release_notes import require_bilingual_notes
+
 ROOT = Path(__file__).resolve().parents[1]
 PROTECTED = (".github/workflows/", ".githooks/", "scripts/", "static/", "templates/", "tests/")
 RUNTIME_FILES = {
@@ -94,6 +96,17 @@ def main():
         or content("VERSION").strip() != lock_version
     ):
         raise SystemExit("Sync VERSION with pyproject.toml and run `uv lock`, then stage the three files.")
+    notes = f"docs/releases/v{content('VERSION').strip()}.md"
+    if args.staged:
+        notes_exist = (
+            subprocess.run(
+                ["git", "cat-file", "-e", f":{notes}"], cwd=ROOT, capture_output=True, check=False
+            ).returncode
+            == 0
+        )
+    else:
+        notes_exist = (ROOT / notes).is_file()
+    require_bilingual_notes(content(notes) if notes in changed and notes_exist else "", notes)
 
 
 if __name__ == "__main__":
