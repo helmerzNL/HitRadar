@@ -4,6 +4,7 @@ import json
 import re
 import threading
 import time
+from datetime import date
 from html.parser import HTMLParser
 
 import requests
@@ -150,7 +151,7 @@ class Sources:
             for edition in chart["allCmsChartEditions"]:
                 year = int(edition["chartDate"][:4])
                 slug = edition["slug"]
-                if year >= 1999 and re.fullmatch(r"[a-z0-9-]+", slug):
+                if 1999 <= year <= date.today().year + 1 and re.fullmatch(r"[a-z0-9-]+", slug):
                     editions[year] = slug
             if not editions:
                 raise ImportProblem("source_layout")
@@ -158,7 +159,11 @@ class Sources:
         else:
             title = "".join(page(self.download(f"{TOP40}/top40")).title)
             match = re.fullmatch(r"Top 40-lijst van week (\d{1,2}), (\d{4})", title.strip())
-            if not match or not 1 <= int(match[1]) <= 53 or int(match[2]) < 1965:
+            if (
+                not match
+                or not 1 <= int(match[1]) <= 53
+                or not 1965 <= int(match[2]) <= date.today().year + 1
+            ):
                 raise ImportProblem("source_layout")
             catalog = {
                 "chart": "Top 40",

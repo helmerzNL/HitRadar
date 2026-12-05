@@ -22,7 +22,7 @@ from quart import Quart, abort, jsonify, render_template, request, send_from_dir
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
-from import_jobs import ITEM_LIMIT, ImportJobs
+from import_jobs import ImportJobs
 from mcp_http import MESSAGES as MCP_MESSAGES
 from mcp_http import register_routes as register_mcp_routes
 from sources import Sources
@@ -460,6 +460,8 @@ def create_app():
             "batch_missing": 404,
             "batch_full": 409,
             "batch_state": 409,
+            "source_unavailable": 502,
+            "source_layout": 502,
         }.get(str(error), 400)
 
     async def job_owner():
@@ -473,6 +475,19 @@ def create_app():
         if jobs.worker.done():
             return jsonify(error="failure"), 503
         return jsonify(await asyncio.to_thread(jobs.list, owner))
+
+    @app.get("/api/charts/jobs/<identifier>")
+    async def import_job_page(identifier):
+        owner = await job_owner()
+        if jobs.worker.done():
+            return jsonify(error="failure"), 503
+        try:
+            offset = request.args.get("offset", "0")
+            if not offset.isascii() or not offset.isdecimal() or len(offset) > 6:
+                raise ImportProblem("edition")
+            return jsonify((await asyncio.to_thread(jobs.list, owner, identifier, int(offset)))[0])
+        except ImportProblem as error:
+            return job_error(error)
 
     @app.post("/api/charts/jobs")
     async def create_import_job():
@@ -491,14 +506,23 @@ def create_app():
                     raise ImportProblem("edition")
                 start, end = payload["year_from"], payload["year_to"]
                 first, last = (payload["week_from"], payload["week_to"]) if source == "top40" else (0, 0)
-                if (
-                    not (1965 if source == "top40" else 1999) <= start <= end <= 9999
-                    or (source == "top40" and not 1 <= first <= last <= 53)
-                    or (end - start + 1) * (last - first + 1) > ITEM_LIMIT
+                if not (1965 if source == "top40" else 1999) <= start <= end <= 9999 or (
+                    source == "top40" and not 1 <= first <= last <= 53
                 ):
                     raise ImportProblem("edition")
+                catalog = await asyncio.to_thread(sources.catalog, source)
+                if start not in catalog["years"] or end not in catalog["years"]:
+                    raise ImportProblem("edition")
                 for year in range(start, end + 1):
+                    if year not in catalog["years"]:
+                        continue
                     for week in range(first, last + 1):
+                        if (
+                            source == "top40"
+                            and year == catalog["years"][-1]
+                            and week > catalog["latest_week"]
+                        ):
+                            continue
                         items.append(
                             {
                                 "source": source,
@@ -508,6 +532,8 @@ def create_app():
                                 "preview_only": payload.get("preview_only", False),
                             }
                         )
+                if not items:
+                    raise ImportProblem("edition")
             identifier = await asyncio.to_thread(jobs.create, owner, payload["kind"], items)
             return jsonify(id=identifier), 201
         except ImportProblem as error:

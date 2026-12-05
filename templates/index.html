@@ -47,6 +47,13 @@
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
             {{ account_copy.settings }}
           </a>
+          <div id="reload" hidden>
+            <p class="user-menu__status" role="status">{{ messages.reload_title }}</p>
+            <button class="user-menu__item" id="reload-now" type="button">
+              <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/></svg>
+              {{ messages.reload }}
+            </button>
+          </div>
           <div class="user-menu__separator"></div>
           <button class="user-menu__item" id="logout" type="button" data-error="{{ messages.auth_failed }}">
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
@@ -72,10 +79,6 @@
   </nav>
   <main class="page" id="main-content" tabindex="-1">
     {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% else %}{% include "charts.html" %}{% endif %}
-    <section class="box" id="reload" hidden>
-      <h2>{{ messages.reload_title }}</h2>
-      <button id="reload-now" type="button">{{ messages.reload }}</button>
-    </section>
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
   </main>
   </div>

@@ -115,6 +115,16 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
     member = asyncio.run(check(False))
     assert member["/import"][0] in {401, 403}
     assert 'href="/import?lang=' not in member["/"][1]
+    for status, html in (*pages.values(), *member.values()):
+        if status != 200:
+            continue
+        menu = html.split('<details class="profile-menu"', 1)[1].split("</details>", 1)[0]
+        main = html.split('<main class="page"', 1)[1].split("</main>", 1)[0]
+        assert '<div id="reload" hidden>' in menu
+        assert 'id="reload-now"' in menu
+        assert 'id="reload"' not in main
+        assert 'id="reload-now"' not in main
+        assert html.count('id="reload-now"') == 1
 
 
 def test_spotlight_pages_keep_real_track_identity_and_accessible_controls(monkeypatch, tmp_path):
