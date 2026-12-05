@@ -528,5 +528,8 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .artist-places td { padding: 6px 12px; border-bottom: 1px solid var(--border); }
 .artist-places tr:last-child td { border-bottom: 0; }
 .artist-places__position { font-weight: 700; font-variant-numeric: tabular-nums; }
+.track-hero .cover { width: 160px; height: 160px; }
+.track-hero .play-button { width: 64px; height: 64px; }
+.track-hero h1 { font-size: 1.6rem; overflow-wrap: anywhere; }
 .artist-track__links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-md); }
 @media (max-width: 560px) { .artist-grid { grid-template-columns: 1fr; } .artist-photo { width: 120px; height: 120px; } }

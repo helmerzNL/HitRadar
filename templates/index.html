@@ -10,7 +10,7 @@
   <title>HitRadar{% if beta %} beta{% endif %}</title>
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
-  <script src="/static/{{ 'artist' if artist else 'charts' }}.js?v={{ asset_version }}" defer></script>
+  <script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
@@ -55,7 +55,7 @@
     </div>
   </header>
   <main class="page">
-    {% if artist %}{% include "artist.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <section class="box" id="reload" hidden>
       <h2>{{ messages.reload_title }}</h2>
       <button id="reload-now" type="button">{{ messages.reload }}</button>

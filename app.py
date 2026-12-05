@@ -194,9 +194,13 @@ def create_app():
 
     @app.after_request
     async def prevent_app_cache(response):
-        if request.path in {"/", "/artist", "/sw.js", "/manifest.webmanifest"} or request.path.startswith(
-            ("/api/charts", "/static/")
-        ):
+        if request.path in {
+            "/",
+            "/artist",
+            "/track",
+            "/sw.js",
+            "/manifest.webmanifest",
+        } or request.path.startswith(("/api/charts", "/static/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -222,7 +226,15 @@ def create_app():
             abort(404)
         return await home(name)
 
-    async def home(artist=None):
+    @app.get("/track")
+    async def track_page():
+        track_id = request.args.get("id", "")
+        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(charts.track, track_id)
+        if not track:
+            abort(404)
+        return await home(track={**track, "id": track_id})
+
+    async def home(artist=None, track=None):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
@@ -256,6 +268,7 @@ def create_app():
             beta=beta,
             build=build,
             artist=artist,
+            track=track,
         )
 
     @app.get("/api/charts")
@@ -294,7 +307,7 @@ def create_app():
         if (
             len(query) > 100
             or (chart and not re.fullmatch(r"[a-f0-9]{32}", chart))
-            or sort not in {"title", "artist", "chart", "year", "week", "position"}
+            or sort not in {"title", "artist", "editions", "year", "position"}
             or direction not in {"asc", "desc"}
             or not re.fullmatch(r"[0-9]{1,9}", offset)
         ):
@@ -363,6 +376,16 @@ def create_app():
         if not name or len(name) > 200:
             abort(400)
         return jsonify(await asyncio.to_thread(lookup.image, name))
+
+    @app.get("/api/tracks/<track_id>/stats")
+    async def track_stats(track_id):
+        await auth.require_account()
+        stats = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(
+            charts.track_stats, track_id
+        )
+        if not stats:
+            abort(404)
+        return jsonify(stats)
 
     @app.get("/api/tracks/<track_id>/listen")
     async def track_listen(track_id):
