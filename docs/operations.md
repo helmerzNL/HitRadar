@@ -122,10 +122,13 @@ Both languages are required for each release tag, and the same Markdown is used 
 
 ## Import charts
 
-After signing in as the owner, drop or select up to 20 files. For each file, enter a chart name and year, plus a week
-for weekly editions (ISO weeks, except Top 40, which uses its own numbered chart weeks). Click **Preview**,
-then check the first 20 rows and the total. **Import** appears only after
-a successful preview. Each file is validated in full before any entries are saved. A chart appearance is linked
+After signing in as the owner, drop or select up to 60 files. Optional shared chart/year fields fill uploads without
+edition metadata; filenames such as `Top 40-2025-week-01.csv` prefill chart, year and week. Check these fields before
+choosing **Import in one go**. Weeks use ISO numbering except Top 40, which uses its own numbered chart weeks.
+Complete CSV/Excel lists named Top 40, Top 2000 or Top 4000 can be saved automatically. Unknown chart lengths,
+missing positions, inconsistent annual/weekly metadata and PDF extraction require review. Invalid files show an
+error and are not saved. Each review shows up to 20 rows, the total and the reason; **Import** confirms that file.
+Manual **Preview** remains available. Each file is validated in full before any entries are saved. A chart appearance is linked
 to its chart edition (year and optional week); a track can appear in more than one edition. The home table
 filters as you type, with chart, year and week filters and sorting. A week range only matches weekly editions.
 
@@ -143,13 +146,19 @@ into batches. Top 2000 years are discovered from the official NPO Radio 2 page (
 Top 40 uses the official weekly archive from 1965 through the latest published year/week.
 Week 53 is allowed when published, even in a year without ISO week 53. Missing weeks are reported separately.
 
-**Fetch previews** does not write chart data. Each edition must have every unique position from 1–2000 or 1–40
-before it becomes importable. Each preview shows position, artist, title, chart, year and week, with an official
-source link. Review the previews, then import each edition or use **Import all ready editions**.
-The exact validated download is retained in the browser as CSV and sent through the normal file import route;
-confirming never re-downloads a potentially changed chart. Reloading the page discards unsaved previews.
-Reimporting updates the same chart/year/week instead of creating duplicates. Failed editions are never saved
-and do not prevent successful previews of other editions; their error and remove button remain visible.
+**Import in one go** fetches, validates and saves each complete new edition without a separate preview click.
+Each edition must contain every unique position from 1–2000 or 1–40. Existing editions are never automatically
+overwritten, even by concurrent imports: they are offered for review. **Preview everything first** preserves the
+read-only workflow. Reviews show position, artist, title, chart, year and week with an official source link.
+The exact validated download is retained as CSV in the browser; confirmation does not download it again.
+Reloading discards unsaved reviews, but completed editions remain in SQLite.
+Confirmed reimports update the same chart/year/week instead of creating duplicates. Failed editions are never
+saved and do not prevent other editions from being processed; their errors remain visible.
+
+Both source and file batches show actual completed editions, imported entries, reviews and failures in a
+responsive progress panel with animated documents, chart rankings and an equalizer. Reduced-motion preferences
+disable the animation. **Stop after this edition** finishes the in-flight request before stopping, so completed
+imports remain saved. Keep the page open while importing; this is not a server-side background job.
 
 Only fixed HTTPS NPO/Top 40 endpoints are requested; arbitrary URLs and redirects are not supported.
 Requests send a fixed HitRadar user agent and selected edition identifiers, never account or library data.

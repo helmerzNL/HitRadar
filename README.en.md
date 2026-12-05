@@ -46,12 +46,12 @@ each track and artist performed over the years. For chart lovers who host the ap
 
 ## What can it do?
 
-- **Import charts** – drop up to 20 files at once (PDF, XLS, XLSX or CSV). For each file you set the chart name, the
-  year and optionally the week, check a preview, then import. Charts are not hard-coded: Top 2000, Top 4000, Top 40
+- **Import charts** – drop up to 60 files at once (PDF, XLS, XLSX or CSV) and import with one bulk action.
+  Shared fields and recognizable filenames fill the edition; uncertain lists require review. Charts are not hard-coded: Top 2000, Top 4000, Top 40
   or your own list all work.
 - **Fetch official sources** – select Top 2000 years from 1999 or Top 40 years/weeks from 1965.
-  Fetch up to 60 editions per batch, review the previews and import individually or all at once.
-  Missing editions have their own error; existing editions are not duplicated.
+  Import up to 60 editions with one action and an animated progress bar, or choose to preview everything first.
+  Missing editions have their own error; existing editions are updated only after review.
 - **One library** – every track appears once, with all of its chart entries. Search by artist or title and filter by
   chart, years and weeks.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.

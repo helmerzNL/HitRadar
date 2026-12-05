@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/static/import.css">
 <section class="box import-panel" id="chart-import" aria-labelledby="import-title">
   <h1 id="import-title">{{ charts.import }}</h1>
   <div class="import-body">
@@ -15,18 +16,53 @@
       <p id="chart-week-help" hidden>{{ charts.source_week_help }}</p>
       <p id="chart-range-summary" role="status"></p>
       <p id="chart-range-notice" role="status"></p>
-      <div class="actions"><button type="submit" disabled>{{ charts.source_fetch }}</button></div>
+      <div class="actions">
+        <button type="submit" disabled>{{ charts.bulk_import }}</button>
+        <label class="source-preview-option"><input name="preview_only" type="checkbox"> {{ charts.preview_only }}</label>
+      </div>
       <p id="chart-source-status" role="status"></p>
     </form>
+    <section id="chart-progress" class="import-progress" hidden aria-labelledby="chart-progress-title" aria-busy="false">
+      <div class="import-visual" aria-hidden="true">
+        <div class="import-doc import-doc-one"><span>♪</span><i></i><i></i><i></i></div>
+        <div class="import-doc import-doc-two"><span>♫</span><i></i><i></i><i></i></div>
+        <div class="import-ranking"><span>1 <i></i></span><span>2 <i></i></span><span>3 <i></i></span></div>
+        <div class="import-equalizer"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <div class="import-progress-body">
+        <h2 id="chart-progress-title">{{ charts.bulk_import }}</h2>
+        <p id="chart-progress-current"></p>
+        <div class="import-progress-meter">
+          <progress id="chart-progress-bar" value="0" max="1" aria-labelledby="chart-progress-title"></progress>
+          <strong id="chart-progress-count">0 / 0</strong>
+        </div>
+        <p id="chart-progress-summary" role="status" aria-live="polite" aria-atomic="true"></p>
+        <button id="chart-batch-stop" type="button" class="secondary">{{ charts.batch_stop }}</button>
+      </div>
+    </section>
     <p>{{ charts.help }}</p>
+    <div class="chart-file" id="chart-upload-defaults">
+      <p>{{ charts.upload_defaults }}</p>
+      <div class="fields">
+        <label>{{ charts.chart }} <input id="chart-default-name" maxlength="100" list="chart-names"></label>
+        <label>{{ charts.year }} <input id="chart-default-year" type="number" min="1900" max="9999"></label>
+      </div>
+    </div>
     <label id="chart-drop" class="drop-zone" for="chart-files">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
       {{ charts.choose }}
     </label>
     <input id="chart-files" type="file" accept=".csv,.xls,.xlsx,.pdf" multiple>
     <p id="chart-queue-status" role="status"></p>
-    <div class="actions"><button id="chart-save-all" type="button" hidden>{{ charts.save_ready }}</button></div>
+    <div class="actions">
+      <button id="chart-auto-all" type="button" hidden>{{ charts.bulk_import }}</button>
+      <button id="chart-save-all" type="button" hidden>{{ charts.save_ready }}</button>
+    </div>
     <div id="chart-queue"></div>
+    <details id="chart-completed" class="contents" hidden>
+      <summary id="chart-completed-title"></summary>
+      <div id="chart-completed-list"></div>
+    </details>
   </div>
   <template id="chart-file-template">
     <form class="chart-file">

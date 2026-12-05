@@ -259,6 +259,19 @@ def edition_fields(form):
     return chart, year, int(week or 0)
 
 
+def import_review_reason(chart, week, filename, rows):
+    expected = {"top 40": 40, "top 2000": 2000, "top 4000": 4000}.get(key(chart))
+    if expected is None:
+        return "review_unknown"
+    if (key(chart) == "top 40") != bool(week):
+        return "review_metadata"
+    if [row["position"] for row in rows] != list(range(1, expected + 1)):
+        return "review_incomplete"
+    if Path(filename).suffix.lower() == ".pdf":
+        return "review_pdf"
+    return None
+
+
 class Charts:
     def __init__(self, path):
         self.path = path
@@ -292,9 +305,18 @@ class Charts:
                 CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
             """)
 
-    def save(self, chart, year, week, rows):
+    def save(self, chart, year, week, rows, *, only_new=False):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if (
+                only_new
+                and db.execute(
+                    """SELECT 1 FROM editions JOIN charts ON charts.id = editions.chart_id
+                WHERE charts.name_key = ? AND year = ? AND week = ?""",
+                    (key(chart), year, week),
+                ).fetchone()
+            ):
+                raise ImportProblem("review_existing")
             db.execute(
                 "INSERT INTO charts VALUES (?, ?, ?) ON CONFLICT(name_key) DO NOTHING",
                 (uuid4().hex, chart, key(chart)),
