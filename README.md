@@ -56,6 +56,7 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
 - **Hitlijstenoverzicht** – logo's, aantallen edities, geïmporteerde periodes en landen op een aparte pagina Hitlijsten.
+  Klik op een hitlijst voor alle edities. Filter op land wanneer hitlijsten uit meerdere landen aanwezig zijn.
   De eigenaar kan weergavenamen, omschrijvingen, landen en logo's aanpassen, of na een extra bevestiging een
   hitlijst met alle bijbehorende edities verwijderen.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
@@ -89,6 +90,13 @@ Open als eigenaar **Hitlijsten importeren** en kies hoe je de edities wilt aanle
 3. Klik op **Alles in één keer importeren**. Volledige nieuwe edities uit officiële bronnen worden direct
    opgeslagen. Bij eigen CSV-/Excel-bestanden geldt dat voor Top 40, Top 2000 en Top 4000 met de verwachte
    volledige reeks posities en een passende jaar-/weekkoppeling.
+
+**Billboard Hot 100:** kies **Billboard Hot 100 · UTData**, een begin- en eindchartdatum of
+**Hele beschikbare archief**. HitRadar haalt uitsluitend het [UTData-archief](https://utdata.github.io/rwd-billboard-data/)
+op, maximaal **50 MiB**, en splitst het per chartdatum. Gewone uploads en andere bronresponses blijven maximaal
+4 MiB. Alleen edities met precies 100 unieke posities (1–100) worden opgeslagen; ongeldige edities krijgen een
+foutmelding zonder de rest te stoppen. De chartdatum blijft bewaard; jaar/weekfilters gebruiken het ISO-weekjaar.
+De geselecteerde edities worden op de server klaargezet, zodat hervatten en bevestigen geen nieuwe download vereisen.
 
 Bestaande edities worden automatisch overgeslagen, zonder opgeslagen gegevens te wijzigen.
 PDF’s, onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens blijven ter controle staan. Controleer de preview en kies

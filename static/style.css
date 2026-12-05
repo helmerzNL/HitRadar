@@ -444,6 +444,7 @@ input:focus-visible, select:focus-visible { border-color: var(--primary); outlin
 .chart-icon-button { display: inline-grid; place-items: center; min-width: var(--control-height); min-height: var(--control-height); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 .chart-icon-button svg { width: 24px; height: 24px; fill: currentColor; }
 .chart-import-name { font-size: var(--text-sm); overflow-wrap: anywhere; }
+#chart-country-filter-label { max-width: 20rem; margin-top: 16px; }
 .chart-edit-page { min-width: 0; }
 #chart-edit-form { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 42rem; }
 #chart-edit-form input, #chart-edit-form select, #chart-edit-form textarea { min-width: 0; max-width: 100%; }

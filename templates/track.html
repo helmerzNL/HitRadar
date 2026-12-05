@@ -54,6 +54,7 @@
   <audio id="track-audio" preload="none"></audio>
 </section>
 <div id="chart-copy" hidden
+  data-chart-date="{{ charts.chart_date }}"
   {% for name in ('chart', 'year', 'week', 'position', 'stat_editions', 'stat_charts', 'best', 'average', 'artist_unavailable', 'no_preview', 'now_playing', 'play', 'stop', 'failure', 'chart_journey', 'chart_journey_description', 'first_appearance') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}></div>

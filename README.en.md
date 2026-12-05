@@ -56,6 +56,7 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **One library** – every track appears once, with all of its chart entries. Search by artist or title and filter by
   chart, years and weeks.
 - **Chart overview** – logos, edition counts, imported periods and countries on a separate Charts page.
+  Select a chart to view all its editions. Filter by country when charts from multiple countries are present.
   The owner can edit display names, descriptions, countries and logos, or delete a chart with all its editions
   after an extra confirmation.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
@@ -89,6 +90,13 @@ As the owner, open **Import charts** and choose how to supply the editions:
 3. Click **Import in one go**. Complete new editions from official sources are saved immediately. For uploaded
    CSV/Excel files, this applies to Top 40, Top 2000 and Top 4000 with the expected complete sequence of positions
    and appropriate annual/weekly metadata.
+
+**Billboard Hot 100:** choose **Billboard Hot 100 · UTData**, a start/end chart date or
+**Entire available archive**. HitRadar downloads only the [UTData archive](https://utdata.github.io/rwd-billboard-data/),
+up to **50 MiB**, and splits it by chart date. Ordinary uploads and other source responses remain limited to
+4 MiB. Only editions with exactly 100 unique positions (1–100) are saved; invalid editions fail without stopping
+the rest. The original chart date is preserved; year/week filters use its ISO week-year.
+Selected editions are staged on the server, so resuming or confirming does not require another download.
 
 Existing editions are automatically skipped without changing saved data. PDFs, unknown
 chart lengths, missing positions and unclear edition metadata still require review. Check the preview and choose **Import**, or confirm

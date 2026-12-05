@@ -71,10 +71,15 @@
           stats.charts.map((row) => [row.chart, row.editions, "#" + row.best, row.average, years(row.first_year, row.last_year)]),
         ),
       );
+      const dated = stats.appearances.some((row) => row.chart_date);
       el("track-appearances").replaceChildren(
         table(
-          [copy.chart, copy.year, copy.week, copy.position],
-          stats.appearances.map((row) => [row.chart, row.year, row.week || "–", "#" + row.position]),
+          [copy.chart, copy.year, copy.week, ...(dated ? [copy.chartDate] : []), copy.position],
+          stats.appearances.map((row) => [
+            row.chart, row.year, row.week || "–",
+            ...(dated ? [row.chart_date || "–"] : []),
+            "#" + row.position,
+          ]),
         ),
       );
     })
