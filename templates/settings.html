@@ -2,6 +2,34 @@
   <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
   <h1 id="settings-title">{{ account_copy.settings }}</h1>
   <div class="account-stack">
+      <section class="box appearance-settings" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">{{ account_copy.appearance }}</h2>
+        <p id="appearance-help">{{ account_copy.appearance_help }}</p>
+        <form class="stack" id="appearance-form" aria-describedby="appearance-help">
+          <fieldset>
+            <legend>{{ account_copy.theme_mode }}</legend>
+            <div class="appearance-options">
+              {% for value in ('system', 'light', 'dark') %}
+              <label class="appearance-option"><input type="radio" name="mode" value="{{ value }}"{% if value == 'system' %} checked{% endif %}><span>{{ account_copy['theme_' + value] }}</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{{ account_copy.theme_accent }}</legend>
+            <div class="appearance-options">
+              {% for value in ('rose', 'blue', 'amber') %}
+              <label class="appearance-option"><input type="radio" name="accent" value="{{ value }}"{% if value == 'rose' %} checked{% endif %}><span class="appearance-swatch appearance-swatch--{{ value }}" aria-hidden="true"></span><span>{{ account_copy['theme_' + value] }}</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <label class="check"><input type="checkbox" name="contrast"> {{ account_copy.theme_contrast }}</label>
+          <label class="check"><input type="checkbox" name="reduceMotion"> {{ account_copy.theme_motion }}</label>
+          <p class="muted">{{ account_copy.theme_accessibility }}</p>
+          <div><button class="secondary" id="appearance-reset" type="button">{{ account_copy.theme_reset }}</button></div>
+        </form>
+        <p id="appearance-status" role="status" data-saved="{{ account_copy.theme_saved }}" data-failed="{{ account_copy.theme_failed }}"></p>
+        <noscript><p>{{ account_copy.theme_no_script }}</p></noscript>
+      </section>
       <section class="box">
         <h3>{{ messages.language }}</h3>
         <nav class="lang-switch" aria-label="{{ messages.language }}">

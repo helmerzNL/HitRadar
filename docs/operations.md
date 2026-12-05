@@ -149,6 +149,23 @@ the iTunes Search API for a 30-second preview and cover art, and Deezer for the 
 `/artist` page. Only the artist and track names leave the container. Set
 `HITRADAR_ARTIST_LOOKUP=false` to disable both.
 
+## Appearance and accessibility
+
+Settings offers system/light/dark modes, rose/blue/amber accent palettes, extra contrast and reduced motion.
+Changes apply immediately across the app, including the artist and track Spotlight illustrations. System
+preferences for increased contrast and reduced motion always take precedence; animations never autoplay audio.
+Native radio buttons, labelled checkboxes, visible focus rings and a skip link support keyboard navigation.
+Graphs have accessible descriptions and retain the exact values in the existing chart tables.
+
+Preferences use the `hitradar-appearance` localStorage key on the app's origin. They are shared between tabs
+of that browser, not between accounts or devices, and are not part of database backups. **Restore defaults**
+returns to the system display mode and the rose accent. Clearing site data also clears these preferences.
+If browser storage is blocked or invalid, Settings reports it; changes can still apply to the current page.
+
+Spotlight totals, timelines and chart graphs use imported appearances, not a release date or the artist's
+complete career. A graph shows one chart at a time in imported-edition order; absent editions are not invented.
+Artist photos and cover art retain local SVG fallbacks when lookups are disabled or an image cannot load.
+
 ## Updates and rollback
 
 Stable instances check the latest stable GitHub Release and show a dismissible popup for a newer version, with a link to

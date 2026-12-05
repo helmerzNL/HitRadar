@@ -57,6 +57,10 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
 - **Artiestenpagina** – achtergrondinformatie van [MusicBrainz](https://musicbrainz.org), een artiestfoto, hoezen,
   een fragment van 30 seconden en links naar Spotify, YouTube Music en Apple Music.
+- **Spotlight** – podiumillustraties en een tijdlijn bij artiesten; vinyl, hoesontwerp en een grafiek per hitlijst
+  bij tracks. Statistieken en mijlpalen komen uit je eigen bibliotheek.
+- **Weergave naar wens** – kies in Instellingen systeem/licht/donker, roze/blauw/amber, extra contrast en minder
+  beweging. Je voorkeuren blijven in deze browser op dit apparaat bewaard.
 - **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
 - **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
