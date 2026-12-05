@@ -7,13 +7,16 @@
       <p>{{ charts.source_help }}</p>
       <p id="chart-range-help">{{ charts.source_range_help }}</p>
       <div class="fields">
-        <label>{{ charts.source }} <select name="source"><option value="top2000">Top 2000</option><option value="top40">Top 40</option></select></label>
-        <label>{{ charts.year_from }} <select name="year_from" required aria-describedby="chart-range-help"></select></label>
-        <label>{{ charts.year_to }} <select name="year_to" required aria-describedby="chart-range-help"></select></label>
+        <label>{{ charts.source }} <select name="source"><option value="top2000">Top 2000</option><option value="top40">Top 40</option><option value="billboard">Billboard Hot 100 · UTData</option></select></label>
+        <label class="source-year">{{ charts.year_from }} <select name="year_from" required aria-describedby="chart-range-help"></select></label>
+        <label class="source-year">{{ charts.year_to }} <select name="year_to" required aria-describedby="chart-range-help"></select></label>
+        <label class="source-date" hidden>{{ charts.date_from }} <input name="date_from" type="date" disabled required aria-describedby="chart-billboard-help"></label>
+        <label class="source-date" hidden>{{ charts.date_to }} <input name="date_to" type="date" disabled required aria-describedby="chart-billboard-help"></label>
         <label class="source-week" hidden>{{ charts.week_from }} <input name="week_from" type="number" min="1" max="53" value="1" disabled required aria-describedby="chart-week-help"></label>
         <label class="source-week" hidden>{{ charts.week_to }} <input name="week_to" type="number" min="1" max="53" value="1" disabled required aria-describedby="chart-week-help"></label>
       </div>
       <p id="chart-week-help" hidden>{{ charts.source_week_help }}</p>
+      <p id="chart-billboard-help" hidden>{{ charts.source_billboard_help }}</p>
       <button id="chart-all-weeks" type="button" class="secondary" hidden>{{ charts.source_all_weeks }}</button>
       <p id="chart-range-summary" role="status"></p>
       <p id="chart-range-notice" role="status"></p>
@@ -75,6 +78,7 @@
         <label>{{ charts.chart }} <input name="chart" required maxlength="100" list="chart-names"></label>
         <label>{{ charts.year }} <input name="year" type="number" min="1900" max="9999" required></label>
         <label>{{ charts.week_optional }} <input name="week" type="number" min="1" max="53"></label>
+        <label class="chart-date" hidden>{{ charts.chart_date }} <input name="chart_date" type="date" readonly></label>
       </div>
       <div class="actions">
         <button type="submit">{{ charts.preview }}</button>

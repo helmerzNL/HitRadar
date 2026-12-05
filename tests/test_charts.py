@@ -2,6 +2,7 @@ import asyncio
 import io
 import struct
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import pytest
 from openpyxl import Workbook
@@ -289,6 +290,27 @@ def test_concurrent_auto_imports_cannot_overwrite_the_same_edition(tmp_path):
         results = list(pool.map(save, ["First", "Second"]))
     assert results.count("review_existing") == 1
     assert store.summary()["editions"] == store.summary()["entries"] == 1
+
+
+def test_chart_date_migration_and_reimport_preserve_original_identity(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    rows = [{"position": 1, "artist": "Artist", "title": "Song"}]
+    old = store.save("Other chart", 2020, 1, rows)
+    with closing(store.connect()) as db, db:
+        db.execute("ALTER TABLE editions DROP COLUMN chart_date")
+    store.initialize()
+    store.initialize()
+    assert store.editions()[0]["id"] == old
+    assert store.editions()[0]["chart_date"] is None
+    edition = store.save("Billboard Hot 100", 2020, 53, rows, chart_date="2021-01-02")
+    assert store.save("Billboard Hot 100", 2020, 53, rows) == edition
+    with pytest.raises(ImportProblem, match="edition"):
+        store.save("Billboard Hot 100", 2020, 53, rows, chart_date="2021-01-03")
+    with pytest.raises(ImportProblem, match="edition"):
+        store.save("Billboard Hot 100", 2021, 1, rows, chart_date="2021-01-02")
+    assert next(row for row in store.editions() if row["id"] == edition)["chart_date"] == "2021-01-02"
+    assert store.summary()["editions"] == 2
 
 
 def test_library_groups_editions_per_track_and_track_stats(tmp_path):
