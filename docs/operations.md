@@ -171,7 +171,8 @@ Artist photos and cover art retain local SVG fallbacks when lookups are disabled
 Stable instances check the latest stable GitHub Release and show a dismissible popup for a newer version, with a link to
 release notes. A dismissal applies to that version on that device. The check sends only a fixed user agent (no instance
 or user data); set `HITRADAR_UPDATE_CHECK=false` to turn it off. Beta does not announce stable builds as an update.
-The popup never pulls or restarts anything. An installed PWA offers a reload separately after the server changes.
+The popup never pulls or restarts anything. After the server changes or a new service worker is ready, the profile
+menu offers a reload separately; the notice does not appear below the page content.
 
 1. Note the running version from `/api/version` and save a copy of `.env` off-host. Make sure the previous version is
    available as a pinned registry image before updating.
