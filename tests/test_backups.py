@@ -15,7 +15,7 @@ import app
 import backups
 from auth import digest
 from backups import BackupProblem, Backups, Maintenance
-from charts import FILE_LIMIT
+from charts import FILE_LIMIT, Charts
 from import_jobs import ImportJobs
 
 TOKEN = "x" * 43
@@ -114,6 +114,44 @@ def test_zip_snapshot_round_trip_and_safety_backup(data):
         assert zipped.read("images/cover.webp") == b"changed"
         assert zipped.read("images/new.png") == b"new"
     assert not list(data.glob(".restore-*"))
+
+
+def test_restore_recovers_chart_metadata_logo_and_deleted_editions(data):
+    charts = Charts(data / "charts.sqlite3")
+    edition = charts.save(
+        "Original import name",
+        2026,
+        10,
+        [
+            {"position": 1, "artist": "Example", "title": "Track"},
+        ],
+    )
+    identifier = charts.catalog()[0]["id"]
+    charts.update_chart(identifier, "Visible chart name", "Description\nSecond line", "IT", b"logo-bytes")
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    charts.delete_chart(identifier, {"confirmed": True, "name": "Visible chart name", "editions": 1})
+    assert charts.catalog() == []
+    store.restore(snapshot["name"])
+    restored = charts.catalog()[0]
+    assert (
+        restored["id"],
+        restored["import_name"],
+        restored["name"],
+        restored["description"],
+        restored["country"],
+        restored["editions"],
+    ) == (
+        identifier,
+        "Original import name",
+        "Visible chart name",
+        "Description\nSecond line",
+        "IT",
+        1,
+    )
+    assert charts.chart_logo(identifier) == b"logo-bytes"
+    assert charts.editions()[0]["id"] == edition
+    assert charts.entries(edition, "", 0)["rows"][0]["title"] == "Track"
 
 
 @pytest.mark.parametrize(

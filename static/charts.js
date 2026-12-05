@@ -347,9 +347,12 @@
     const options = new Map(editions.map((row) => [row.chart_id, row.name]));
     if (chart) {
       chart.replaceChildren(chart.options[0], ...Array.from(options, ([id, name]) => new Option(name, id)));
-      if (options.has(selected)) chart.value = selected;
+      const requested = selected || new URLSearchParams(location.search).get("chart");
+      if (options.has(requested)) chart.value = requested;
     }
-    el("chart-names")?.replaceChildren(...Array.from(options.values(), (name) => new Option(name)));
+    el("chart-names")?.replaceChildren(
+      ...Array.from(new Set(editions.map((row) => row.import_name)), (name) => new Option(name)),
+    );
     updateWeekFilter();
     if (search) await loadRows();
   }

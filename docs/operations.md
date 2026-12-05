@@ -51,7 +51,34 @@ Open the profile menu to change your display name or upload a PNG, JPEG or WebP 
 the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
 create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
 Invitations expire after 24 hours. Invited members can browse charts and manage their own profile and passkeys; the
-owner alone can import charts and manage other users.
+owner alone can import and edit charts, delete charts and manage other users.
+
+### Chart overview and management
+
+Open **Charts** next to **Tracks** to see every chart's logo, edition count, imported period and country.
+Periods include the first and last imported year/week; they do not imply that every intervening edition exists.
+Selecting a chart name opens the track library filtered to that chart.
+
+Only the owner sees the MDI pencil and trash actions. The edit page accepts a display name (1–100 characters),
+a description (up to 2,000 characters), an optional ISO 3166-1 country selection and a PNG, JPEG or WebP logo
+(up to 512 KiB). Country names follow the current interface language. Existing charts start with no country;
+no country is guessed. Logos are converted to WebP with transparency preserved and a maximum of 192 × 192 pixels.
+The proxy must allow a 512 KiB logo plus up to 16 KiB of multipart overhead on `/api/charts/catalog/<id>`.
+Leaving the file field empty keeps the logo; the removal checkbox clears it.
+
+Display names do not change the original import name or chart ID. The editor shows the original name:
+continue using it for file imports, including charts from different countries with similar display names.
+Official source imports stay attached to their original chart.
+
+Deletion first warns that the chart, every edition and its entries will be removed permanently.
+The next step requires typing the exact display name. The server enforces owner access and rechecks the name
+and edition count in the deletion transaction; a changed chart requires reloading and confirming again.
+Finish or remove unfinished import batches and pending previews before deletion, so the import worker cannot
+recreate a deleted chart. Other charts, shared tracks and artist information remain intact.
+
+Chart metadata and logo bytes live in `charts.sqlite3` alongside the editions and are covered by the existing
+database backup procedure. Upgrades add the metadata table without replacing existing chart IDs or editions.
+Restore a backup to recover an accidentally deleted chart; there is no undo button.
 
 ### MCP and AI assistants
 

@@ -1,0 +1,8 @@
+<div id="chart-catalog-copy" hidden
+  data-locale="{{ locale }}"
+  data-countries="{{ countries | join(' ') }}"
+  data-owner="{{ 'true' if account.owner else 'false' }}"
+  data-saved="{{ account_copy.saved }}"
+  {% for name in ('stat_editions', 'stat_charts', 'stat_empty', 'artist_country', 'week', 'failure', 'chart_edit', 'chart_period', 'chart_country_none', 'chart_actions', 'chart_delete_title', 'chart_delete_warning', 'chart_delete_final', 'chart_deleted', 'chart_invalid', 'chart_confirmation', 'chart_import_busy', 'chart_logo_size', 'chart_logo_error') %}
+  data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
+  {% endfor %}></div>
