@@ -189,30 +189,62 @@
     card.append(player);
 
     if (track.appearances?.length) {
+      const history = node("section", "artist-track-history");
+      history.setAttribute("aria-label", track.title + " · " + copy.chartJourney);
+      const heading = node("div", "track-history__head");
+      const label = node("label", "", copy.chart);
+      const select = node("select");
+      select.id = "artist-history-" + track.track_id;
+      label.htmlFor = select.id;
+      label.append(select);
+      heading.append(node("h4", "", copy.chartJourney), label);
+      const plot = node("div");
+      history.append(heading, node("p", "muted", copy.chartJourneyHelp), plot);
+      window.HitRadarChartHistory(select, plot, track.appearances, copy, select.id, 360);
+      card.append(history);
+
       const wrap = node("div", "table-wrap");
       wrap.tabIndex = 0;
       wrap.setAttribute("role", "region");
-      wrap.setAttribute("aria-label", track.title + " · " + copy.statEntries);
+      wrap.setAttribute("aria-label", track.title + " · " + copy.allAppearances);
       const table = node("table", "artist-places");
-      const head = node("tr");
+      table.append(node("caption", "", copy.allAppearances + " · " + track.title));
+      const head = table.createTHead().insertRow();
       for (const label of [copy.chart, copy.year, copy.week, copy.position]) {
         const cell = node("th", "", label);
         cell.scope = "col";
         head.append(cell);
       }
-      table.append(head);
-      for (const place of track.appearances) {
-        const row = node("tr");
-        row.append(
-          node("td", "", place.chart),
-          node("td", "", String(place.year)),
-          node("td", "", place.week ? String(place.week) : "–"),
-          node("td", "artist-places__position", "#" + place.position),
-        );
-        table.append(row);
+      const body = table.createTBody();
+      body.id = "artist-places-" + track.track_id;
+      const controls = node("div", "artist-places-controls");
+      const count = node("p", "muted");
+      count.setAttribute("role", "status");
+      const more = node("button", "secondary", copy.more);
+      more.type = "button";
+      more.setAttribute("aria-label", copy.more + " · " + track.title);
+      more.setAttribute("aria-controls", body.id);
+      more.hidden = track.appearances.length <= 10;
+      let shown = 0;
+      function showMore() {
+        for (const place of track.appearances.slice(shown, shown + 10)) {
+          const row = body.insertRow();
+          row.append(
+            node("td", "", place.chart),
+            node("td", "", String(place.year)),
+            node("td", "", place.week ? String(place.week) : "–"),
+            node("td", "artist-places__position", "#" + place.position),
+          );
+        }
+        shown = body.rows.length;
+        count.textContent = copy.entriesShown.replace("{shown}", String(shown)).replace("{total}", String(track.appearances.length));
+        more.disabled = shown === track.appearances.length;
       }
+      more.addEventListener("click", showMore);
+      showMore();
+      controls.append(count, more);
       wrap.append(table);
-      card.append(wrap);
+      card.append(wrap, controls);
     }
 
     const links = node("div", "artist-track__links");

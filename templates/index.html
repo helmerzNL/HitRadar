@@ -10,6 +10,7 @@
   <title>HitRadar{% if beta %} beta{% endif %}</title>
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
+  {% if artist or track %}<script src="/static/chart_history.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}

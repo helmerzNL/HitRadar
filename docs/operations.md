@@ -164,6 +164,11 @@ If browser storage is blocked or invalid, Settings reports it; changes can still
 
 Spotlight totals, timelines and chart graphs use imported appearances, not a release date or the artist's
 complete career. A graph shows one chart at a time in imported-edition order; absent editions are not invented.
+Each track card on an artist page also has this graph and its own chart selector. Its table initially shows
+at most ten appearances; **Show more** adds the next ten without truncating the graph or changing another card.
+The displayed count is announced to assistive technology; the button becomes disabled after the last batch.
+Hovering a plotted point shows a native tooltip with the chart name, year, week when applicable and exact
+position. The same text labels the point; the tables retain the values without requiring hover.
 Artist photos and cover art retain local SVG fallbacks when lookups are disabled or an image cannot load.
 
 ## Updates and rollback
