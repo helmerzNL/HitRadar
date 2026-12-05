@@ -21,7 +21,7 @@ from quart import Quart, abort, jsonify, render_template, request, send_from_dir
 
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
-from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, parse_file
+from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
 from mcp_http import MESSAGES as MCP_MESSAGES
 from mcp_http import register_routes as register_mcp_routes
 from sources import Sources
@@ -353,7 +353,7 @@ def create_app():
             await asyncio.to_thread(charts.library, filters, sort, direction == "desc", int(offset))
         )
 
-    @app.post("/api/charts/import/<any(preview,save):action>")
+    @app.post("/api/charts/import/<any(preview,save,auto):action>")
     async def chart_import(action):
         if request.headers.get("Origin") != origin:
             abort(403)
@@ -367,6 +367,17 @@ def create_app():
             async with import_lock:
                 content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
                 rows = await asyncio.to_thread(parse_file, upload.filename, content)
+            reason = None
+            if action == "auto":
+                reason = import_review_reason(fields[0], fields[2], upload.filename, rows)
+                if reason is None:
+                    try:
+                        edition = await asyncio.to_thread(charts.save, *fields, rows, only_new=True)
+                        return jsonify(state="saved", edition=edition, count=len(rows))
+                    except ImportProblem as error:
+                        if str(error) != "review_existing":
+                            raise
+                        reason = str(error)
             if action == "save":
                 edition = await asyncio.to_thread(charts.save, *fields, rows)
                 return jsonify(edition=edition, count=len(rows))
@@ -374,7 +385,10 @@ def create_app():
             return jsonify(error=str(error), row=error.row), 400
         chart, year, week = fields
         return jsonify(
-            rows=[{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]], count=len(rows)
+            rows=[{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]],
+            count=len(rows),
+            state="review" if reason else "preview",
+            reason=reason,
         )
 
     @app.route("/api/charts/sources/<any(top2000,top40):source>", methods=["GET", "POST"])
@@ -386,10 +400,25 @@ def create_app():
             if request.method == "GET":
                 return jsonify(await asyncio.to_thread(sources.catalog, source))
             form = await request.form
+            mode = form.get("mode", "preview")
+            if mode not in {"preview", "auto"}:
+                raise ImportProblem("edition")
             year, week = form.get("year", ""), form.get("week", "")
             if not re.fullmatch(r"[0-9]{4}", year) or not re.fullmatch(r"[0-9]{1,2}", week):
                 raise ImportProblem("edition")
-            return jsonify(await asyncio.to_thread(sources.fetch, source, int(year), int(week)))
+            data = await asyncio.to_thread(sources.fetch, source, int(year), int(week))
+            if mode == "auto":
+                rows = await asyncio.to_thread(parse_file, "source.csv", data["content"].encode("utf-8"))
+                try:
+                    data["edition"] = await asyncio.to_thread(
+                        charts.save, data["chart"], data["year"], data["week"], rows, only_new=True
+                    )
+                    data["state"] = "saved"
+                except ImportProblem as error:
+                    if str(error) != "review_existing":
+                        raise
+                    data.update(state="review", reason=str(error))
+            return jsonify(data)
         except ImportProblem as error:
             if str(error).startswith("source_"):
                 app.logger.warning("Chart source %s failed: %s", source, error)

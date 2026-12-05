@@ -1,6 +1,7 @@
 import asyncio
 import io
 import struct
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from openpyxl import Workbook
@@ -10,7 +11,7 @@ from werkzeug.datastructures import FileStorage
 
 import app
 from auth import Auth
-from charts import Charts, ImportProblem, parse_file
+from charts import Charts, ImportProblem, import_review_reason, parse_file
 
 
 def synthetic_pdf():
@@ -153,6 +154,96 @@ def test_import_locale_keys_match():
     assert app.ACCOUNT_MESSAGES.keys() == app.MESSAGES.keys()
     for catalog in app.ACCOUNT_MESSAGES.values():
         assert catalog.keys() == app.ACCOUNT_MESSAGES["en"].keys()
+
+
+@pytest.mark.parametrize(
+    "chart,week,filename,count,reason",
+    [
+        ("Top 40", 1, "chart.csv", 40, None),
+        ("Top 2000", 0, "chart.xlsx", 2000, None),
+        ("Top 4000", 0, "chart.xls", 4000, None),
+        ("Unknown", 0, "chart.csv", 40, "review_unknown"),
+        ("Top 40", 0, "chart.csv", 40, "review_metadata"),
+        ("Top 2000", 1, "chart.csv", 2000, "review_metadata"),
+        ("Top 40", 1, "chart.csv", 39, "review_incomplete"),
+        ("Top 40", 1, "chart.pdf", 40, "review_pdf"),
+    ],
+)
+def test_auto_import_routes_uncertain_documents_to_review(chart, week, filename, count, reason):
+    rows = [{"position": n, "artist": "Artist", "title": f"Song {n}"} for n in range(1, count + 1)]
+    assert import_review_reason(chart, week, filename, rows) == reason
+    if reason is None:
+        rows[-1]["position"] += 1
+        assert import_review_reason(chart, week, filename, rows) == "review_incomplete"
+
+
+def test_auto_upload_saves_complete_new_editions_but_never_overwrites(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: {"id": token, "owner": token == "owner"} if token in {"owner", "member"} else None,
+    )
+
+    def upload(count=40, title="Song"):
+        content = "Position,Artist,Title\n" + "".join(
+            f"{n},Artist,{title} {n}\n" for n in range(1, count + 1)
+        )
+        return {
+            "form": {"chart": "Top 40", "year": "2025", "week": "1"},
+            "files": {"file": FileStorage(stream=io.BytesIO(content.encode()), filename="chart.csv")},
+        }
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            path = "/api/charts/import/auto"
+            owner = {"Origin": "http://localhost:7272", "Cookie": "hitradar-local=owner"}
+            assert (
+                await client.post(path, headers={"Origin": owner["Origin"]}, **upload())
+            ).status_code == 401
+            assert (
+                await client.post(path, headers={"Cookie": owner["Cookie"]}, **upload())
+            ).status_code == 403
+            member = {**owner, "Cookie": "hitradar-local=member"}
+            assert (await client.post(path, headers=member, **upload())).status_code == 403
+            partial = await (await client.post(path, headers=owner, **upload(39))).get_json()
+            assert partial["state"] == "review" and partial["reason"] == "review_incomplete"
+            assert len(partial["rows"]) == 20
+            assert await (await client.get("/api/charts", headers=owner)).get_json() == []
+            saved = await (await client.post(path, headers=owner, **upload())).get_json()
+            assert saved["state"] == "saved" and saved["count"] == 40
+            again = await (await client.post(path, headers=owner, **upload(title="Changed"))).get_json()
+            assert again["state"] == "review" and again["reason"] == "review_existing"
+            rows = await (
+                await client.get(f"/api/charts/{saved['edition']}/entries", headers=owner)
+            ).get_json()
+            assert rows["rows"][0]["title"] == "Song 1"
+            store = Charts(tmp_path / "charts.sqlite3")
+            assert store.summary()["entries"] == 40
+            confirmed = await client.post("/api/charts/import/save", headers=owner, **upload(title="Changed"))
+            assert (await confirmed.get_json())["edition"] == saved["edition"]
+
+    asyncio.run(check())
+
+
+def test_concurrent_auto_imports_cannot_overwrite_the_same_edition(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+
+    def save(title):
+        try:
+            return store.save(
+                "Top 40", 2025, 1, [{"position": 1, "artist": "Artist", "title": title}], only_new=True
+            )
+        except ImportProblem as error:
+            return str(error)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(save, ["First", "Second"]))
+    assert results.count("review_existing") == 1
+    assert store.summary()["editions"] == store.summary()["entries"] == 1
 
 
 def test_library_groups_editions_per_track_and_track_stats(tmp_path):

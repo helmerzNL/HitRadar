@@ -1,8 +1,12 @@
 {
   "en": {
     "contents": "Library contents", "stat_charts": "Charts", "stat_editions": "Editions", "stat_tracks": "Unique tracks", "stat_entries": "Entries", "best": "Highest position", "back": "Back to tracks", "now_playing": "Preview", "average": "Average position", "per_chart": "Per chart", "all_appearances": "All appearances", "stat_empty": "No charts imported yet.",
-    "import": "Import charts", "help": "Add up to 20 PDF, XLS, XLSX or CSV files (4 MiB each). Import appears after a successful preview.",
-    "source_import": "Import from official sources", "source_help": "Fetch a range of years or weeks, up to 60 editions per batch. Review each preview, then import. Existing editions are updated, not duplicated.",
+    "import": "Import charts", "help": "Add up to 60 PDF, XLS, XLSX or CSV files (4 MiB each), then import in one go. Only uncertain lists need review.",
+    "source_import": "Import from official sources", "source_help": "Import up to 60 years or weeks in one go. Complete new editions are saved automatically; existing editions require review.",
+    "bulk_import": "Import in one go", "preview_only": "Preview everything first", "upload_defaults": "Optional shared chart/year for uploads. Filenames such as Top 40-2025-week-01.csv prefill the edition; check the fields before importing.",
+    "batch_saved": "{n} imported", "batch_review": "{n} to review", "batch_failed": "{n} failed", "batch_entries": "{n} entries saved",
+    "batch_done": "Batch complete. Review the flagged editions below.", "batch_stop": "Stop after this edition", "batch_stopping": "Finishing the current edition…", "batch_stopped": "Stopped. Completed imports are saved; remaining editions were not processed.",
+    "review_existing": "This edition already exists. Review before updating.", "review_unknown": "The expected chart length is unknown. Review before importing.", "review_metadata": "Check the chart name, year and week first.", "review_incomplete": "The list does not contain the expected complete sequence of positions. Review first.", "review_pdf": "Check the extracted PDF text before importing.",
     "source": "Source", "year_from": "Start year (oldest)", "year_to": "End year (newest, included)", "week_from": "Start week", "week_to": "End week (included)", "source_fetch": "Fetch previews", "save_ready": "Import all ready editions",
     "source_range_help": "Choose the oldest year first, then the newest. For 2014–2025, start with 2014 and end with 2025. Use the same year in both fields for one edition.",
     "source_week_help": "The selected weeks are fetched for every selected year. Use the same start and end week for one week per year.",
@@ -20,12 +24,16 @@
     "row": "Invalid entry in row {n}.", "duplicate": "Duplicate position in row {n}.", "edition_error": "Enter a chart name and a valid year and week.",
     "too_many": "The file exceeds 10,000 entries.", "unreadable": "This file could not be read.",
     "pdf_layout": "Use a text PDF with recognized column headings. Scanned PDFs are not supported.",
-    "queue_full": "At most 20 files can be queued.", "no_results": "No entries to display."
+    "queue_full": "At most 60 editions can be queued.", "no_results": "No entries to display."
   },
   "nl": {
     "contents": "Inhoud van de bibliotheek", "stat_charts": "Hitlijsten", "stat_editions": "Edities", "stat_tracks": "Unieke tracks", "stat_entries": "Noteringen", "best": "Hoogste notering", "back": "Terug naar tracks", "now_playing": "Voorbeeld", "average": "Gemiddelde positie", "per_chart": "Per hitlijst", "all_appearances": "Alle noteringen", "stat_empty": "Nog geen hitlijsten geïmporteerd.",
-    "import": "Hitlijsten importeren", "help": "Voeg tot 20 PDF-, XLS-, XLSX- of CSV-bestanden toe (4 MiB per bestand). Importeren verschijnt na een geslaagd voorbeeld.",
-    "source_import": "Importeren uit officiële bronnen", "source_help": "Haal een reeks jaren of weken op, tot 60 edities per batch. Controleer de voorbeelden en importeer daarna. Bestaande edities worden bijgewerkt, niet gedupliceerd.",
+    "import": "Hitlijsten importeren", "help": "Voeg tot 60 PDF-, XLS-, XLSX- of CSV-bestanden toe (4 MiB per bestand) en importeer alles in één keer. Alleen twijfelgevallen vragen om controle.",
+    "source_import": "Importeren uit officiële bronnen", "source_help": "Importeer tot 60 jaren of weken in één keer. Volledige nieuwe edities worden automatisch opgeslagen; bestaande edities vragen om controle.",
+    "bulk_import": "Alles in één keer importeren", "preview_only": "Eerst alles als voorbeeld tonen", "upload_defaults": "Optioneel: één hitlijst/jaar voor je uploads. Bestandsnamen zoals Top 40-2025-week-01.csv vullen de editie in; controleer de velden vóór het importeren.",
+    "batch_saved": "{n} geïmporteerd", "batch_review": "{n} te controleren", "batch_failed": "{n} mislukt", "batch_entries": "{n} noteringen opgeslagen",
+    "batch_done": "Batch afgerond. Controleer de gemarkeerde edities hieronder.", "batch_stop": "Stoppen na deze editie", "batch_stopping": "De huidige editie wordt afgerond…", "batch_stopped": "Gestopt. Voltooide imports zijn opgeslagen; de resterende edities zijn niet verwerkt.",
+    "review_existing": "Deze editie bestaat al. Controleer vóór het bijwerken.", "review_unknown": "De verwachte lengte van deze hitlijst is onbekend. Controleer vóór het importeren.", "review_metadata": "Controleer eerst de hitlijstnaam, het jaar en de week.", "review_incomplete": "De lijst bevat niet de verwachte volledige reeks posities. Controleer eerst.", "review_pdf": "Controleer de uitgelezen PDF-tekst vóór het importeren.",
     "source": "Bron", "year_from": "Beginjaar (oudste)", "year_to": "Eindjaar (nieuwste, inbegrepen)", "week_from": "Beginweek", "week_to": "Eindweek (inbegrepen)", "source_fetch": "Voorbeelden ophalen", "save_ready": "Alle klaargezette edities importeren",
     "source_range_help": "Kies eerst het oudste jaar en daarna het nieuwste. Voor 2014–2025 begin je met 2014 en eindig je met 2025. Kies voor één editie in beide velden hetzelfde jaar.",
     "source_week_help": "De gekozen weken worden voor elk gekozen jaar opgehaald. Kies dezelfde begin- en eindweek voor één week per jaar.",
@@ -43,12 +51,16 @@
     "row": "Ongeldige notering op rij {n}.", "duplicate": "Dubbele positie op rij {n}.", "edition_error": "Vul een hitlijstnaam en een geldig jaar en weeknummer in.",
     "too_many": "Het bestand bevat meer dan 10.000 noteringen.", "unreadable": "Dit bestand kon niet worden gelezen.",
     "pdf_layout": "Gebruik een tekst-PDF met herkenbare kolomkoppen. Gescande PDF’s worden niet ondersteund.",
-    "queue_full": "Er passen maximaal 20 bestanden in de wachtrij.", "no_results": "Geen noteringen om te tonen."
+    "queue_full": "Er passen maximaal 60 edities in de wachtrij.", "no_results": "Geen noteringen om te tonen."
   },
   "it": {
     "contents": "Contenuto della libreria", "stat_charts": "Classifiche", "stat_editions": "Edizioni", "stat_tracks": "Brani unici", "stat_entries": "Posizioni", "best": "Posizione massima", "back": "Torna ai brani", "now_playing": "Anteprima", "average": "Posizione media", "per_chart": "Per classifica", "all_appearances": "Tutte le posizioni", "stat_empty": "Nessuna classifica importata.",
-    "import": "Importa classifiche", "help": "Aggiungi fino a 20 file PDF, XLS, XLSX o CSV (4 MiB ciascuno). Controlla ogni anteprima prima di salvare.",
-    "source_import": "Importa da fonti ufficiali", "source_help": "Scarica un intervallo di anni o settimane, fino a 60 edizioni per gruppo. Controlla le anteprime, poi importa. Le edizioni esistenti vengono aggiornate, non duplicate.",
+    "import": "Importa classifiche", "help": "Aggiungi fino a 60 file PDF, XLS, XLSX o CSV (4 MiB ciascuno) e importali insieme. Solo i casi incerti richiedono controllo.",
+    "source_import": "Importa da fonti ufficiali", "source_help": "Importa fino a 60 anni o settimane insieme. Le nuove edizioni complete vengono salvate automaticamente; quelle esistenti richiedono controllo.",
+    "bulk_import": "Importa tutto insieme", "preview_only": "Mostra prima tutte le anteprime", "upload_defaults": "Facoltativo: classifica/anno comuni per i file. Nomi come Top 40-2025-week-01.csv compilano l'edizione; controlla i campi prima di importare.",
+    "batch_saved": "{n} importate", "batch_review": "{n} da controllare", "batch_failed": "{n} non riuscite", "batch_entries": "{n} voci salvate",
+    "batch_done": "Gruppo completato. Controlla le edizioni segnalate sotto.", "batch_stop": "Ferma dopo questa edizione", "batch_stopping": "Completamento dell'edizione corrente…", "batch_stopped": "Interrotto. Le importazioni completate sono salvate; le edizioni restanti non sono state elaborate.",
+    "review_existing": "Questa edizione esiste già. Controlla prima di aggiornarla.", "review_unknown": "La lunghezza prevista della classifica è sconosciuta. Controlla prima di importare.", "review_metadata": "Controlla prima nome, anno e settimana.", "review_incomplete": "La lista non contiene la sequenza completa di posizioni prevista. Controlla prima.", "review_pdf": "Controlla il testo estratto dal PDF prima di importare.",
     "source": "Fonte", "year_from": "Anno iniziale (più vecchio)", "year_to": "Anno finale (più recente, incluso)", "week_from": "Settimana iniziale", "week_to": "Settimana finale (inclusa)", "source_fetch": "Scarica anteprime", "save_ready": "Importa tutte le edizioni pronte",
     "source_range_help": "Scegli prima l'anno più vecchio, poi il più recente. Per 2014–2025, inizia con 2014 e termina con 2025. Per una sola edizione, scegli lo stesso anno nei due campi.",
     "source_week_help": "Le settimane selezionate vengono scaricate per ogni anno scelto. Scegli la stessa settimana iniziale e finale per una settimana per anno.",
@@ -66,12 +78,16 @@
     "row": "Voce non valida alla riga {n}.", "duplicate": "Posizione duplicata alla riga {n}.", "edition_error": "Inserisci nome, anno e settimana validi.",
     "too_many": "Il file supera 10.000 voci.", "unreadable": "Impossibile leggere il file.",
     "pdf_layout": "Usa un PDF di testo con intestazioni riconoscibili. Le scansioni non sono supportate.",
-    "queue_full": "La coda può contenere al massimo 20 file.", "no_results": "Nessuna voce da mostrare."
+    "queue_full": "La coda può contenere al massimo 60 edizioni.", "no_results": "Nessuna voce da mostrare."
   },
   "fr": {
     "contents": "Contenu de la bibliothèque", "stat_charts": "Classements", "stat_editions": "Éditions", "stat_tracks": "Titres uniques", "stat_entries": "Entrées", "best": "Meilleure position", "back": "Retour aux titres", "now_playing": "Aperçu", "average": "Position moyenne", "per_chart": "Par classement", "all_appearances": "Toutes les entrées", "stat_empty": "Aucun classement importé.",
-    "import": "Importer des classements", "help": "Ajoutez jusqu’à 20 fichiers PDF, XLS, XLSX ou CSV (4 Mio chacun). Vérifiez chaque aperçu avant d’enregistrer.",
-    "source_import": "Importer depuis les sources officielles", "source_help": "Récupérez une plage d'années ou de semaines, jusqu'à 60 éditions par lot. Vérifiez les aperçus, puis importez. Les éditions existantes sont mises à jour, sans doublons.",
+    "import": "Importer des classements", "help": "Ajoutez jusqu’à 60 fichiers PDF, XLS, XLSX ou CSV (4 Mio chacun), puis importez-les ensemble. Seuls les cas incertains nécessitent une vérification.",
+    "source_import": "Importer depuis les sources officielles", "source_help": "Importez jusqu'à 60 années ou semaines en une fois. Les nouvelles éditions complètes sont enregistrées automatiquement ; les éditions existantes doivent être vérifiées.",
+    "bulk_import": "Tout importer en une fois", "preview_only": "Afficher tous les aperçus d'abord", "upload_defaults": "Facultatif : classement/année communs aux fichiers. Les noms comme Top 40-2025-week-01.csv remplissent l'édition ; vérifiez les champs avant l'import.",
+    "batch_saved": "{n} importées", "batch_review": "{n} à vérifier", "batch_failed": "{n} échecs", "batch_entries": "{n} entrées enregistrées",
+    "batch_done": "Lot terminé. Vérifiez les éditions signalées ci-dessous.", "batch_stop": "Arrêter après cette édition", "batch_stopping": "Finalisation de l'édition en cours…", "batch_stopped": "Arrêté. Les imports terminés sont enregistrés ; les éditions restantes n'ont pas été traitées.",
+    "review_existing": "Cette édition existe déjà. Vérifiez avant de la mettre à jour.", "review_unknown": "La longueur attendue du classement est inconnue. Vérifiez avant l'import.", "review_metadata": "Vérifiez d'abord le nom, l'année et la semaine.", "review_incomplete": "La liste ne contient pas la séquence complète de positions attendue. Vérifiez d'abord.", "review_pdf": "Vérifiez le texte extrait du PDF avant l'import.",
     "source": "Source", "year_from": "Année de début (la plus ancienne)", "year_to": "Année de fin (la plus récente, incluse)", "week_from": "Semaine de début", "week_to": "Semaine de fin (incluse)", "source_fetch": "Récupérer les aperçus", "save_ready": "Importer toutes les éditions prêtes",
     "source_range_help": "Choisissez d'abord l'année la plus ancienne, puis la plus récente. Pour 2014–2025, commencez par 2014 et terminez par 2025. Pour une seule édition, choisissez la même année dans les deux champs.",
     "source_week_help": "Les semaines choisies sont récupérées pour chaque année sélectionnée. Choisissez la même semaine de début et de fin pour une semaine par année.",
@@ -89,12 +105,16 @@
     "row": "Entrée non valide à la ligne {n}.", "duplicate": "Position en double à la ligne {n}.", "edition_error": "Saisissez un nom, une année et une semaine valides.",
     "too_many": "Le fichier dépasse 10 000 entrées.", "unreadable": "Impossible de lire ce fichier.",
     "pdf_layout": "Utilisez un PDF texte avec des en-têtes reconnaissables. Les fichiers numérisés ne sont pas pris en charge.",
-    "queue_full": "La file est limitée à 20 fichiers.", "no_results": "Aucune entrée à afficher."
+    "queue_full": "La file est limitée à 60 éditions.", "no_results": "Aucune entrée à afficher."
   },
   "de": {
     "contents": "Inhalt der Bibliothek", "stat_charts": "Hitlisten", "stat_editions": "Ausgaben", "stat_tracks": "Eindeutige Titel", "stat_entries": "Einträge", "best": "Beste Platzierung", "back": "Zurück zu den Tracks", "now_playing": "Vorschau", "average": "Durchschnittsplatz", "per_chart": "Pro Hitliste", "all_appearances": "Alle Platzierungen", "stat_empty": "Noch keine Hitlisten importiert.",
-    "import": "Charts importieren", "help": "Füge bis zu 20 PDF-, XLS-, XLSX- oder CSV-Dateien hinzu (je 4 MiB). Prüfe jede Vorschau vor dem Speichern.",
-    "source_import": "Aus offiziellen Quellen importieren", "source_help": "Lade einen Jahres- oder Wochenbereich, bis zu 60 Ausgaben pro Stapel. Prüfe die Vorschau und importiere danach. Vorhandene Ausgaben werden aktualisiert, nicht dupliziert.",
+    "import": "Charts importieren", "help": "Füge bis zu 60 PDF-, XLS-, XLSX- oder CSV-Dateien hinzu (je 4 MiB) und importiere sie zusammen. Nur unklare Listen müssen geprüft werden.",
+    "source_import": "Aus offiziellen Quellen importieren", "source_help": "Importiere bis zu 60 Jahre oder Wochen auf einmal. Vollständige neue Ausgaben werden automatisch gespeichert; vorhandene Ausgaben müssen geprüft werden.",
+    "bulk_import": "Alles auf einmal importieren", "preview_only": "Zuerst alle Vorschauen zeigen", "upload_defaults": "Optional: gemeinsame Hitliste/Jahr für Uploads. Dateinamen wie Top 40-2025-week-01.csv füllen die Ausgabe aus; prüfe die Felder vor dem Import.",
+    "batch_saved": "{n} importiert", "batch_review": "{n} zu prüfen", "batch_failed": "{n} fehlgeschlagen", "batch_entries": "{n} Einträge gespeichert",
+    "batch_done": "Stapel abgeschlossen. Prüfe die markierten Ausgaben unten.", "batch_stop": "Nach dieser Ausgabe stoppen", "batch_stopping": "Die aktuelle Ausgabe wird abgeschlossen…", "batch_stopped": "Gestoppt. Abgeschlossene Importe sind gespeichert; übrige Ausgaben wurden nicht verarbeitet.",
+    "review_existing": "Diese Ausgabe existiert bereits. Vor dem Aktualisieren prüfen.", "review_unknown": "Die erwartete Länge der Hitliste ist unbekannt. Vor dem Import prüfen.", "review_metadata": "Prüfe zuerst Name, Jahr und Woche.", "review_incomplete": "Die Liste enthält nicht die erwartete vollständige Positionsfolge. Bitte zuerst prüfen.", "review_pdf": "Prüfe den ausgelesenen PDF-Text vor dem Import.",
     "source": "Quelle", "year_from": "Startjahr (ältestes)", "year_to": "Endjahr (neuestes, eingeschlossen)", "week_from": "Startwoche", "week_to": "Endwoche (eingeschlossen)", "source_fetch": "Vorschauen laden", "save_ready": "Alle bereiten Ausgaben importieren",
     "source_range_help": "Wähle zuerst das älteste, dann das neueste Jahr. Für 2014–2025 beginne mit 2014 und ende mit 2025. Für eine Ausgabe wähle in beiden Feldern dasselbe Jahr.",
     "source_week_help": "Die gewählten Wochen werden für jedes gewählte Jahr geladen. Wähle dieselbe Start- und Endwoche für eine Woche pro Jahr.",
@@ -112,12 +132,16 @@
     "row": "Ungültiger Eintrag in Zeile {n}.", "duplicate": "Doppelter Platz in Zeile {n}.", "edition_error": "Gib einen Namen sowie ein gültiges Jahr und eine gültige Woche an.",
     "too_many": "Die Datei enthält mehr als 10.000 Einträge.", "unreadable": "Die Datei konnte nicht gelesen werden.",
     "pdf_layout": "Nutze eine Text-PDF mit erkennbaren Spaltenüberschriften. Scans werden nicht unterstützt.",
-    "queue_full": "Es können höchstens 20 Dateien vorgemerkt werden.", "no_results": "Keine Einträge zum Anzeigen."
+    "queue_full": "Es können höchstens 60 Ausgaben vorgemerkt werden.", "no_results": "Keine Einträge zum Anzeigen."
   },
   "es": {
     "contents": "Contenido de la biblioteca", "stat_charts": "Listas", "stat_editions": "Ediciones", "stat_tracks": "Canciones únicas", "stat_entries": "Entradas", "best": "Mejor posición", "back": "Volver a las pistas", "now_playing": "Vista previa", "average": "Posición media", "per_chart": "Por lista", "all_appearances": "Todas las apariciones", "stat_empty": "Aún no se importó ninguna lista.",
-    "import": "Importar listas", "help": "Añade hasta 20 archivos PDF, XLS, XLSX o CSV (4 MiB por archivo). Revisa cada vista previa antes de guardar.",
-    "source_import": "Importar de fuentes oficiales", "source_help": "Obtén un intervalo de años o semanas, hasta 60 ediciones por lote. Revisa las vistas previas y después importa. Las ediciones existentes se actualizan, sin duplicados.",
+    "import": "Importar listas", "help": "Añade hasta 60 archivos PDF, XLS, XLSX o CSV (4 MiB por archivo) e impórtalos juntos. Solo los casos dudosos requieren revisión.",
+    "source_import": "Importar de fuentes oficiales", "source_help": "Importa hasta 60 años o semanas de una vez. Las ediciones nuevas completas se guardan automáticamente; las existentes requieren revisión.",
+    "bulk_import": "Importar todo de una vez", "preview_only": "Mostrar primero todas las vistas previas", "upload_defaults": "Opcional: lista/año comunes para los archivos. Nombres como Top 40-2025-week-01.csv rellenan la edición; revisa los campos antes de importar.",
+    "batch_saved": "{n} importadas", "batch_review": "{n} por revisar", "batch_failed": "{n} fallidas", "batch_entries": "{n} entradas guardadas",
+    "batch_done": "Lote terminado. Revisa las ediciones marcadas abajo.", "batch_stop": "Detener después de esta edición", "batch_stopping": "Terminando la edición actual…", "batch_stopped": "Detenido. Las importaciones completadas están guardadas; las ediciones restantes no se procesaron.",
+    "review_existing": "Esta edición ya existe. Revisa antes de actualizarla.", "review_unknown": "Se desconoce la longitud esperada de la lista. Revisa antes de importar.", "review_metadata": "Revisa primero el nombre, el año y la semana.", "review_incomplete": "La lista no contiene la secuencia completa de posiciones esperada. Revisa primero.", "review_pdf": "Revisa el texto extraído del PDF antes de importar.",
     "source": "Fuente", "year_from": "Año inicial (más antiguo)", "year_to": "Año final (más reciente, incluido)", "week_from": "Semana inicial", "week_to": "Semana final (incluida)", "source_fetch": "Obtener vistas previas", "save_ready": "Importar todas las ediciones listas",
     "source_range_help": "Elige primero el año más antiguo y después el más reciente. Para 2014–2025, empieza con 2014 y termina con 2025. Para una edición, elige el mismo año en ambos campos.",
     "source_week_help": "Las semanas elegidas se obtienen para cada año seleccionado. Elige la misma semana inicial y final para una semana por año.",
@@ -135,6 +159,6 @@
     "row": "Entrada no válida en la fila {n}.", "duplicate": "Posición duplicada en la fila {n}.", "edition_error": "Introduce un nombre, un año y una semana válidos.",
     "too_many": "El archivo supera las 10.000 entradas.", "unreadable": "No se pudo leer este archivo.",
     "pdf_layout": "Usa un PDF de texto con encabezados reconocibles. No se admiten documentos escaneados.",
-    "queue_full": "La cola admite hasta 20 archivos.", "no_results": "No hay entradas para mostrar."
+    "queue_full": "La cola admite hasta 60 ediciones.", "no_results": "No hay entradas para mostrar."
   }
 }

@@ -227,3 +227,43 @@ def test_source_preview_requires_owner_and_save_uses_exact_download(monkeypatch,
             assert len(await (await client.get("/api/charts", headers=owner)).get_json()) == 1
 
     asyncio.run(check())
+
+
+def test_source_auto_import_continues_after_missing_and_partial_weeks(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(Auth, "account_for_token", lambda _, token: {"id": "owner", "owner": True})
+
+    def download(_, url):
+        if url == f"{TOP40}/top40":
+            return weekly_page(2025, 52)
+        week = int(url.rsplit("-", 1)[1])
+        if week == 3:
+            raise ImportProblem("source_missing")
+        return weekly_page(2025, week, 39 if week == 4 else 40)
+
+    monkeypatch.setattr(Sources, "download", download)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            path = "/api/charts/sources/top40"
+            owner = {"Origin": "http://localhost:7272", "Cookie": "hitradar-local=owner"}
+            results = []
+            for week in range(1, 53):
+                response = await client.post(
+                    path, headers=owner, form={"year": "2025", "week": str(week), "mode": "auto"}
+                )
+                results.append(await response.get_json())
+            assert results[2]["error"] == "source_missing"
+            assert results[3]["error"] == "source_layout"
+            assert sum(row.get("state") == "saved" for row in results) == 50
+            editions = await (await client.get("/api/charts", headers=owner)).get_json()
+            assert len(editions) == 50
+            again = await client.post(path, headers=owner, form={"year": "2025", "week": "1", "mode": "auto"})
+            data = await again.get_json()
+            assert data["state"] == "review" and data["reason"] == "review_existing"
+            assert len(parse_file("source.csv", data["content"].encode())) == 40
+            assert len(await (await client.get("/api/charts", headers=owner)).get_json()) == 50
+
+    asyncio.run(check())

@@ -15,11 +15,84 @@
   let timer;
   const imports = new Map();
   const saveAll = el("chart-save-all");
+  const autoAll = el("chart-auto-all");
   const sourceForm = el("chart-source-form");
   let sourceReady = false;
+  let batchBusy = false;
+  let stopRequested = false;
+  let batch;
+  const queuedCount = () => queue.querySelectorAll(".chart-file:not([data-state=saved])").length;
+
+  function markCompleted(form) {
+    form.dataset.state = "saved";
+    const completed = el("chart-completed-list");
+    completed.append(form);
+    el("chart-completed").hidden = false;
+    el("chart-completed-title").textContent = message(copy.batchSaved, completed.children.length);
+  }
+
+  function batchSummary() {
+    return [[copy.batchSaved, batch.saved], [copy.batchReview, batch.review],
+      [copy.batchFailed, batch.failed], [copy.batchEntries, batch.entries]]
+      .map(([text, n]) => message(text, n)).join(" · ");
+  }
+
+  function startBatch(total) {
+    batchBusy = true;
+    stopRequested = false;
+    batch = { total, done: 0, saved: 0, review: 0, failed: 0, entries: 0 };
+    const progress = el("chart-progress");
+    progress.hidden = false;
+    progress.setAttribute("aria-busy", "true");
+    el("chart-progress-bar").max = total;
+    el("chart-progress-bar").value = 0;
+    el("chart-progress-count").textContent = `0 / ${total}`;
+    el("chart-progress-summary").textContent = batchSummary();
+    el("chart-progress-current").textContent = "";
+    el("chart-batch-stop").hidden = false;
+    el("chart-batch-stop").disabled = false;
+    for (const input of el("chart-import").querySelectorAll("input, select, button")) {
+      if (input.id !== "chart-batch-stop") input.disabled = true;
+    }
+    progress.scrollIntoView({ block: "start" });
+  }
+
+  function batchResult(data) {
+    batch.done++;
+    batch[data.state === "saved" ? "saved" : data.state === "review" ? "review" : "failed"]++;
+    if (data.state === "saved") batch.entries += data.count;
+    el("chart-progress-bar").value = batch.done;
+    el("chart-progress-count").textContent = `${batch.done} / ${batch.total}`;
+    el("chart-progress-summary").textContent = batchSummary();
+  }
+
+  async function finishBatch() {
+    el("chart-progress").setAttribute("aria-busy", "false");
+    el("chart-batch-stop").hidden = true;
+    el("chart-progress-current").textContent = stopRequested && batch.done < batch.total ? copy.batchStopped : copy.batchDone;
+    batchBusy = false;
+    for (const input of el("chart-import").querySelectorAll("input, select, button")) input.disabled = false;
+    sourceForm.querySelectorAll(".source-week input").forEach((input) => {
+      input.disabled = sourceForm.elements.source.value !== "top40";
+    });
+    if (!sourceReady) {
+      sourceForm.querySelectorAll("input, select, button").forEach((input) => { input.disabled = true; });
+      sourceForm.elements.source.disabled = false;
+    }
+    delete sourceForm.dataset.busy;
+    updateSaveAll();
+    updateSourceRange();
+    await loadEditions().catch((error) => { el("chart-queue-status").textContent = error.message; });
+  }
+
+  el("chart-batch-stop")?.addEventListener("click", () => {
+    stopRequested = true;
+    el("chart-batch-stop").disabled = true;
+    el("chart-progress-current").textContent = copy.batchStopping;
+  });
 
   function updateSourceRange(changed) {
-    if (!sourceReady || sourceForm.dataset.busy) return;
+    if (!sourceReady || batchBusy) return;
     const fields = sourceForm.elements;
     const from = Number(fields.year_from.value);
     let adjusted = false;
@@ -44,13 +117,14 @@
     const valid = sourceForm.checkValidity();
     const weeks = fields.source.value === "top40" ? Number(fields.week_to.value) - Number(fields.week_from.value) + 1 : 1;
     const total = (Number(fields.year_to.value) - from + 1) * weeks;
-    const full = valid && total + queue.children.length > 60;
+    const full = valid && total + queuedCount() > 60;
     el("chart-range-summary").textContent = !valid ? copy.sourceRangeError : message(copy.sourceSelection, total) + (full ? " " + copy.sourceBatchFull : "");
     sourceForm.querySelector("button[type=submit]").disabled = !valid || full;
   }
 
   function updateSaveAll() {
     if (saveAll) saveAll.hidden = !Array.from(imports.keys()).some((form) => !form.querySelector(".chart-save").hidden);
+    if (autoAll) autoAll.hidden = imports.size === 0;
   }
 
   function showPreview(target, rows) {
@@ -240,7 +314,7 @@
   function addFiles(files, source = null, placeholder = null) {
     el("chart-queue-status").textContent = "";
     for (const file of files) {
-      if (!placeholder && (queue.children.length >= 60 || (!source && queue.querySelectorAll(".chart-file:not([data-source])").length >= 20))) {
+      if (!placeholder && queuedCount() >= 60) {
         el("chart-queue-status").textContent = source ? copy.sourceBatchFull : copy.queueFull;
         break;
       }
@@ -251,7 +325,10 @@
       const save = form.querySelector(".chart-save");
       const editor = Array.from(form.querySelectorAll("input, button"));
       heading.textContent = file.name;
-      form.elements.year.value = new Date().getFullYear();
+      const filename = file.name.match(/^(.+?)[-_](\d{4})(?:[-_](?:week[-_]?)?(\d{1,2}))?\.(csv|xlsx?|pdf)$/i);
+      form.elements.chart.value = filename ? filename[1].replace(/[_-]/g, " ") : el("chart-default-name").value;
+      form.elements.year.value = filename ? filename[2] : el("chart-default-year").value;
+      form.elements.week.value = filename?.[3] || "";
       if (source) {
         form.dataset.source = "true";
         for (const name of ["chart", "year", "week"]) {
@@ -267,66 +344,118 @@
         showPreview(preview, source.rows.map((row) => ({ ...row, chart: source.chart, year: source.year, week: source.week })));
         result.textContent = message(copy.count, source.count);
         save.hidden = false;
+        if (source.reason) {
+          const label = source.reason.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+          result.textContent = copy[label] + " " + result.textContent;
+        }
       }
       form.addEventListener("input", () => {
         save.hidden = true;
         preview.replaceChildren();
         result.textContent = "";
+        delete form.dataset.state;
         updateSaveAll();
       });
       async function send(action) {
-        const formData = new FormData(form);
+        const inputs = Array.from(form.querySelectorAll("input"));
+        inputs.forEach((input) => { input.disabled = false; });
+        const valid = form.checkValidity();
+        inputs.forEach((input) => { input.disabled = batchBusy; });
+        if (!valid) {
+          result.textContent = copy.reviewMetadata;
+          form.dataset.state = "review";
+          return { state: "review" };
+        }
+        const formData = new FormData();
+        for (const name of ["chart", "year", "week"]) formData.set(name, form.elements[name].value);
         formData.set("file", file);
         editor.forEach((input) => { input.disabled = true; });
         save.hidden = true;
         result.textContent = "";
         try {
           const data = await json(`/api/charts/import/${action}`, { method: "POST", body: formData });
-          if (action === "preview") {
+          if (action === "preview" || data.state === "review") {
             showPreview(preview, data.rows);
-            result.textContent = message(copy.count, data.count);
+            const label = data.reason?.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+            result.textContent = (label ? copy[label] + " " : "") + message(copy.count, data.count);
             save.hidden = false;
+            form.dataset.state = "review";
           } else {
             preview.replaceChildren();
             result.textContent = message(copy.saved, data.count);
-            await loadEditions().catch((error) => { result.textContent = error.message; });
+            markCompleted(form);
+            imports.delete(form);
+            if (!batchBusy) await loadEditions().catch((error) => { el("chart-queue-status").textContent = error.message; });
           }
+          return { ...data, state: form.dataset.state };
         } catch (error) {
           preview.replaceChildren();
           result.textContent = error.message;
+          form.dataset.state = "failed";
+          return { state: "failed" };
         } finally {
-          editor.forEach((input) => { input.disabled = false; });
+          editor.forEach((input) => { input.disabled = batchBusy; });
           updateSaveAll();
         }
       }
       imports.set(form, send);
-      form.addEventListener("submit", (event) => { event.preventDefault(); send("preview"); });
-      save.addEventListener("click", () => send("save"));
+      async function runOne(action) {
+        if (batchBusy) return;
+        startBatch(1);
+        el("chart-progress-current").textContent = heading.textContent;
+        try {
+          batchResult(await send(action));
+        } finally {
+          await finishBatch();
+        }
+      }
+      form.addEventListener("submit", (event) => { event.preventDefault(); runOne("preview"); });
+      save.addEventListener("click", () => runOne("save"));
       form.querySelector(".chart-remove").addEventListener("click", () => {
+        if (batchBusy) return;
         imports.delete(form);
         form.remove();
+        const completed = el("chart-completed-list");
+        el("chart-completed").hidden = !completed.children.length;
+        el("chart-completed-title").textContent = message(copy.batchSaved, completed.children.length);
         updateSaveAll();
         updateSourceRange();
       });
       if (placeholder) placeholder.replaceWith(form);
       else queue.append(form);
+      if (batchBusy) editor.forEach((input) => { input.disabled = true; });
       updateSaveAll();
       updateSourceRange();
     }
   }
 
-  saveAll?.addEventListener("click", async () => {
-    saveAll.disabled = true;
+  async function runUploads(action) {
+    if (batchBusy) return;
+    const ready = Array.from(imports).filter(([form]) => action === "auto" || !form.querySelector(".chart-save").hidden);
+    if (!ready.length) return;
+    startBatch(ready.length);
     try {
-      const ready = Array.from(imports).filter(([form]) => !form.querySelector(".chart-save").hidden);
       for (const [form, send] of ready) {
-        if (form.isConnected && !form.querySelector(".chart-save").hidden) await send("save");
+        if (stopRequested) break;
+        el("chart-progress-current").textContent = form.querySelector("h3").textContent;
+        batchResult(await send(action));
       }
     } finally {
-      saveAll.disabled = false;
-      updateSaveAll();
+      await finishBatch();
     }
-  });
+  }
+  saveAll?.addEventListener("click", () => runUploads("save"));
+  autoAll?.addEventListener("click", () => runUploads("auto"));
+  for (const [id, name] of [["chart-default-name", "chart"], ["chart-default-year", "year"]]) {
+    el(id)?.addEventListener("change", (event) => {
+      for (const form of imports.keys()) {
+        if (!form.dataset.source && !form.elements[name].value) {
+          form.elements[name].value = event.target.value;
+          form.dispatchEvent(new Event("input"));
+        }
+      }
+    });
+  }
 
   async function loadSource() {
     if (!sourceForm) return;
@@ -368,6 +497,7 @@
   });
   sourceForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (batchBusy || !sourceForm.checkValidity()) return;
     const fields = new FormData(sourceForm);
     const source = fields.get("source");
     const from = Number(fields.get("year_from"));
@@ -380,25 +510,23 @@
       return;
     }
     const total = (to - from + 1) * (weekTo - weekFrom + 1);
-    if (total + queue.children.length > 60) {
+    if (total + queuedCount() > 60) {
       result.textContent = copy.sourceBatchFull;
       return;
     }
-    const controls = Array.from(sourceForm.querySelectorAll("input, select, button")).filter((input) => !input.disabled);
-    controls.forEach((input) => { input.disabled = true; });
+    const previewOnly = fields.has("preview_only");
+    startBatch(total);
     sourceForm.dataset.busy = "true";
-    el("chart-files").disabled = true;
-    let done = 0;
-    let failed = 0;
     try {
       for (let year = from; year <= to; year++) {
         for (let week = weekFrom; week <= weekTo; week++) {
-          result.textContent = message(copy.sourceProgress, ++done) + " / " + total;
+          if (stopRequested) break;
           const pending = document.createElement("div");
           pending.className = "chart-file";
           pending.dataset.source = "true";
           const heading = document.createElement("h3");
           heading.textContent = (source === "top40" ? "Top 40" : "Top 2000") + " · " + year + (week ? " · " + copy.week + " " + week : "");
+          el("chart-progress-current").textContent = heading.textContent;
           const status = document.createElement("p");
           status.setAttribute("role", "status");
           status.textContent = copy.loading;
@@ -407,38 +535,44 @@
           try {
             const data = await json(`/api/charts/sources/${source}`, {
               method: "POST",
-              body: new URLSearchParams({ year, week }),
+              body: new URLSearchParams({ year, week, mode: previewOnly ? "preview" : "auto" }),
             });
-            const file = new File([data.content], `${data.chart}-${year}${week ? "-" + week : ""}.csv`, { type: "text/csv" });
-            addFiles([file], data, pending);
+            if (data.state === "saved") {
+              markCompleted(pending);
+              status.textContent = message(copy.saved, data.count);
+            } else {
+              const file = new File([data.content], `${data.chart}-${year}${week ? "-" + week : ""}.csv`, { type: "text/csv" });
+              addFiles([file], data, pending);
+            }
+            batchResult({ ...data, state: data.state || "review" });
           } catch (error) {
-            failed++;
+            batchResult({ state: "failed" });
+            pending.dataset.state = "failed";
             status.textContent = error.message;
             const remove = document.createElement("button");
             remove.type = "button";
+            remove.disabled = true;
             remove.className = "secondary";
             remove.textContent = copy.remove;
             remove.addEventListener("click", () => { pending.remove(); updateSourceRange(); });
             pending.append(remove);
           }
         }
+        if (stopRequested) break;
       }
-      result.textContent = message(copy.sourceDone, total - failed) + (failed ? " " + message(copy.sourceFailed, failed) : "");
+      result.textContent = batchSummary();
     } finally {
-      controls.forEach((input) => { input.disabled = false; });
-      delete sourceForm.dataset.busy;
-      el("chart-files").disabled = false;
-      updateSourceRange();
+      await finishBatch();
     }
   });
 
   const picker = el("chart-files");
-  picker?.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
+  picker?.addEventListener("change", () => { if (!batchBusy) addFiles(picker.files); picker.value = ""; });
   const drop = el("chart-drop");
   for (const name of ["dragover", "dragleave", "drop"]) {
     drop?.addEventListener(name, (event) => {
       event.preventDefault();
-      if (sourceForm?.dataset.busy) return;
+      if (batchBusy) return;
       drop.classList.toggle("is-over", name === "dragover");
       if (name === "drop") addFiles(event.dataTransfer.files);
     });

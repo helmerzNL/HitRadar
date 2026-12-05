@@ -1,0 +1,123 @@
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+
+.import-progress {
+  scroll-margin-top: 96px;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px;
+  border: 1px solid var(--cp-border);
+  border-radius: 16px;
+  background: var(--cp-surface);
+  color: var(--cp-text);
+  font-family: "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.import-progress[hidden] { display: none; }
+.import-progress h2 { font-family: inherit; font-size: 20px; }
+.import-progress p { color: var(--cp-text-muted); overflow-wrap: anywhere; }
+.import-progress-body { display: grid; gap: 12px; align-content: center; min-width: 0; }
+.import-progress-body button { justify-self: start; }
+.import-progress-meter { display: flex; gap: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+.import-progress-meter strong { white-space: nowrap; }
+.import-progress progress { width: 100%; min-width: 0; height: 12px; border: 0; border-radius: 10px; overflow: hidden; appearance: none; background: var(--cp-surface-soft); accent-color: var(--cp-accent); }
+.import-progress progress::-webkit-progress-bar { background: var(--cp-surface-soft); }
+.import-progress progress::-webkit-progress-value { background: var(--cp-accent); transition: width 0.25s ease; }
+.import-progress progress::-moz-progress-bar { background: var(--cp-accent); }
+.import-visual { position: relative; height: 180px; overflow: hidden; }
+.import-doc { position: absolute; top: 12px; left: 8px; display: grid; gap: 8px; width: 64px; padding: 12px; background: var(--cp-bg-elevated); border: 1px solid var(--cp-border); border-radius: 10px; transform: rotate(-12deg); }
+.import-doc span { font-size: 24px; color: var(--cp-accent); }
+.import-doc i { height: 4px; border-radius: 10px; background: var(--cp-border); }
+.import-doc-two { left: 40px; top: 28px; transform: rotate(8deg); }
+.import-ranking { position: absolute; right: 4px; top: 56px; display: grid; gap: 8px; width: 96px; padding: 12px; background: var(--cp-surface); border: 1px solid var(--cp-accent); border-radius: 10px; color: var(--cp-accent); }
+.import-ranking span { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.import-ranking i { flex: 1; height: 6px; border-radius: 10px; background: var(--cp-accent-soft); }
+.import-ranking span:nth-child(2) i { margin-right: 8px; }
+.import-ranking span:nth-child(3) i { margin-right: 16px; }
+.import-equalizer { position: absolute; bottom: 0; left: 56px; display: flex; align-items: end; gap: 6px; height: 28px; }
+.import-equalizer i { width: 8px; height: 100%; border-radius: 4px; background: var(--cp-accent); transform: scaleY(0.35); transform-origin: bottom; }
+.import-progress[aria-busy="true"] .import-doc { animation: import-document 2.4s ease-in-out infinite; }
+.import-progress[aria-busy="true"] .import-doc-two { animation-delay: -1.2s; }
+.import-progress[aria-busy="true"] .import-equalizer i { animation: import-beat 0.8s ease-in-out infinite alternate; }
+.import-equalizer i:nth-child(2) { animation-delay: -0.2s; }
+.import-equalizer i:nth-child(3) { animation-delay: -0.6s; }
+.import-equalizer i:nth-child(4) { animation-delay: -0.4s; }
+.import-equalizer i:nth-child(5) { animation-delay: -0.1s; }
+.source-preview-option { display: flex; gap: 8px; align-items: center; }
+.source-preview-option input { width: 20px; min-height: 20px; }
+.chart-file[data-state="saved"] { padding: 12px 16px; background: var(--cp-accent-soft); border-color: var(--cp-border); }
+.chart-file[data-state="saved"] .fields, .chart-file[data-state="saved"] button[type="submit"] { display: none; }
+.chart-file[data-state="saved"] h3 { font-size: 15px; overflow-wrap: anywhere; }
+.chart-file[data-state="review"] { border-color: var(--cp-warning); }
+#chart-import > h1 { padding: 20px; }
+#chart-import .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+#chart-import .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#chart-import button { max-width: 100%; white-space: normal; }
+#chart-import h3 { overflow-wrap: anywhere; }
+#chart-completed-list { display: grid; gap: 8px; padding-top: 12px; }
+@keyframes import-document {
+  50% { translate: 24px 8px; }
+}
+@keyframes import-beat {
+  to { transform: scaleY(1); }
+}
+@media (max-width: 540px) {
+  .import-progress { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .import-visual { width: 180px; height: 180px; justify-self: center; }
+  #chart-import .import-body { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .import-progress[aria-busy="true"] .import-doc,
+  .import-progress[aria-busy="true"] .import-equalizer i { animation: none; }
+  .import-progress progress::-webkit-progress-value { transition: none; }
+}
