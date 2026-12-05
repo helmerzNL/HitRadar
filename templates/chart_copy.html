@@ -2,7 +2,7 @@
   {% for name in ('position', 'artist', 'title', 'chart', 'year', 'week', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results', 'stat_charts', 'stat_editions', 'stat_tracks', 'stat_entries', 'stat_empty', 'artist_open', 'artist_tracks', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'best', 'open_spotify', 'open_youtube', 'open_apple', 'source_missing', 'source_unavailable', 'source_layout', 'source_batch_full', 'source_progress', 'source_done', 'source') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}
-  {% for name in ('bulk_import', 'batch_saved', 'batch_review', 'batch_failed', 'batch_entries', 'batch_done', 'batch_stopped', 'batch_stopping', 'review_existing', 'review_unknown', 'review_metadata', 'review_incomplete', 'review_pdf') %}
+  {% for name in ('bulk_import', 'batch_saved', 'batch_skipped', 'batch_review', 'batch_failed', 'batch_entries', 'batch_done', 'batch_stopped', 'batch_stopping', 'batch_staging', 'batch_staging_help', 'batch_background', 'batch_resume', 'batch_dismiss', 'batch_full', 'batch_missing', 'batch_state', 'review_requested', 'review_unknown', 'review_metadata', 'review_incomplete', 'review_pdf') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}
   data-source-failed="{{ charts.source_failed }}"

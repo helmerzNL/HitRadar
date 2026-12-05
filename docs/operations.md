@@ -207,23 +207,57 @@ Week 53 is allowed when published, even in a year without ISO week 53. Missing w
 
 **Import in one go** fetches, validates and saves each complete new edition without a separate preview click.
 Each edition must contain every unique position from 1–2000 or 1–40. Existing editions are never automatically
-overwritten, even by concurrent imports: they are offered for review. **Preview everything first** preserves the
+overwritten, even by concurrent imports: automatic mode skips matching normalized chart/year/week editions
+before fetching their official source or parsing uploaded bytes. **Preview everything first** preserves the
 read-only workflow. Reviews show position, artist, title, chart, year and week with an official source link.
-The exact validated download is retained as CSV in the browser; confirmation does not download it again.
-Reloading discards unsaved reviews, but completed editions remain in SQLite.
+The exact validated download and uploaded review files are retained server-side; confirmation does not download
+them again. Returning or reloading restores job status and review previews.
 Confirmed reimports update the same chart/year/week instead of creating duplicates. Failed editions are never
 saved and do not prevent other editions from being processed; their errors remain visible.
 
-Both source and file batches show actual completed editions, imported entries, reviews and failures in a
+Both source and file batches show actual completed editions, skipped editions, imported entries, reviews and failures in a
 responsive progress panel with animated documents, chart rankings and an equalizer. Reduced-motion preferences
-disable the animation. **Stop after this edition** finishes the in-flight request before stopping, so completed
-imports remain saved. Keep the page open while importing; this is not a server-side background job.
+disable the animation. **Stop after this edition** finishes the in-flight edition and pauses remaining work.
+Resume later using **Process received editions / resume**; completed imports remain saved.
+
+### Background job lifecycle and storage
+
+Official selections create server-owned jobs immediately. Uploads first create a staging job and send one file
+per request; the UI reports the number acknowledged by the server, not files still waiting in the browser.
+Processing starts only after staging completes. If navigation interrupts staging, only received files are retained:
+return to start those files and select unsubmitted files again. Browser polling displays status but does not drive
+processing. Closing a page, signing out, or disconnecting does not cancel a submitted batch.
+
+One worker processes editions sequentially inside the existing Quart process. Run **one application process
+per data directory** (the supplied Hypercorn command uses `--workers 0`); an OS-held lock rejects a second process.
+Jobs, bounded preview rows and staged bytes are stored in `charts.sqlite3`, including its regular SQLite backups.
+Only the job's owning account can read or modify it; all job endpoints require owner access, and mutations require
+the configured origin. Item identifiers are opaque IDs, never filesystem paths.
+
+Graceful shutdown waits for the current edition and leaves remaining jobs queued for the next start.
+The supplied Compose service allows 60 seconds for shutdown; forced termination falls back to crash recovery.
+After an unclean restart, an unfinished item is retried; a stopping batch becomes paused.
+Edition writes and saved-item receipts share one SQLite transaction, so a crash cannot turn a saved receipt into
+an ambiguous retry. The transactional new-edition guard also prevents concurrent manual or automatic imports
+from overwriting an edition in automatic mode. Explicit manual confirmations retain existing reimport semantics.
+
+At most 60 items per batch, one unfinished batch per owner and **4 retained batches globally** are allowed.
+Saved, skipped and failed items release their staged bytes immediately; reviews retain their exact original bytes.
+Staging, paused and completed jobs expire after **7 days without a job mutation**, with cleanup on status reads,
+job creation and application startup. Remove an inactive batch explicitly to release its previews sooner.
+Worst-case staged payload capacity is 960 MiB (4 × 60 × 4 MiB), plus SQLite/preview overhead; allow space for
+backups too. SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
+content: apply the normal backup retention policy. Stop the app before restoring a chart database.
+This release adds the job tables automatically on startup; deploy the updated image, keep the existing data mount
+and do not add extra Hypercorn workers. No environment variables or separate service are required.
+An unexpected worker-level failure is logged and job status returns an error rather than stale success;
+restart HitRadar to recover pending work. Individual invalid editions remain normal per-item failures.
 
 Only fixed HTTPS NPO/Top 40 endpoints are requested; arbitrary URLs and redirects are not supported.
 Requests send a fixed HitRadar user agent and selected edition identifiers, never account or library data.
 Source traffic is serialized at no more than one request per second per application process, with 5-second
 connect and 20-second read timeouts and a 4 MiB response limit. Discovery is cached for one hour.
-No scheduler runs and no new environment variables or database schema changes are needed.
+No scheduled source discovery runs; the worker only processes explicitly submitted jobs.
 
 - CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
 - Excel (`.xls` and `.xlsx`): first worksheet with the same three headings. For `.xlsx`, place them within the first
@@ -236,6 +270,6 @@ No scheduler runs and no new environment variables or database schema changes ar
   Scans, wrapped entries and publisher-specific layouts may need conversion to CSV first.
 
 The limit is 4 MiB and 10,000 entries per file. The browser sends one file per request; the reverse proxy must
-allow a request body of at least **4,210,688 bytes** on `/api/charts/import/`. Reimporting an edition updates the
+allow a request body of at least **4,210,688 bytes** on `/api/charts/import/` and `/api/charts/jobs/*/files`. Reimporting an edition updates the
 positions in the file and keeps their IDs; positions absent from the file are not deleted. Tracks are matched
 by normalized artist and title, not fuzzy matching.

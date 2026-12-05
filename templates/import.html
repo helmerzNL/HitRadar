@@ -41,6 +41,8 @@
       </div>
     </section>
     <p>{{ charts.help }}</p>
+    <p>{{ charts.batch_background }}</p>
+    <p>{{ charts.batch_retention }}</p>
     <div class="chart-file" id="chart-upload-defaults">
       <p>{{ charts.upload_defaults }}</p>
       <div class="fields">
@@ -59,6 +61,7 @@
       <button id="chart-save-all" type="button" hidden>{{ charts.save_ready }}</button>
     </div>
     <div id="chart-queue"></div>
+    <div id="chart-jobs"></div>
     <details id="chart-completed" class="contents" hidden>
       <summary id="chart-completed-title"></summary>
       <div id="chart-completed-list"></div>

@@ -215,7 +215,7 @@ def test_auto_upload_saves_complete_new_editions_but_never_overwrites(monkeypatc
             saved = await (await client.post(path, headers=owner, **upload())).get_json()
             assert saved["state"] == "saved" and saved["count"] == 40
             again = await (await client.post(path, headers=owner, **upload(title="Changed"))).get_json()
-            assert again["state"] == "review" and again["reason"] == "review_existing"
+            assert again == {"state": "skipped", "count": 0}
             rows = await (
                 await client.get(f"/api/charts/{saved['edition']}/entries", headers=owner)
             ).get_json()

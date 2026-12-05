@@ -14,6 +14,11 @@
   let editions = [];
   let timer;
   const imports = new Map();
+  const uploadFiles = new Map();
+  const jobReviews = new Map();
+  let remoteJob = null;
+  let staging = false;
+  let jobsSignature = "";
   const saveAll = el("chart-save-all");
   const autoAll = el("chart-auto-all");
   const sourceForm = el("chart-source-form");
@@ -32,7 +37,7 @@
   }
 
   function batchSummary() {
-    return [[copy.batchSaved, batch.saved], [copy.batchReview, batch.review],
+    return [[copy.batchSaved, batch.saved], [copy.batchSkipped, batch.skipped || 0], [copy.batchReview, batch.review],
       [copy.batchFailed, batch.failed], [copy.batchEntries, batch.entries]]
       .map(([text, n]) => message(text, n)).join(" · ");
   }
@@ -85,7 +90,15 @@
     await loadEditions().catch((error) => { el("chart-queue-status").textContent = error.message; });
   }
 
-  el("chart-batch-stop")?.addEventListener("click", () => {
+  el("chart-batch-stop")?.addEventListener("click", async () => {
+    if (remoteJob) {
+      try {
+        await json(`/api/charts/jobs/${remoteJob}/stop`, { method: "POST" });
+      } catch (error) {
+        el("chart-queue-status").textContent = error.message;
+        return;
+      }
+    }
     stopRequested = true;
     el("chart-batch-stop").disabled = true;
     el("chart-progress-current").textContent = copy.batchStopping;
@@ -124,7 +137,7 @@
 
   function updateSaveAll() {
     if (saveAll) saveAll.hidden = !Array.from(imports.keys()).some((form) => !form.querySelector(".chart-save").hidden);
-    if (autoAll) autoAll.hidden = imports.size === 0;
+    if (autoAll) autoAll.hidden = !Array.from(uploadFiles.keys()).some((form) => imports.has(form));
   }
 
   function showPreview(target, rows) {
@@ -385,6 +398,7 @@
             result.textContent = message(copy.saved, data.count);
             markCompleted(form);
             imports.delete(form);
+            uploadFiles.delete(form);
             if (!batchBusy) await loadEditions().catch((error) => { el("chart-queue-status").textContent = error.message; });
           }
           return { ...data, state: form.dataset.state };
@@ -399,6 +413,7 @@
         }
       }
       imports.set(form, send);
+      uploadFiles.set(form, file);
       async function runOne(action) {
         if (batchBusy) return;
         startBatch(1);
@@ -414,6 +429,7 @@
       form.querySelector(".chart-remove").addEventListener("click", () => {
         if (batchBusy) return;
         imports.delete(form);
+        uploadFiles.delete(form);
         form.remove();
         const completed = el("chart-completed-list");
         el("chart-completed").hidden = !completed.children.length;
@@ -431,6 +447,42 @@
 
   async function runUploads(action) {
     if (batchBusy) return;
+    if (action === "auto") {
+      const ready = Array.from(uploadFiles).filter(([form]) => imports.has(form));
+      if (!ready.length) return;
+      startBatch(ready.length);
+      staging = true;
+      el("chart-batch-stop").hidden = true;
+      let identifier;
+      let staged = 0;
+      try {
+        identifier = (await json("/api/charts/jobs", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "upload" }),
+        })).id;
+        for (const [form, file] of ready) {
+          el("chart-progress-current").textContent = message(copy.batchStaging, staged) + ` / ${ready.length}`;
+          const data = new FormData();
+          for (const name of ["chart", "year", "week"]) data.set(name, form.elements[name].value);
+          data.set("file", file);
+          await json(`/api/charts/jobs/${identifier}/files`, { method: "POST", body: data });
+          staged++;
+          el("chart-progress-bar").value = staged;
+          el("chart-progress-count").textContent = `${staged} / ${ready.length}`;
+          imports.delete(form);
+          uploadFiles.delete(form);
+          form.remove();
+        }
+        await json(`/api/charts/jobs/${identifier}/start`, { method: "POST" });
+      } catch (error) {
+        el("chart-queue-status").textContent = error.message + " " + message(copy.batchStaging, staged);
+      } finally {
+        staging = false;
+        await finishBatch();
+        await recoverJobs();
+      }
+      return;
+    }
     const ready = Array.from(imports).filter(([form]) => action === "auto" || !form.querySelector(".chart-save").hidden);
     if (!ready.length) return;
     startBatch(ready.length);
@@ -514,57 +566,197 @@
       result.textContent = copy.sourceBatchFull;
       return;
     }
-    const previewOnly = fields.has("preview_only");
-    startBatch(total);
-    sourceForm.dataset.busy = "true";
     try {
-      for (let year = from; year <= to; year++) {
-        for (let week = weekFrom; week <= weekTo; week++) {
-          if (stopRequested) break;
-          const pending = document.createElement("div");
-          pending.className = "chart-file";
-          pending.dataset.source = "true";
-          const heading = document.createElement("h3");
-          heading.textContent = (source === "top40" ? "Top 40" : "Top 2000") + " · " + year + (week ? " · " + copy.week + " " + week : "");
-          el("chart-progress-current").textContent = heading.textContent;
-          const status = document.createElement("p");
-          status.setAttribute("role", "status");
-          status.textContent = copy.loading;
-          pending.append(heading, status);
-          queue.append(pending);
-          try {
-            const data = await json(`/api/charts/sources/${source}`, {
-              method: "POST",
-              body: new URLSearchParams({ year, week, mode: previewOnly ? "preview" : "auto" }),
-            });
-            if (data.state === "saved") {
-              markCompleted(pending);
-              status.textContent = message(copy.saved, data.count);
-            } else {
-              const file = new File([data.content], `${data.chart}-${year}${week ? "-" + week : ""}.csv`, { type: "text/csv" });
-              addFiles([file], data, pending);
-            }
-            batchResult({ ...data, state: data.state || "review" });
-          } catch (error) {
-            batchResult({ state: "failed" });
-            pending.dataset.state = "failed";
-            status.textContent = error.message;
-            const remove = document.createElement("button");
-            remove.type = "button";
-            remove.disabled = true;
-            remove.className = "secondary";
-            remove.textContent = copy.remove;
-            remove.addEventListener("click", () => { pending.remove(); updateSourceRange(); });
-            pending.append(remove);
-          }
-        }
-        if (stopRequested) break;
-      }
-      result.textContent = batchSummary();
+      sourceForm.querySelector("button[type=submit]").disabled = true;
+      await json("/api/charts/jobs", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "source", source, year_from: from, year_to: to,
+          week_from: weekFrom, week_to: weekTo, preview_only: fields.has("preview_only"),
+        }),
+      });
+      await recoverJobs();
+    } catch (error) {
+      result.textContent = error.message;
     } finally {
-      await finishBatch();
+      updateSourceRange();
     }
   });
+
+  function recoveredReview(job, item, target) {
+    let form = jobReviews.get(item.id);
+    if (form) {
+      target.append(form);
+      return;
+    }
+    form = el("chart-file-template").content.firstElementChild.cloneNode(true);
+    form.dataset.state = "review";
+    form.querySelector("h3").textContent = item.filename;
+    if (item.url) {
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = copy.source;
+      form.querySelector("h3").append(" · ", link);
+    }
+    for (const name of ["chart", "year", "week"]) {
+      form.elements[name].value = item.fields[name] || "";
+      form.elements[name].readOnly = Boolean(item.fields.source);
+    }
+    const result = form.querySelector(".chart-result");
+    const preview = form.querySelector(".chart-preview");
+    const save = form.querySelector(".chart-save");
+    save.hidden = false;
+    form.querySelector(".chart-remove").hidden = true;
+    const label = item.reason?.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+    result.textContent = (copy[label] || "") + " " + message(copy.count, item.count);
+    showPreview(preview, item.rows);
+    async function send(action) {
+      const inputs = Array.from(form.querySelectorAll("input"));
+      inputs.forEach((input) => { input.disabled = false; });
+      const valid = form.checkValidity();
+      inputs.forEach((input) => { input.disabled = batchBusy; });
+      if (!valid) {
+        result.textContent = copy.reviewMetadata;
+        return { state: "review" };
+      }
+      const data = new URLSearchParams();
+      for (const name of ["chart", "year", "week"]) data.set(name, form.elements[name].value);
+      try {
+        const response = await json(`/api/charts/jobs/${job.id}/items/${item.id}/${action}`, {
+          method: "POST", body: data,
+        });
+        if (response.state === "saved") {
+          imports.delete(form);
+          jobReviews.delete(item.id);
+          form.remove();
+          await loadEditions();
+        } else {
+          showPreview(preview, response.rows);
+          result.textContent = message(copy.count, response.count);
+        }
+        updateSaveAll();
+        return response;
+      } catch (error) {
+        result.textContent = error.message;
+        return { state: "failed" };
+      }
+    }
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!batchBusy) await send("preview");
+    });
+    save.addEventListener("click", async () => {
+      if (!batchBusy) await send("save");
+    });
+    imports.set(form, send);
+    jobReviews.set(item.id, form);
+    target.append(form);
+  }
+
+  async function recoverJobs() {
+    if (!el("chart-jobs") || staging) return;
+    try {
+      const jobs = await json("/api/charts/jobs");
+      const signature = JSON.stringify(jobs);
+      if (signature === jobsSignature) return;
+      jobsSignature = signature;
+      const active = jobs.find((job) => ["queued", "running", "stopping"].includes(job.state));
+      const reviewIds = new Set(jobs.flatMap((job) => job.items.filter((item) => item.state === "review").map((item) => item.id)));
+      for (const [id, form] of jobReviews) {
+        if (!reviewIds.has(id)) {
+          imports.delete(form);
+          jobReviews.delete(id);
+          form.remove();
+        }
+      }
+      const sections = [];
+      for (const job of jobs) {
+        const section = document.createElement(job.state === "completed" ? "details" : "section");
+        section.className = "chart-file";
+        if (job.state === "completed") section.open = job.review > 0;
+        const title = document.createElement(job.state === "completed" ? "summary" : "h3");
+        title.textContent = `${copy.bulkImport} · ${job.total}`;
+        const summary = document.createElement("p");
+        summary.textContent = [
+          message(copy.batchSaved, job.saved), message(copy.batchSkipped, job.skipped),
+          message(copy.batchReview, job.review), message(copy.batchFailed, job.failed),
+          message(copy.batchEntries, job.entries),
+        ].join(" · ");
+        if (job.state === "completed") {
+          title.textContent += " · " + summary.textContent;
+          section.append(title);
+        } else section.append(title, summary);
+        if (["staging", "paused"].includes(job.state)) {
+          const notice = document.createElement("p");
+          notice.textContent = job.state === "staging" ?
+            message(copy.batchStaging, job.total) + " " + copy.batchStagingHelp : copy.batchStopped;
+          section.append(notice);
+        }
+        for (const [action, text] of [["start", copy.batchResume], ["delete", copy.batchDismiss]]) {
+          if (!["staging", "paused", "completed"].includes(job.state) || (action === "start" && job.state === "completed")) continue;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.textContent = text;
+          button.disabled = batchBusy;
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            try {
+              await json(`/api/charts/jobs/${job.id}/${action}`, { method: "POST" });
+              await recoverJobs();
+            } catch (error) {
+              el("chart-queue-status").textContent = error.message;
+              button.disabled = false;
+            }
+          });
+          section.append(button);
+        }
+        for (const item of job.items) {
+          if (item.state === "review") recoveredReview(job, item, section);
+          else if (["saved", "skipped", "failed"].includes(item.state)) {
+            const row = document.createElement("p");
+            const label = item.error?.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+            row.textContent = item.filename + " · " + (item.state === "failed" ? copy[label] || copy.failure :
+              message(item.state === "skipped" ? copy.batchSkipped : copy.saved, item.state === "skipped" ? 1 : item.count));
+            section.append(row);
+          }
+        }
+        sections.push(section);
+      }
+      const focused = document.activeElement;
+      el("chart-jobs").replaceChildren(...sections);
+      if (focused && el("chart-jobs").contains(focused)) focused.focus({ preventScroll: true });
+      if (active) {
+        if (!remoteJob) startBatch(active.total);
+        remoteJob = active.id;
+        batch = active;
+        el("chart-progress-bar").max = Math.max(active.total, 1);
+        el("chart-progress-bar").value = active.done;
+        el("chart-progress-count").textContent = `${active.done} / ${active.total}`;
+        el("chart-progress-summary").textContent = batchSummary();
+        el("chart-progress-current").textContent = active.state === "stopping" ? copy.batchStopping :
+          active.items.find((item) => item.state === "running")?.filename || copy.batchBackground;
+        el("chart-batch-stop").disabled = active.state === "stopping";
+      } else if (remoteJob) {
+        const previous = jobs.find((job) => job.id === remoteJob);
+        if (previous) {
+          batch = previous;
+          el("chart-progress-bar").value = previous.done;
+          el("chart-progress-count").textContent = `${previous.done} / ${previous.total}`;
+          el("chart-progress-summary").textContent = batchSummary();
+          stopRequested = previous.state === "paused";
+        }
+        remoteJob = null;
+        await finishBatch();
+      }
+      if (active) el("chart-jobs").querySelectorAll("input, select, button").forEach((input) => { input.disabled = true; });
+      updateSaveAll();
+    } catch (error) {
+      el("chart-queue-status").textContent = error.message;
+    }
+  }
 
   const picker = el("chart-files");
   picker?.addEventListener("change", () => { if (!batchBusy) addFiles(picker.files); picker.value = ""; });
@@ -591,5 +783,8 @@
   });
   more?.addEventListener("click", () => loadRows(true));
   loadEditions().catch((error) => { if (status) status.textContent = error.message; });
-  loadSource();
+  Promise.all([loadSource(), recoverJobs()]).then(() => {
+    if (remoteJob) sourceForm?.querySelectorAll("input, select, button").forEach((input) => { input.disabled = true; });
+  });
+  if (el("chart-jobs")) setInterval(recoverJobs, 1500);
 })();

@@ -22,6 +22,7 @@ from quart import Quart, abort, jsonify, render_template, request, send_from_dir
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
+from import_jobs import ITEM_LIMIT, ImportJobs
 from mcp_http import MESSAGES as MCP_MESSAGES
 from mcp_http import register_routes as register_mcp_routes
 from sources import Sources
@@ -157,6 +158,8 @@ def create_app():
     oauth = register_mcp_routes(app, auth, charts, lookup, VERSION, asset_version)
     import_lock = asyncio.Semaphore(1)
     sources = Sources(VERSION)
+    jobs = ImportJobs(charts, sources, app.logger)
+    app.extensions["import_jobs"] = jobs
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
         raise RuntimeError("Set DATA_PATH to an absolute folder on the Linux Docker host.")
@@ -190,6 +193,13 @@ def create_app():
         await asyncio.to_thread(oauth.initialize)
         await asyncio.to_thread(charts.initialize)
         await asyncio.to_thread(lookup.initialize)
+        await asyncio.to_thread(jobs.initialize)
+        jobs.worker = asyncio.create_task(jobs.run())
+        jobs.worker.add_done_callback(jobs.worker_finished)
+
+    @app.after_serving
+    async def stop_import_worker():
+        await jobs.shutdown()
 
     @app.before_request
     async def limit_small_posts():
@@ -364,6 +374,8 @@ def create_app():
             return jsonify(error="format"), 400
         try:
             fields = edition_fields(await request.form)
+            if action == "auto" and await asyncio.to_thread(charts.exists, *fields):
+                return jsonify(state="skipped", count=0)
             async with import_lock:
                 content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
                 rows = await asyncio.to_thread(parse_file, upload.filename, content)
@@ -377,7 +389,7 @@ def create_app():
                     except ImportProblem as error:
                         if str(error) != "review_existing":
                             raise
-                        reason = str(error)
+                        return jsonify(state="skipped", count=0)
             if action == "save":
                 edition = await asyncio.to_thread(charts.save, *fields, rows)
                 return jsonify(edition=edition, count=len(rows))
@@ -406,6 +418,17 @@ def create_app():
             year, week = form.get("year", ""), form.get("week", "")
             if not re.fullmatch(r"[0-9]{4}", year) or not re.fullmatch(r"[0-9]{1,2}", week):
                 raise ImportProblem("edition")
+            fields = edition_fields(
+                {
+                    "chart": "Top 40" if source == "top40" else "Top 2000",
+                    "year": year,
+                    "week": "" if source == "top2000" and week == "0" else week,
+                }
+            )
+            if source == "top2000" and fields[2] != 0:
+                raise ImportProblem("edition")
+            if mode == "auto" and await asyncio.to_thread(charts.exists, *fields):
+                return jsonify(state="skipped", count=0)
             data = await asyncio.to_thread(sources.fetch, source, int(year), int(week))
             if mode == "auto":
                 rows = await asyncio.to_thread(parse_file, "source.csv", data["content"].encode("utf-8"))
@@ -417,7 +440,7 @@ def create_app():
                 except ImportProblem as error:
                     if str(error) != "review_existing":
                         raise
-                    data.update(state="review", reason=str(error))
+                    return jsonify(state="skipped", count=0)
             return jsonify(data)
         except ImportProblem as error:
             if str(error).startswith("source_"):
@@ -426,6 +449,112 @@ def create_app():
                 "source_unavailable",
                 "source_layout",
             } else 400
+
+    def job_error(error):
+        return jsonify(error=str(error), row=error.row), {
+            "batch_missing": 404,
+            "batch_full": 409,
+            "batch_state": 409,
+        }.get(str(error), 400)
+
+    async def job_owner():
+        if request.method != "GET" and request.headers.get("Origin") != origin:
+            abort(403)
+        return (await auth.require_account(owner=True))["id"]
+
+    @app.get("/api/charts/jobs")
+    async def import_job_status():
+        owner = await job_owner()
+        if jobs.worker.done():
+            return jsonify(error="failure"), 503
+        return jsonify(await asyncio.to_thread(jobs.list, owner))
+
+    @app.post("/api/charts/jobs")
+    async def create_import_job():
+        owner = await job_owner()
+        payload = await request.get_json()
+        try:
+            if not isinstance(payload, dict) or payload.get("kind") not in {"upload", "source"}:
+                raise ImportProblem("edition")
+            items = []
+            if payload["kind"] == "source":
+                source = payload.get("source")
+                if source not in {"top40", "top2000"} or type(payload.get("preview_only", False)) is not bool:
+                    raise ImportProblem("edition")
+                names = ["year_from", "year_to"] + (["week_from", "week_to"] if source == "top40" else [])
+                if any(type(payload.get(name)) is not int for name in names):
+                    raise ImportProblem("edition")
+                start, end = payload["year_from"], payload["year_to"]
+                first, last = (payload["week_from"], payload["week_to"]) if source == "top40" else (0, 0)
+                if (
+                    not (1965 if source == "top40" else 1999) <= start <= end <= 9999
+                    or (source == "top40" and not 1 <= first <= last <= 53)
+                    or (end - start + 1) * (last - first + 1) > ITEM_LIMIT
+                ):
+                    raise ImportProblem("edition")
+                for year in range(start, end + 1):
+                    for week in range(first, last + 1):
+                        items.append(
+                            {
+                                "source": source,
+                                "chart": "Top 40" if source == "top40" else "Top 2000",
+                                "year": str(year),
+                                "week": str(week) if week else "",
+                                "preview_only": payload.get("preview_only", False),
+                            }
+                        )
+            identifier = await asyncio.to_thread(jobs.create, owner, payload["kind"], items)
+            return jsonify(id=identifier), 201
+        except ImportProblem as error:
+            return job_error(error)
+
+    @app.post("/api/charts/jobs/<identifier>/files")
+    async def stage_import_file(identifier):
+        owner = await job_owner()
+        files = await request.files
+        upload = files.get("file")
+        try:
+            if not upload or not upload.filename or len(files.getlist("file")) != 1:
+                raise ImportProblem("format")
+            form = await request.form
+            content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
+            item = await asyncio.to_thread(
+                jobs.stage,
+                owner,
+                identifier,
+                upload.filename,
+                {name: form.get(name, "") for name in ("chart", "year", "week")},
+                content,
+            )
+            return jsonify(id=item), 201
+        except ImportProblem as error:
+            return job_error(error)
+
+    @app.post("/api/charts/jobs/<identifier>/<any(start,stop,delete):action>")
+    async def change_import_job(identifier, action):
+        owner = await job_owner()
+        try:
+            await asyncio.to_thread(jobs.change, owner, identifier, action)
+            return jsonify(ok=True)
+        except ImportProblem as error:
+            return job_error(error)
+
+    @app.post("/api/charts/jobs/<identifier>/items/<item_id>/<any(preview,save):action>")
+    async def review_import_item(identifier, item_id, action):
+        owner = await job_owner()
+        try:
+            async with import_lock:
+                result = await asyncio.to_thread(
+                    jobs.review,
+                    owner,
+                    identifier,
+                    item_id,
+                    action,
+                    await request.form,
+                )
+            return jsonify(result)
+        except ImportProblem as error:
+            return job_error(error)
 
     @app.get("/api/artists/tracks")
     async def artist_tracks():

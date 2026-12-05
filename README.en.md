@@ -51,7 +51,7 @@ each track and artist performed over the years. For chart lovers who host the ap
   or your own list all work.
 - **Fetch official sources** – select Top 2000 years from 1999 or Top 40 years/weeks from 1965.
   Import up to 60 editions with one action and an animated progress bar, or choose to preview everything first.
-  Missing editions have their own error; existing editions are updated only after review.
+  Missing editions have their own error; existing editions are automatically skipped.
 - **One library** – every track appears once, with all of its chart entries. Search by artist or title and filter by
   chart, years and weeks.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
@@ -80,16 +80,21 @@ As the owner, open **Import charts** and choose how to supply the editions:
    CSV/Excel files, this applies to Top 40, Top 2000 and Top 4000 with the expected complete sequence of positions
    and appropriate annual/weekly metadata.
 
-Existing editions are never overwritten automatically. They remain available for review, as do PDFs, unknown
-chart lengths, missing positions and unclear edition metadata. Check the preview and choose **Import**, or confirm
+Existing editions are automatically skipped without changing saved data. PDFs, unknown
+chart lengths, missing positions and unclear edition metadata still require review. Check the preview and choose **Import**, or confirm
 several previews with **Import all ready editions**. For source imports, you can also select **Preview everything
 first**. Invalid files and missing source editions have their own error messages and do not block other imports.
 
-The progress bar shows completed editions, saved entries, reviews and failures. Animated documents, chart
+Uploads are staged on the server one file at a time; wait until staging finishes before navigating away.
+Only received files are stored on the server. After an interrupted upload, return to start the received files
+and select any unsubmitted files again. The batch then runs entirely on the server, even when you leave the page
+or close the browser. Returning restores status and previews.
+
+The progress bar shows completed editions, skipped editions, saved entries, reviews and failures. Animated documents, chart
 positions and an equalizer visualize processing on desktop, tablet and phone; reduced-motion preferences disable
-the animation. Completed imports are grouped in a collapsible section, keeping reviews visible. Keep the page
-open while importing. **Stop after this edition** finishes the current request; completed imports remain saved,
-including after reloading the page.
+the animation. **Stop after this edition** finishes the current edition and pauses the remaining editions;
+you can resume later. Staged, paused and completed batches and previews are retained for up to 7 days.
+The server holds at most 4 batches; remove old batches to free space. Manual previews and confirmed reimports remain available.
 
 ## MCP: connect your AI assistant
 

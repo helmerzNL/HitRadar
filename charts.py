@@ -305,9 +305,28 @@ class Charts:
                 CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
             """)
 
-    def save(self, chart, year, week, rows, *, only_new=False):
+    def exists(self, chart, year, week):
+        with closing(self.connect()) as db:
+            return (
+                db.execute(
+                    """SELECT editions.id FROM editions JOIN charts ON charts.id = editions.chart_id
+                WHERE charts.name_key = ? AND year = ? AND week = ?""",
+                    (key(chart), year, week),
+                ).fetchone()
+                is not None
+            )
+
+    def save(self, chart, year, week, rows, *, only_new=False, import_item=None):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if (
+                import_item is not None
+                and not db.execute(
+                    "SELECT 1 FROM import_items WHERE id = ? AND state IN ('running', 'review')",
+                    (import_item,),
+                ).fetchone()
+            ):
+                raise ImportProblem("batch_missing")
             if (
                 only_new
                 and db.execute(
@@ -348,6 +367,17 @@ class Charts:
                     for row, item in zip(rows, batch, strict=True)
                 ],
             )
+            if import_item is not None:
+                # Commit the edition and its job receipt together, including across a process crash.
+                db.execute(
+                    "UPDATE import_items SET state = 'saved', content = NULL, result = ? WHERE id = ?",
+                    (json.dumps({"state": "saved", "edition": edition_id, "count": len(rows)}), import_item),
+                )
+                db.execute(
+                    """UPDATE import_jobs SET updated = unixepoch('now')
+                    WHERE id = (SELECT job FROM import_items WHERE id = ?)""",
+                    (import_item,),
+                )
         return edition_id
 
     def editions(self):

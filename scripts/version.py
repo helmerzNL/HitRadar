@@ -20,6 +20,7 @@ RUNTIME_FILES = {
     "account_messages.json",
     "charts.py",
     "sources.py",
+    "import_jobs.py",
     "chart_messages.json",
     "messages.json",
     "mcp.py",

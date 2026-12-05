@@ -51,7 +51,7 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   Hitlijsten liggen niet vast: Top 2000, Top 4000, Top 40 of je eigen lijst, alles kan.
 - **Officiële bronnen ophalen** – kies Top 2000-jaren vanaf 1999 of Top 40-jaren/weken vanaf 1965.
   Importeer tot 60 edities met één actie en een geanimeerde voortgangsbalk. Je kunt ook eerst alle voorbeelden tonen.
-  Ontbrekende edities krijgen een eigen foutmelding; bestaande edities worden pas na controle bijgewerkt.
+  Ontbrekende edities krijgen een eigen foutmelding; bestaande edities worden automatisch overgeslagen.
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
@@ -80,17 +80,23 @@ Open als eigenaar **Hitlijsten importeren** en kies hoe je de edities wilt aanle
    opgeslagen. Bij eigen CSV-/Excel-bestanden geldt dat voor Top 40, Top 2000 en Top 4000 met de verwachte
    volledige reeks posities en een passende jaar-/weekkoppeling.
 
-Bestaande edities worden niet automatisch overschreven. Ze blijven als voorbeeld klaarstaan, net als PDF’s,
-onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens. Controleer de preview en kies
+Bestaande edities worden automatisch overgeslagen, zonder opgeslagen gegevens te wijzigen.
+PDF’s, onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens blijven ter controle staan. Controleer de preview en kies
 **Importeren**, of bevestig meerdere previews met **Alle klaargezette edities importeren**. Voor bronimports kun
 je ook **Eerst alles als voorbeeld tonen** aanvinken. Ongeldige bestanden en ontbrekende bronedities krijgen een
 eigen foutmelding en blokkeren de overige imports niet.
 
-De voortgangsbalk toont afgeronde edities, opgeslagen noteringen, controles en fouten. Bewegende documenten,
+Uploads worden eerst bestand voor bestand op de server klaargezet; wacht tot dit klaar is voordat je weg navigeert.
+Alleen daadwerkelijk ontvangen bestanden staan op de server. Bij onderbroken uploads kun je bij terugkeer deze
+bestanden starten en de niet-verstuurde bestanden opnieuw selecteren. Daarna loopt de batch volledig op de
+server door, ook als je de pagina verlaat of de browser sluit. Bij terugkeer worden status en previews hersteld.
+
+De voortgangsbalk toont afgeronde edities, overgeslagen edities, opgeslagen noteringen, controles en fouten. Bewegende documenten,
 hitlijstposities en een equalizer maken de verwerking zichtbaar op computer, tablet en telefoon; bij verminderde
-beweging staat de animatie uit. Voltooide imports staan in een inklapbare groep, zodat de controles zichtbaar
-blijven. Houd de pagina open tijdens de import. **Stoppen na deze editie** rondt de huidige aanvraag af; wat al
-is opgeslagen blijft behouden, ook na het herladen van de pagina.
+beweging staat de animatie uit. **Stoppen na deze editie** rondt de huidige editie af en pauzeert de resterende
+edities; je kunt later doorgaan. Klaargezette, gepauzeerde en afgeronde batches en previews blijven maximaal
+7 dagen bewaard. De server bewaart maximaal 4 batches; verwijder oude batches om ruimte te maken.
+Handmatige previews en bevestigde herimports blijven mogelijk.
 
 ## MCP: je AI-assistent verbinden
 
