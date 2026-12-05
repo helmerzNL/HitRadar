@@ -107,7 +107,7 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
     assert 'id="chart-files"' in pages["/import"][1] and 'id="chart-files"' not in pages["/"][1]
     assert 'id="profile-form"' in pages["/profile"][1] and 'id="add-passkey"' in pages["/settings"][1]
     assert 'class="sidenav"' in pages["/"][1] and 'href="/import?lang=' in pages["/"][1]
-    assert "<dialog class=\"account-dialog\"" not in pages["/"][1]
+    assert '<dialog class="account-dialog"' not in pages["/"][1]
     member = asyncio.run(check(False))
     assert member["/import"][0] in {401, 403}
     assert 'href="/import?lang=' not in member["/"][1]
