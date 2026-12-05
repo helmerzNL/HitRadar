@@ -63,6 +63,10 @@ each track and artist performed over the years. For chart lovers who host the ap
   The owner can edit display names, descriptions, countries and logos, or delete a chart with all its editions
   after an extra confirmation.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
+- **Analyze chart histories** – top-N stability, position evolution, risers/fallers and artist representation,
+  with a guided drag-or-keyboard builder, graphs, details tables and private saved definitions.
+  Missing editions stay visible; release-year/decade analysis awaits original release metadata.
+  [Analysis semantics and limits](docs/analyses.md). Owners find **Import charts** in the Charts page header.
 - **Artist page** – background from [MusicBrainz](https://musicbrainz.org), an artist photo, covers, a 30-second
   preview and links to Spotify, YouTube Music and Apple Music.
 - **Spotlight** – stage illustrations and a timeline for artists; vinyl, cover art and a per-chart graph for tracks.
@@ -153,8 +157,11 @@ MCP runs at **`/mcp` on the same web port 7272**: no separate container or port 
 `/.well-known/oauth-*` through your HTTPS proxy too, preserve `Authorization`, `Origin` and `MCP-Protocol-Version`,
 and do not cache these routes. Remote connectors need a reachable public HTTPS address.
 `HITRADAR_MCP_ENABLED=true` is the initial default; the stored owner setting takes precedence.
-`HITRADAR_MCP_ORIGINS` is only needed for trusted browser clients such as MCP Inspector: list their exact origins,
-separated by commas, never `*`. Ordinary server clients use OAuth without that extra setting.
+HTTPS assistants on a public HTTPS installation need no `HITRADAR_MCP_ORIGINS` configuration. Only local HTTP
+browser tools such as MCP Inspector need their exact origins in that setting, comma-separated, never `*`.
+The proxy must preserve the public `Host`: HitRadar checks it against `HITRADAR_ORIGIN` to prevent DNS rebinding.
+Web cookies cannot authorize MCP calls; every connection needs its own read consent. Multiple connections,
+including grants for the same assistant, can coexist and be revoked individually without disconnecting the others.
 
 ## Screenshots
 

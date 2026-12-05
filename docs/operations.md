@@ -4,6 +4,8 @@ This guide covers running, deploying and maintaining HitRadar. See the [README](
 HitRadar provides an installable PWA in six languages,
 passkey login, manual chart import, on-demand Top 2000/Top 40 source imports, opt-in Web Push test notifications
 and an update notice. Read-only MCP with per-user OAuth consent is available; scheduled source imports are not.
+Chart-history analysis is available on **Analyze**, with private saved definitions and bounded SVG/table results.
+See [analysis semantics, API, limits and isolated acceptance setup](analyses.md). Owners import from the Charts header.
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -147,16 +149,52 @@ The public origin is displayed read-only from deployment configuration. Unlike M
 UI public-origin override, automatic URL mode, per-tool toggles or last-used timestamps; creation time is not
 presented as usage time. This is layout alignment, not new runtime functionality.
 
-For browser clients such as MCP Inspector, explicitly set their exact trusted origin in
-`HITRADAR_MCP_ORIGINS` (comma-separated HTTPS origins or HTTP loopback origins), for example
-`http://127.0.0.1:6274`, then recreate the container. The app's own origin is always allowed. Unknown browser
-origins get `403`; CORS is restricted to cookie-less MCP/discovery/token endpoints and never allows credentials.
-Do not use `*` or add an origin you do not control. Server-to-server clients without `Origin` use OAuth normally.
-This is intentionally stricter than MealieShopper's wildcard CORS, following the MCP transport Origin requirement.
+On a public HTTPS deployment, HTTPS browser assistants need no `HITRADAR_MCP_ORIGINS` configuration.
+The cookie-less MCP, registration, token, revocation and discovery endpoints accept syntactically valid HTTPS
+origins, including clients not known in advance. This is a browser interoperability policy, not a trust claim
+about those websites: even an untrusted HTTPS website can read public metadata, but cannot read chart data
+without its own user-approved bearer grant. CORS never allows credentials and does not apply to web login,
+consent or management. Consent POSTs require the exact HitRadar Origin, signed consent and the same logged-in user.
+
+DNS-rebinding protection checks the destination `Host` against `HITRADAR_ORIGIN` (hostname and effective port)
+before OAuth or MCP processing, including requests without Origin. Preserve the public `Host` in the reverse
+proxy; forwarded-host/proto headers are not trusted. A proxy that replaces Host with its upstream address must
+be corrected before deploying this version. Internal HTTP between the proxy and container remains supported.
+Malformed, opaque (`null`), credential-bearing and non-loopback HTTP origins get a JSON `403` with a safe
+diagnostic, as do mismatched hosts. Origin validation does not authenticate an assistant.
+
+Only local HTTP browser tools such as MCP Inspector need their exact origin in `HITRADAR_MCP_ORIGINS`, for example
+`http://127.0.0.1:6274`, then a container recreation. It defaults to empty, accepts comma-separated HTTPS or HTTP
+loopback origins, and adds exceptions rather than restricting public HTTPS clients. Never use `*`.
+For a local HTTP HitRadar installation, only its own origin and explicitly configured client origins are allowed;
+remote HTTPS sites are not automatically admitted to local services. Server clients without Origin still use OAuth.
+This preserves MealieShopper's cookie-less browser setup without copying its unchecked wildcard policy.
+
+Several connections can coexist for one user, including separate grants to the same registered client.
+**Your connected apps** shows one row per grant, even if names match. Refreshing or revoking one connection
+does not replace or revoke the others; revocation invalidates that connection's access and refresh tokens.
+The owner cannot list or revoke another user's grants.
+
+For hosted Claude, enter `https://betahitradar.flux76.app/mcp` as the custom connector address. Claude's documented
+dynamic registration uses `https://claude.ai/api/mcp/auth_callback`; native Claude Code supports loopback callbacks
+with varying ports. Both are exercised locally, as are discovery, PKCE, initialization and read-only calls.
+The consent page displays the return address; check it before allowing access. Discovery challenges include
+`scope="mcp.read"`; no write or `offline_access` scope is advertised.
+
+On 2026-12-05, deployed beta 0.1.41 returned `401` with correct discovery without Origin, but `403` without discovery
+for a probe carrying `Origin: https://claude.ai`. That establishes an Origin blockade, not the actual headers sent
+by Claude or the complete cause of its reported connection failure. This change has not been deployed or verified
+with a real hosted Claude account.
 
 The automated OAuth and HTTP tests exercise registration, passkey-login return, consent, refresh/replay,
 revocation, isolation and the read-only ceiling. Real Claude, ChatGPT and VS Code accounts must still be connected
 against your deployed public origin; local automated checks do not certify those vendors' current clients.
+
+Only a validated, signed-in OAuth consent page permits its registered callback source in CSP `form-action`;
+other pages retain same-origin-only form submissions. This allows both approval and denial to return to an
+external assistant without changing CORS, Origin, session or PKCE checks. If a connection was attempted before
+updating this fix, start a fresh connection in the assistant after deployment: consent expires after ten minutes,
+and a code issued by an earlier blocked redirect expires after five minutes.
 
 Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
 Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
@@ -409,8 +447,9 @@ by normalized artist and title, not fuzzy matching.
 Artist credits are also matched separately by Unicode-normalized, case-insensitive names with collapsed
 whitespace. Imports reuse one local artist record per name and link every credited artist to the track in
 credit order; the original full credit and existing track/entry IDs remain unchanged. Collaborations separated
-by `feat.`, `ft.`, `featuring`, `with`, `vs.`, `&`, `+`, `and` or a spaced ` / ` are split. Commas and unspaced
-slashes are not separators (for example, `AC/DC` remains intact). A maintained list in `charts.py`
+by commas, `feat.`, `ft.`, `featuring`, `with`, `vs.`, `&`, `+`, `and` or a spaced ` / ` are split.
+For example, `Afrojack, Aloe Blacc` becomes two artists, and `Afrojack, Sia & David Guetta` becomes three.
+Unspaced slashes are not separators (for example, `AC/DC` remains intact). A maintained list in `charts.py`
 (`GROUP_NAMES`) protects known groups, including Earth, Wind & Fire, Simon & Garfunkel and Suzan & Freek,
 also when they collaborate with another artist. This is local parsing, not an exhaustive external group lookup;
 unlisted group names containing a separator may need adding to that list.
@@ -418,16 +457,29 @@ unlisted group names containing a separator may need adding to that list.
 Library and track pages link each individual artist. Artist pages and the read-only MCP artist-track tool
 include collaborations in that artist's statistics; combined-credit queries remain supported. Track/library
 API responses retain `artist` and additionally return ordered `artists` names. No network lookup runs during
-import. On upgrade, startup transactionally backfills the artist records and links for existing tracks once,
-without reimporting files or changing chart positions. Keep the existing data mount and back up the chart
-database before upgrading; the new `artists` and `track_artists` tables live in the same database.
+import. Keep the existing data mount and back up the chart database before upgrading; artist records and
+links live in `artists` and `track_artists` in the same database.
 
-Existing libraries do not need reimporting: upgrade the image to version **0.1.28 or later**, keep the same
-data mount and restart the container. Startup adds missing artist links before serving requests. The upgrade
+Existing libraries do not need reimporting: upgrade the image to version **0.1.42 or later**, keep the same
+data mount and restart the container. Startup reapplies the comma-aware parser to all stored credits before
+serving requests, including tracks already linked by earlier versions. Only links whose ordered normalized
+names differ are replaced; existing individual artist IDs and cached metadata are reused. Unused former
+combined-artist records are retained, but no longer linked to corrected tracks. The original credits, track
+IDs, editions, positions and entry IDs stay unchanged.
+
+The completed migration is recorded in `chart_migrations` in the same transaction as the link updates.
+If an update fails, it rolls back and startup fails explicitly; the next start retries. Later starts only
+backfill missing links, without rewriting existing ones. Before version 0.1.42, startup only backfilled
+missing links, which left incorrect comma credits linked as combined artists. The upgrade
 regression test covers **20,000 existing tracks** across ten 2,000-entry editions, including collaborations
-and protected group names, and checks every original track, edition and entry remains unchanged. A second
-startup leaves the artist records and links unchanged too. This backfill handles tracks without artist links;
-it does not replace links already present or rematch an existing library against later parsing-rule changes.
+and protected group names, both without artist links and with the earlier incorrect links. It checks every
+original track, edition and entry remains unchanged. A second startup leaves the artist records and links
+unchanged too. Future parsing-rule changes requiring a rematch must advance `ARTIST_CREDIT_MIGRATION`.
+
+This update adds the `chart_migrations` table. The exact-schema backup restore check rejects chart backups
+from before this update; create a new backup after upgrading. To restore an older backup, first use its
+matching older app version, then upgrade again so the artist repair runs.
+
 ### Billboard Hot 100 via UTData
 
 Choose **Billboard Hot 100 · UTData** and an inclusive chart-date range, or **Entire available archive**.
