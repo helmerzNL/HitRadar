@@ -34,6 +34,6 @@
   <audio id="artist-audio" preload="none"></audio>
 </section>
 <div id="chart-copy" hidden
-  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'stat_charts', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing', 'first_appearance', 'last_appearance', 'failure', 'empty') %}
+  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'stat_charts', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing', 'first_appearance', 'last_appearance', 'failure', 'empty', 'chart_journey', 'chart_journey_help', 'chart_journey_description', 'all_appearances', 'more', 'entries_shown') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}></div>
