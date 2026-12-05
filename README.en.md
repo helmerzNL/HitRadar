@@ -57,6 +57,10 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
 - **Artist page** – background from [MusicBrainz](https://musicbrainz.org), an artist photo, covers, a 30-second
   preview and links to Spotify, YouTube Music and Apple Music.
+- **Spotlight** – stage illustrations and a timeline for artists; vinyl, cover art and a per-chart graph for tracks.
+  Statistics and milestones come from your own library.
+- **Your appearance preferences** – choose system/light/dark, rose/blue/amber, extra contrast and reduced motion
+  in Settings. Preferences stay in this browser on this device.
 - **Six languages** – Dutch, English, Italian, French, German and Spanish.
 - **Installable app** – a PWA for desktop, phone and tablet, with light and dark themes.
 - **Secure passkey sign-in** – no passwords. The owner can invite other users to browse along.

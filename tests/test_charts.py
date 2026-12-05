@@ -194,8 +194,8 @@ def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path
             page = await client.get("/track", query_string={"id": row["track_id"]}, headers=headers)
             assert page.status_code == 200
             html = await page.get_data(as_text=True)
-            assert 'href="/artist?name=Queen"' in html
-            assert 'href="/artist?name=David%20Bowie"' in html
+            assert 'href="/artist?name=Queen&amp;lang=en"' in html
+            assert 'href="/artist?name=David%20Bowie&amp;lang=en"' in html
             assert 'href="/artist?name=Queen%20%26%20David%20Bowie"' not in html
 
     asyncio.run(check())

@@ -1,0 +1,31 @@
+{% macro icon(kind, class_name="music-icon") -%}
+<svg class="{{ class_name }}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+  {% if kind == "mic" %}<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>
+  {% elif kind == "chart" %}<path d="M4 20V4M4 20h17M8 16v-4M13 16V8M18 16V5"/>
+  {% elif kind == "award" %}<circle cx="12" cy="8" r="5"/><path d="m8 12-2 9 6-3 6 3-2-9"/>
+  {% elif kind == "disc" %}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M6 12a6 6 0 0 1 6-6M18 12a6 6 0 0 1-6 6"/>
+  {% else %}<path d="M9 18V5l12-3v13M9 9l12-3"/><ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="15" rx="3" ry="3"/>{% endif %}
+</svg>
+{%- endmacro %}
+
+{% macro wave(class_name="music-wave") -%}
+<svg class="{{ class_name }}" viewBox="0 0 240 120" aria-hidden="true" focusable="false">
+  <circle cx="120" cy="60" r="55" class="music-orbit"/>
+  <g class="music-wave__bars"><path d="M12 52v16M28 40v40M44 24v72M60 44v32M76 16v88M92 34v52M108 6v108M124 26v68M140 40v40M156 16v88M172 34v52M188 46v28M204 28v64M220 44v32M236 52v16"/></g>
+</svg>
+{%- endmacro %}
+
+{% macro stage() -%}
+<svg class="spotlight-stage" viewBox="0 0 560 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+  <g class="spotlight-stage__beams"><path d="M140-20 440 440H-100ZM470-30 320 440h300Z"/></g>
+  <g class="spotlight-stage__orbits"><circle cx="300" cy="218" r="161"/><circle cx="300" cy="218" r="126"/><path d="M90 218h420M300 24v388"/></g>
+  <g class="spotlight-stage__stars"><path d="m68 100 8-20 8 20 20 8-20 8-8 20-8-20-20-8Zm392 84 5-13 5 13 13 5-13 5-5 13-5-13-13-5Z"/><circle cx="180" cy="152" r="3"/><circle cx="412" cy="104" r="2"/><circle cx="174" cy="352" r="3"/></g>
+  <path class="spotlight-stage__equalizer" d="M66 263v48M79 245v84M92 271v32M105 231v112M118 253v68M131 269v36"/>
+  <g class="spotlight-stage__performer">
+    <path d="M210 440c3-55 0-101 17-140 9-19 26-44 37-54l-14-35-5-22 8-34c7-34 40-55 68-34 23 16 21 45 12 66l-4 23-19 12 2 22c23 7 31 16 43 33l20 28 24-37 12-28 11 3-5 34c-3 15-24 65-42 65-21 0-36-25-49-43l-2 64 19 87Z"/>
+    <path d="M253 171c-8-27 4-65 33-72 27-9 58 9 58 43 0 13-5 27-11 39l-2-37c-10 5-28 1-40-7-10 13-20 23-38 34Z"/>
+  </g>
+  <g class="spotlight-stage__microphone"><path d="m373 194 43 15M411 207v215m-22 0h44"/><rect x="351" y="181" width="39" height="13" rx="6" transform="rotate(19 351 181)"/></g>
+  <path class="spotlight-stage__floor" d="M158 420h320"/>
+</svg>
+{%- endmacro %}
