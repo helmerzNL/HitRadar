@@ -8,7 +8,12 @@
       </div>
       <div class="player__meta">
         <h1 id="track-title">{{ track.title }}</h1>
-        <a class="artist-link" href="/artist?name={{ track.artist | urlencode }}">{{ track.artist }}</a>
+        <div title="{{ track.artist }}">
+          {% for artist in track.artists %}
+            {% if not loop.first %} / {% endif %}
+            <a class="artist-link" href="/artist?name={{ artist | urlencode }}">{{ artist }}</a>
+          {% endfor %}
+        </div>
         <div class="progress" id="track-progress"><span></span></div>
         <small class="player__label muted">{{ charts.now_playing }}</small>
         <div class="artist-track__links" id="track-links"></div>
