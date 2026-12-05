@@ -62,6 +62,7 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **Secure passkey sign-in** – no passwords. The owner can invite other users to browse along.
 - **Connect your AI assistant** – search charts, tracks, artists and statistics through MCP with OAuth and
   your passkey. Assistants cannot import, change or delete data; you can revoke their access yourself.
+  See also [MCP setup](docs/operations.md#mcp-and-ai-assistants).
 - **Self-hosted** – a single Docker container for `linux/amd64` and `linux/arm64`; your data stays with you.
 
 ## Bulk import

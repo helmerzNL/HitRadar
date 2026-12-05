@@ -62,6 +62,7 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
 - **Je AI-assistent aansluiten** – doorzoek hitlijsten, tracks, artiesten en statistieken via MCP met OAuth en
   je passkey. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
+  Zie ook [MCP instellen](docs/operations.md#mcp-and-ai-assistants).
 - **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
 
 ## Bulkimport

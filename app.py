@@ -22,6 +22,8 @@ from quart import Quart, abort, jsonify, render_template, request, send_from_dir
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
+from mcp_http import MESSAGES as MCP_MESSAGES
+from mcp_http import register_routes as register_mcp_routes
 from sources import Sources
 from updates import ReleaseCheck
 
@@ -152,6 +154,7 @@ def create_app():
         VERSION,
         os.environ.get("HITRADAR_ARTIST_LOOKUP", "true").lower() not in {"false", "off", "no", "0"},
     )
+    oauth = register_mcp_routes(app, auth, charts, lookup, VERSION, asset_version)
     import_lock = asyncio.Semaphore(1)
     sources = Sources(VERSION)
     host_data = os.environ.get("DATA_PATH")
@@ -184,6 +187,7 @@ def create_app():
                 f"Data directory {data} is not writable by HitRadar. Check ownership on the Docker host."
             )
         await asyncio.to_thread(auth.initialize)
+        await asyncio.to_thread(oauth.initialize)
         await asyncio.to_thread(charts.initialize)
         await asyncio.to_thread(lookup.initialize)
 
@@ -282,6 +286,7 @@ def create_app():
             charts=CHART_MESSAGES[locale],
             account=account,
             account_copy=ACCOUNT_MESSAGES[locale],
+            mcp_copy=MCP_MESSAGES[locale],
             version=VERSION,
             beta=beta,
             build=build,
