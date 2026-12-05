@@ -173,14 +173,76 @@ def test_consent_login_return_integrity_and_user_binding(monkeypatch, tmp_path):
             ({key: value for key, value in cookies["member"].items() if key != "Origin"}, signed, 403),
             ({}, signed, 401),
         ):
-            response = await client.post(
-                "/oauth/authorize", form={"consent": signature, "decision": "allow"}, headers=headers
-            )
-            assert response.status_code == expected
+            for decision in ("allow", "deny"):
+                response = await client.post(
+                    "/oauth/authorize", form={"consent": signature, "decision": decision}, headers=headers
+                )
+                assert response.status_code == expected
+                assert "Location" not in response.headers
         denied = await client.post(
             "/oauth/authorize", form={"consent": signed, "decision": "deny"}, headers=cookies["member"]
         )
         assert parse_qs(urlsplit(denied.headers["Location"]).query)["error"] == ["access_denied"]
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "callback,source",
+    [
+        ("https://claude.ai/api/mcp/auth_callback", "https://claude.ai"),
+        (
+            "https://assistant.example:8443/callback?next=%3B&x=';form-action=*",
+            "https://assistant.example:8443",
+        ),
+        ("http://127.0.0.1:54321/callback", "http://127.0.0.1:54321"),
+        ("http://[::1]:54321/callback", "http://[::1]:54321"),
+        ("vscode://client/callback", "vscode:"),
+        ("cursor://client/callback", "cursor:"),
+    ],
+)
+def test_consent_csp_allows_only_validated_callback_source(monkeypatch, tmp_path, callback, source):
+    async def check():
+        _, client, cookies = await installation(monkeypatch, tmp_path)
+        _, params, url = await authorization(client, redirect_uri=callback)
+        baseline = (await client.get("/")).headers["Content-Security-Policy"]
+        assert "form-action 'self';" in baseline
+        login = await client.get(url)
+        assert login.headers["Content-Security-Policy"] == baseline
+        page = await client.get(url, headers=cookies["member"])
+        assert page.headers["Content-Security-Policy"] == baseline.replace(
+            "form-action 'self';", f"form-action 'self' {source};"
+        )
+        signed = html.unescape(
+            re.search(r'name="consent" value="([^"]+)"', await page.get_data(as_text=True))[1]
+        )
+        for decision in ("allow", "deny"):
+            response = await client.post(
+                "/oauth/authorize", form={"consent": signed, "decision": decision}, headers=cookies["member"]
+            )
+            assert response.status_code == 302
+            query = parse_qs(urlsplit(response.headers["Location"]).query)
+            assert query["state"] == [params["state"]]
+            assert query["iss"] == [ORIGIN]
+            assert ("code" in query) if decision == "allow" else query["error"] == ["access_denied"]
+            assert response.headers["Content-Security-Policy"] == baseline
+        invalid = await client.get(
+            url.replace(
+                urlencode({"redirect_uri": callback}), urlencode({"redirect_uri": "https://evil.example"})
+            ),
+            headers=cookies["member"],
+        )
+        assert invalid.status_code == 400
+        assert invalid.headers["Content-Security-Policy"] == baseline
+        with closing(sqlite3.connect(tmp_path / "auth.sqlite3")) as db, db:
+            db.execute("DELETE FROM oauth_clients")
+        for decision in ("allow", "deny"):
+            response = await client.post(
+                "/oauth/authorize", form={"consent": signed, "decision": decision}, headers=cookies["member"]
+            )
+            assert response.status_code == 400
+            assert "Location" not in response.headers
+            assert response.headers["Content-Security-Policy"] == baseline
 
     asyncio.run(check())
 

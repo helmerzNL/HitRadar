@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from quart import Response, abort, jsonify, redirect, render_template, request
+from quart import Response, abort, g, jsonify, redirect, render_template, request
 
 from backups import finish_thread
 from mcp import PROTOCOL_VERSIONS, TOOLS, dispatch
@@ -199,6 +199,15 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
                 },
                 await finish_thread(store.secret),
             )
+            # Chromium applies form-action to the POST's external redirect too.
+            # authorization() has validated this URI and its registration; never
+            # interpolate its path/query (which may contain CSP delimiters).
+            callback = urlsplit(params["redirect_uri"])
+            g.oauth_callback_source = (
+                f"{callback.scheme}://{callback.netloc}"
+                if callback.scheme in {"http", "https"}
+                else f"{callback.scheme}:"
+            )
             return await render_template(
                 "oauth.html",
                 locale=language,
@@ -221,6 +230,13 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         except ValueError:
             abort(400)
         if form.get("decision") == "deny":
+            try:
+                params = await finish_thread(
+                    store.authorization,
+                    {**params, "response_type": "code", "code_challenge_method": "S256"},
+                )
+            except OAuthError as error:
+                return jsonify(error=error.code), 400
             return redirect(authorization_redirect(params, error="access_denied", iss=auth.origin))
         if form.get("decision") != "allow":
             abort(400)

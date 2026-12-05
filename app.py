@@ -294,9 +294,11 @@ def create_app():
     @app.after_request
     async def security_headers(response):
         response.headers["X-Content-Type-Options"] = "nosniff"
+        callback_source = getattr(g, "oauth_callback_source", None)
+        form_action = "'self'" + (f" {callback_source}" if callback_source else "")
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
-            "object-src 'none'; form-action 'self'; "
+            f"object-src 'none'; form-action {form_action}; "
             "img-src 'self' data: blob: https://*.mzstatic.com https://*.dzcdn.net; "
             "media-src 'self' https://*.itunes.apple.com https://*.mzstatic.com"
         )
