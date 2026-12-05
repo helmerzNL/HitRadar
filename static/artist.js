@@ -101,7 +101,7 @@
     ].map(([label, place]) => {
       const item = node("li");
       item.append(
-        node("small", "", String(place.year) + (place.week ? " · " + copy.week + " " + place.week : "")),
+        node("small", "", place.chart_date || String(place.year) + (place.week ? " · " + copy.week + " " + place.week : "")),
         node("strong", "", label),
         node("span", "", place.title + " · " + place.chart + " · #" + place.position),
       );
@@ -210,7 +210,8 @@
       const table = node("table", "artist-places");
       table.append(node("caption", "", copy.allAppearances + " · " + track.title));
       const head = table.createTHead().insertRow();
-      for (const label of [copy.chart, copy.year, copy.week, copy.position]) {
+      const dated = track.appearances.some((place) => place.chart_date);
+      for (const label of [copy.chart, copy.year, copy.week, ...(dated ? [copy.chartDate] : []), copy.position]) {
         const cell = node("th", "", label);
         cell.scope = "col";
         head.append(cell);
@@ -233,6 +234,7 @@
             node("td", "", place.chart),
             node("td", "", String(place.year)),
             node("td", "", place.week ? String(place.week) : "–"),
+            ...(dated ? [node("td", "", place.chart_date || "–")] : []),
             node("td", "artist-places__position", "#" + place.position),
           );
         }

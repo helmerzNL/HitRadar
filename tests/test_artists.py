@@ -114,7 +114,7 @@ def test_existing_database_backfills_artist_links_once(tmp_path, count):
         db.execute("DROP TABLE artists")
         db.execute("INSERT INTO charts VALUES ('chart', 'Old chart', 'old chart')")
         db.executemany(
-            "INSERT INTO editions VALUES (?, 'chart', ?, 0)",
+            "INSERT INTO editions(id, chart_id, year, week) VALUES (?, 'chart', ?, 0)",
             [(f"edition-{index}", 2000 + index) for index in range((count + 1999) // 2000)],
         )
         db.executemany(

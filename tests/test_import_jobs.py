@@ -7,6 +7,7 @@ from contextlib import closing
 
 import pytest
 from quart.testing.app import LifespanError
+from test_sources import billboard_csv
 from werkzeug.datastructures import FileStorage
 
 import app
@@ -90,6 +91,104 @@ def finished_after(monkeypatch, total):
 
     monkeypatch.setattr(ImportJobs, "finish", finish)
     return done, receipts
+
+
+@pytest.mark.parametrize("preview_only", [False, True])
+def test_billboard_snapshot_survives_restart_and_review_preserves_chart_date(
+    monkeypatch, tmp_path, preview_only
+):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: {"id": token, "owner": token == "owner"} if token else None,
+    )
+    dates = ["2021-01-02", "2021-01-09", "2021-01-16"]
+    downloads = []
+
+    def download(_, url):
+        downloads.append(url)
+        return billboard_csv(dates, broken=dates[-1])
+
+    monkeypatch.setattr(Sources, "download", download)
+    original_next = ImportJobs.next_item
+    monkeypatch.setattr(ImportJobs, "next_item", lambda _: None)
+    done, receipts = finished_after(monkeypatch, 3)
+
+    async def check():
+        first = app.create_app()
+        async with first.test_app():
+            client = first.test_client(use_cookies=False)
+            path = "/api/charts/sources/billboard"
+            assert (await client.get(path)).status_code == 401
+            assert (
+                await client.get(path, headers={**OWNER, "Cookie": "hitradar-local=member"})
+            ).status_code == 403
+            assert (await client.get(path, headers=OWNER)).status_code == 200
+            payload = {
+                "kind": "source",
+                "source": "billboard",
+                "date_from": dates[0],
+                "date_to": dates[-1],
+                "preview_only": preview_only,
+            }
+            assert (
+                await client.post("/api/charts/jobs", headers={"Cookie": OWNER["Cookie"]}, json=payload)
+            ).status_code == 403
+            response = await client.post("/api/charts/jobs", headers=OWNER, json=payload)
+            assert response.status_code == 201
+            identifier = (await response.get_json())["id"]
+            with closing(first.extensions["import_jobs"].charts.connect()) as db:
+                assert (
+                    db.execute("SELECT COUNT(*) FROM import_items WHERE content IS NOT NULL").fetchone()[0]
+                    == 2
+                )
+        assert len(downloads) == 1
+
+        def no_network(*_):
+            pytest.fail("A staged Billboard job must not download the archive again")
+
+        monkeypatch.setattr(Sources, "download", no_network)
+        monkeypatch.setattr(ImportJobs, "next_item", original_next)
+        second = app.create_app()
+        async with second.test_app():
+            assert await asyncio.to_thread(done.wait, 6)
+            assert receipts == (
+                ["review", "review", "failed"] if preview_only else ["saved", "saved", "failed"]
+            )
+            client = second.test_client(use_cookies=False)
+            base = f"/api/charts/jobs/{identifier}"
+            job = await (await client.get(base, headers=OWNER)).get_json()
+            assert (job["state"], job["review"], job["failed"], job["saved"]) == (
+                "completed",
+                2 if preview_only else 0,
+                1,
+                0 if preview_only else 2,
+            )
+            assert job["items"][2]["error"] == "source_layout"
+            for item in job["items"][:2] if preview_only else []:
+                assert item["rows"][0]["chart_date"] == item["fields"]["chart_date"]
+                saved = await client.post(
+                    base + f"/items/{item['id']}/save",
+                    headers=OWNER,
+                    form={"chart": "Wrong chart", "year": "1999", "week": "1", "chart_date": "1999-01-01"},
+                )
+                assert saved.status_code == 200
+            store = second.extensions["import_jobs"].charts
+            assert {row["chart_date"] for row in store.editions()} == set(dates[:2])
+            january = next(row for row in store.editions() if row["chart_date"] == dates[0])
+            assert (january["year"], january["week"]) == (2020, 53)
+            track = store.entries(january["id"], "", 0)["rows"][0]
+            assert store.track_stats(track["track_id"])["appearances"][0]["chart_date"] == dates[0]
+            assert store.artist_tracks("Guest")[0]["appearances"][0]["chart_date"] == dates[0]
+            assert store.summary()["entries"] == 200
+            with closing(store.connect()) as db:
+                assert (
+                    db.execute("SELECT COUNT(*) FROM import_items WHERE content IS NOT NULL").fetchone()[0]
+                    == 0
+                )
+
+    asyncio.run(check())
 
 
 def test_uploaded_batch_runs_without_browser_and_recovers_review(monkeypatch, configured):

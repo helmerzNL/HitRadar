@@ -520,7 +520,7 @@ def create_app():
             reason=reason,
         )
 
-    @app.route("/api/charts/sources/<any(top2000,top40):source>", methods=["GET", "POST"])
+    @app.route("/api/charts/sources/<any(top2000,top40,billboard):source>", methods=["GET", "POST"])
     async def source_import(source):
         if request.method == "POST" and request.headers.get("Origin") != origin:
             abort(403)
@@ -528,6 +528,8 @@ def create_app():
         try:
             if request.method == "GET":
                 return jsonify(await finish_thread(sources.catalog, source))
+            if source == "billboard":
+                abort(405)
             form = await request.form
             mode = form.get("mode", "preview")
             if mode not in {"preview", "auto"}:
@@ -565,15 +567,19 @@ def create_app():
             return jsonify(error=str(error)), 502 if str(error) in {
                 "source_unavailable",
                 "source_layout",
+                "source_archive_size",
             } else 400
 
     def job_error(error):
+        if str(error).startswith("source_"):
+            app.logger.warning("Chart source import failed: %s", error)
         return jsonify(error=str(error), row=error.row), {
             "batch_missing": 404,
             "batch_full": 409,
             "batch_state": 409,
             "source_unavailable": 502,
             "source_layout": 502,
+            "source_archive_size": 502,
         }.get(str(error), 400)
 
     async def job_owner():
@@ -611,39 +617,50 @@ def create_app():
             items = []
             if payload["kind"] == "source":
                 source = payload.get("source")
-                if source not in {"top40", "top2000"} or type(payload.get("preview_only", False)) is not bool:
-                    raise ImportProblem("edition")
-                names = ["year_from", "year_to"] + (["week_from", "week_to"] if source == "top40" else [])
-                if any(type(payload.get(name)) is not int for name in names):
-                    raise ImportProblem("edition")
-                start, end = payload["year_from"], payload["year_to"]
-                first, last = (payload["week_from"], payload["week_to"]) if source == "top40" else (0, 0)
-                if not (1965 if source == "top40" else 1999) <= start <= end <= 9999 or (
-                    source == "top40" and not 1 <= first <= last <= 53
+                if (
+                    source not in {"top40", "top2000", "billboard"}
+                    or type(payload.get("preview_only", False)) is not bool
                 ):
                     raise ImportProblem("edition")
-                catalog = await finish_thread(sources.catalog, source)
-                if start not in catalog["years"] or end not in catalog["years"]:
-                    raise ImportProblem("edition")
-                for year in range(start, end + 1):
-                    if year not in catalog["years"]:
-                        continue
-                    for week in range(first, last + 1):
-                        if (
-                            source == "top40"
-                            and year == catalog["years"][-1]
-                            and week > catalog["latest_week"]
-                        ):
+                if source == "billboard":
+                    items = await finish_thread(
+                        sources.billboard_items,
+                        payload.get("date_from"),
+                        payload.get("date_to"),
+                        payload.get("preview_only", False),
+                    )
+                else:
+                    names = ["year_from", "year_to"] + (["week_from", "week_to"] if source == "top40" else [])
+                    if any(type(payload.get(name)) is not int for name in names):
+                        raise ImportProblem("edition")
+                    start, end = payload["year_from"], payload["year_to"]
+                    first, last = (payload["week_from"], payload["week_to"]) if source == "top40" else (0, 0)
+                    if not (1965 if source == "top40" else 1999) <= start <= end <= 9999 or (
+                        source == "top40" and not 1 <= first <= last <= 53
+                    ):
+                        raise ImportProblem("edition")
+                    catalog = await finish_thread(sources.catalog, source)
+                    if start not in catalog["years"] or end not in catalog["years"]:
+                        raise ImportProblem("edition")
+                    for year in range(start, end + 1):
+                        if year not in catalog["years"]:
                             continue
-                        items.append(
-                            {
-                                "source": source,
-                                "chart": "Top 40" if source == "top40" else "Top 2000",
-                                "year": str(year),
-                                "week": str(week) if week else "",
-                                "preview_only": payload.get("preview_only", False),
-                            }
-                        )
+                        for week in range(first, last + 1):
+                            if (
+                                source == "top40"
+                                and year == catalog["years"][-1]
+                                and week > catalog["latest_week"]
+                            ):
+                                continue
+                            items.append(
+                                {
+                                    "source": source,
+                                    "chart": "Top 40" if source == "top40" else "Top 2000",
+                                    "year": str(year),
+                                    "week": str(week) if week else "",
+                                    "preview_only": payload.get("preview_only", False),
+                                }
+                            )
                 if not items:
                     raise ImportProblem("edition")
             identifier = await finish_thread(jobs.create, owner, payload["kind"], items)

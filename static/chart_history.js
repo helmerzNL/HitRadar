@@ -42,8 +42,8 @@ window.HitRadarChartHistory = (select, target, appearances, copy, id, width = 64
     const step = Math.max(1, Math.ceil((rows.length - 1) / (width < 480 ? 2 : 4)));
     rows.forEach((row, index) => {
       if (rows.length <= 40 || index === 0 || index === rows.length - 1) {
-        const label = row.chart + " · " + row.year
-          + (row.week ? " · " + copy.week + " " + row.week : "")
+        const label = row.chart + " · " + (row.chart_date || row.year
+          + (row.week ? " · " + copy.week + " " + row.week : ""))
           + " · " + copy.position + ": #" + row.position;
         const point = svg("circle", {
           class: "history-chart__point", cx: x(index), cy: y(row.position), r: 4,
@@ -53,7 +53,7 @@ window.HitRadarChartHistory = (select, target, appearances, copy, id, width = 64
         graph.append(point);
       }
       if (index % step === 0 || index === rows.length - 1) {
-        const label = row.year + (row.week ? " / " + row.week : "");
+        const label = row.chart_date || row.year + (row.week ? " / " + row.week : "");
         graph.append(svg("text", { x: x(index), y: 218, "text-anchor": "middle" }, label));
       }
     });

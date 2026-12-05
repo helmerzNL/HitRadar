@@ -87,6 +87,13 @@ Open als eigenaar **Hitlijsten importeren** en kies hoe je de edities wilt aanle
    opgeslagen. Bij eigen CSV-/Excel-bestanden geldt dat voor Top 40, Top 2000 en Top 4000 met de verwachte
    volledige reeks posities en een passende jaar-/weekkoppeling.
 
+**Billboard Hot 100:** kies **Billboard Hot 100 · UTData**, een begin- en eindchartdatum of
+**Hele beschikbare archief**. HitRadar haalt uitsluitend het [UTData-archief](https://utdata.github.io/rwd-billboard-data/)
+op, maximaal **50 MiB**, en splitst het per chartdatum. Gewone uploads en andere bronresponses blijven maximaal
+4 MiB. Alleen edities met precies 100 unieke posities (1–100) worden opgeslagen; ongeldige edities krijgen een
+foutmelding zonder de rest te stoppen. De chartdatum blijft bewaard; jaar/weekfilters gebruiken het ISO-weekjaar.
+De geselecteerde edities worden op de server klaargezet, zodat hervatten en bevestigen geen nieuwe download vereisen.
+
 Bestaande edities worden automatisch overgeslagen, zonder opgeslagen gegevens te wijzigen.
 PDF’s, onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens blijven ter controle staan. Controleer de preview en kies
 **Importeren**, of bevestig meerdere previews met **Alle klaargezette edities importeren**. Voor bronimports kun

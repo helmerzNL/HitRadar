@@ -84,9 +84,7 @@
     for (const input of el("chart-import").querySelectorAll("input, select, button")) {
       if (!input.hasAttribute("data-job-page")) input.disabled = false;
     }
-    sourceForm.querySelectorAll(".source-week input").forEach((input) => {
-      input.disabled = sourceForm.elements.source.value !== "top40";
-    });
+    configureSourceFields();
     if (!sourceReady) {
       sourceForm.querySelectorAll("input, select, button").forEach((input) => { input.disabled = true; });
       sourceForm.elements.source.disabled = false;
@@ -114,6 +112,23 @@
   function updateSourceRange(changed) {
     if (!sourceReady || batchBusy) return;
     const fields = sourceForm.elements;
+    if (fields.source.value === "billboard") {
+      let adjusted = false;
+      if (fields.date_from.value && fields.date_to.value && fields.date_from.value > fields.date_to.value) {
+        if (changed === fields.date_to) fields.date_from.value = fields.date_to.value;
+        else fields.date_to.value = fields.date_from.value;
+        adjusted = true;
+      }
+      if (changed) {
+        el("chart-source-status").textContent = "";
+        el("chart-range-notice").textContent = adjusted ? copy.sourceRangeAdjusted : "";
+      }
+      const valid = sourceForm.checkValidity();
+      const total = sourceCatalog.dates.filter((date) => date >= fields.date_from.value && date <= fields.date_to.value).length;
+      el("chart-range-summary").textContent = !valid || !total ? copy.sourceDateError : message(copy.sourceSelection, total);
+      sourceForm.querySelector("button[type=submit]").disabled = !valid || !total || sourceSubmitting;
+      return;
+    }
     const from = Number(fields.year_from.value);
     let adjusted = false;
     if (from > Number(fields.year_to.value)) {
@@ -151,7 +166,9 @@
   function showPreview(target, rows) {
     const table = document.createElement("table");
     const head = table.createTHead().insertRow();
-    for (const name of ["position", "artist", "title", "chart", "year", "week"]) {
+    const columns = ["position", "artist", "title", "chart", "year", "week"];
+    if (rows.some((row) => row.chart_date)) columns.push("chartDate");
+    for (const name of columns) {
       const cell = document.createElement("th");
       cell.scope = "col";
       cell.textContent = copy[name];
@@ -160,8 +177,9 @@
     const body = table.createTBody();
     for (const row of rows) {
       const tr = body.insertRow();
-      for (const name of ["position", "artist", "title", "chart", "year", "week"]) {
-        tr.insertCell().textContent = name === "week" && !row[name] ? "—" : row[name];
+      for (const name of columns) {
+        tr.insertCell().textContent = name === "chartDate" ? row.chart_date || "—" :
+          name === "week" && !row[name] ? "—" : row[name];
       }
     }
     target.replaceChildren(table);
@@ -521,6 +539,23 @@
     });
   }
 
+  function configureSourceFields() {
+    const source = sourceForm.elements.source.value;
+    for (const [selector, enabled] of [
+      [".source-year", source !== "billboard"], [".source-date", source === "billboard"], [".source-week", source === "top40"],
+    ]) {
+      for (const label of sourceForm.querySelectorAll(selector)) {
+        label.hidden = !enabled;
+        label.querySelector("input, select").disabled = !enabled;
+      }
+    }
+    el("chart-range-help").hidden = source === "billboard";
+    el("chart-billboard-help").hidden = source !== "billboard";
+    el("chart-all-weeks").hidden = source === "top2000";
+    el("chart-all-weeks").textContent = source === "billboard" ? copy.sourceAllDates : copy.sourceAllWeeks;
+    el("chart-week-help").hidden = source !== "top40";
+  }
+
   async function loadSource() {
     if (!sourceForm) return;
     sourceReady = false;
@@ -534,21 +569,25 @@
       const source = sourceForm.elements.source.value;
       const data = await json(`/api/charts/sources/${source}`);
       sourceCatalog = data;
-      for (const name of ["year_from", "year_to"]) {
-        const select = sourceForm.elements[name];
-        select.replaceChildren(...data.years.map((year) => new Option(year, year)));
-        select.value = data.years.at(-1);
+      if (source === "billboard") {
+        for (const name of ["date_from", "date_to"]) {
+          const input = sourceForm.elements[name];
+          input.min = data.dates[0];
+          input.max = data.dates.at(-1);
+          input.value = data.dates.at(-1);
+        }
+      } else {
+        for (const name of ["year_from", "year_to"]) {
+          const select = sourceForm.elements[name];
+          select.replaceChildren(...data.years.map((year) => new Option(year, year)));
+          select.value = data.years.at(-1);
+        }
       }
       sourceForm.elements.week_from.value = data.latest_week || 1;
       sourceForm.elements.week_to.value = data.latest_week || 1;
       result.textContent = "";
       controls.forEach((input) => { input.disabled = false; });
-      for (const label of sourceForm.querySelectorAll(".source-week")) {
-        label.hidden = source !== "top40";
-        label.querySelector("input").disabled = source !== "top40";
-      }
-      el("chart-all-weeks").hidden = source !== "top40";
-      el("chart-week-help").hidden = source !== "top40";
+      configureSourceFields();
       sourceReady = true;
       updateSourceRange();
     } catch (error) {
@@ -559,6 +598,12 @@
 
   sourceForm?.elements.source.addEventListener("change", loadSource);
   el("chart-all-weeks")?.addEventListener("click", () => {
+    if (sourceForm.elements.source.value === "billboard") {
+      sourceForm.elements.date_from.value = sourceCatalog.dates[0];
+      sourceForm.elements.date_to.value = sourceCatalog.dates.at(-1);
+      updateSourceRange(sourceForm.elements.date_to);
+      return;
+    }
     sourceForm.elements.week_from.value = 1;
     sourceForm.elements.week_to.value = 53;
     updateSourceRange(sourceForm.elements.week_to);
@@ -587,6 +632,7 @@
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           kind: "source", source, year_from: from, year_to: to,
+          date_from: fields.get("date_from"), date_to: fields.get("date_to"),
           week_from: weekFrom, week_to: weekTo, preview_only: fields.has("preview_only"),
         }),
       });
@@ -619,6 +665,10 @@
     for (const name of ["chart", "year", "week"]) {
       form.elements[name].value = item.fields[name] || "";
       form.elements[name].readOnly = Boolean(item.fields.source);
+    }
+    if (item.fields.chart_date) {
+      form.querySelector(".chart-date").hidden = false;
+      form.elements.chart_date.value = item.fields.chart_date;
     }
     const result = form.querySelector(".chart-result");
     const preview = form.querySelector(".chart-preview");

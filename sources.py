@@ -4,7 +4,7 @@ import json
 import re
 import threading
 import time
-from datetime import date
+from datetime import date, timedelta
 from html.parser import HTMLParser
 
 import requests
@@ -13,6 +13,50 @@ from charts import FILE_LIMIT, ImportProblem, artist_credit, parse_file
 
 NPO = "https://www.nporadio2.nl"
 TOP40 = "https://www.top40.nl"
+BILLBOARD_ARCHIVE = (
+    "https://raw.githubusercontent.com/utdata/rwd-billboard-data/main/data-out/hot-100-current.csv"
+)
+ARCHIVE_LIMIT = 50 * 1024 * 1024
+
+
+def billboard_archive(content):
+    editions = {}
+    try:
+        with io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, strict=True)
+            if not {"chart_week", "current_week", "performer", "title"} <= set(reader.fieldnames or []):
+                raise ImportProblem("source_layout")
+            for row in reader:
+                chart_date = row["chart_week"]
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", chart_date or "") or not date(
+                    1958, 8, 4
+                ) <= date.fromisoformat(chart_date) <= date.today() + timedelta(days=7):
+                    raise ImportProblem("source_layout")
+                rows = editions.setdefault(chart_date, [])
+                # Retain one excess row so this edition fails without storing an unbounded list.
+                if len(rows) <= 100:
+                    rows.append(
+                        {"position": row["current_week"], "artist": row["performer"], "title": row["title"]}
+                    )
+    except (csv.Error, UnicodeError, ValueError, KeyError, TypeError) as error:
+        if isinstance(error, ImportProblem):
+            raise
+        raise ImportProblem("source_layout") from error
+    if not editions:
+        raise ImportProblem("source_layout")
+    result, weeks = {}, set()
+    for chart_date, rows in sorted(editions.items()):
+        year, week, _ = date.fromisoformat(chart_date).isocalendar()
+        if (year, week) in weeks:
+            # Never collapse two source dates into one of HitRadar's year/week editions.
+            raise ImportProblem("source_layout")
+        weeks.add((year, week))
+        try:
+            content, _ = normalized(rows, 100)
+            result[chart_date] = {"content": content.encode("utf-8")}
+        except ImportProblem:
+            result[chart_date] = {"source_error": "source_layout"}
+    return result
 
 
 class SourcePage(HTMLParser):
@@ -130,8 +174,11 @@ class Sources:
                 content = bytearray()
                 for chunk in response.iter_content(64 * 1024):
                     content.extend(chunk)
-                    if len(content) > FILE_LIMIT:
-                        raise ImportProblem("source_layout")
+                    limit = ARCHIVE_LIMIT if url == BILLBOARD_ARCHIVE else FILE_LIMIT
+                    if len(content) > limit:
+                        raise ImportProblem(
+                            "source_archive_size" if url == BILLBOARD_ARCHIVE else "source_layout"
+                        )
                 return bytes(content)
         except requests.RequestException as error:
             raise ImportProblem("source_unavailable") from error
@@ -140,7 +187,14 @@ class Sources:
         cached = self.catalogs.get(source)
         if cached and cached[0] > time.monotonic():
             return cached[1]
-        if source == "top2000":
+        if source == "billboard":
+            editions = billboard_archive(self.download(BILLBOARD_ARCHIVE))
+            catalog = {
+                "chart": "Billboard Hot 100",
+                "dates": list(editions),
+                "editions": editions,
+            }
+        elif source == "top2000":
             data = json.loads("".join(page(self.download(f"{NPO}/top2000")).next_data))
             chart = next(
                 item["payload"]
@@ -156,7 +210,7 @@ class Sources:
             if not editions:
                 raise ImportProblem("source_layout")
             catalog = {"chart": "Top 2000", "years": sorted(editions), "editions": editions}
-        else:
+        elif source == "top40":
             title = "".join(page(self.download(f"{TOP40}/top40")).title)
             match = re.fullmatch(r"Top 40-lijst van week (\d{1,2}), (\d{4})", title.strip())
             if (
@@ -170,6 +224,8 @@ class Sources:
                 "years": list(range(1965, int(match[2]) + 1)),
                 "latest_week": int(match[1]),
             }
+        else:
+            raise ImportProblem("edition")
         self.catalogs[source] = time.monotonic() + 3600, catalog
         return catalog
 
@@ -182,6 +238,40 @@ class Sources:
                 raise
             except (ValueError, KeyError, TypeError, StopIteration) as error:
                 raise ImportProblem("source_layout") from error
+
+    def billboard_items(self, start, end, preview_only=False):
+        try:
+            if any(
+                not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+                for value in (start, end)
+            ):
+                raise ImportProblem("edition")
+            if date.fromisoformat(start) > date.fromisoformat(end):
+                raise ImportProblem("edition")
+        except ValueError as error:
+            raise ImportProblem("edition") from error
+        with self.lock:
+            catalog = self.catalog_locked("billboard")
+            if start < catalog["dates"][0] or end > catalog["dates"][-1]:
+                raise ImportProblem("edition")
+            items = []
+            for chart_date, edition in catalog["editions"].items():
+                if start <= chart_date <= end:
+                    year, week, _ = date.fromisoformat(chart_date).isocalendar()
+                    items.append(
+                        {
+                            "source": "billboard",
+                            "chart": catalog["chart"],
+                            "chart_date": chart_date,
+                            "year": str(year),
+                            "week": str(week),
+                            "preview_only": preview_only,
+                            **edition,
+                        }
+                    )
+            if not items:
+                raise ImportProblem("edition")
+            return items
 
     def fetch(self, source, year, week):
         with self.lock:

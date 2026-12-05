@@ -6,7 +6,8 @@ from contextlib import ExitStack, closing, nullcontext
 from pathlib import Path
 from uuid import uuid4
 
-from charts import FILE_LIMIT, ImportProblem, edition_fields, import_review_reason, parse_file
+from charts import FILE_LIMIT, ImportProblem, edition_date, edition_fields, import_review_reason, parse_file
+from sources import BILLBOARD_ARCHIVE
 
 RETENTION = 7 * 24 * 3600
 JOB_LIMIT = 4
@@ -100,15 +101,20 @@ class ImportJobs:
             )
             for ordinal, fields in enumerate(items):
                 db.execute(
-                    """INSERT INTO import_items(id, job, ordinal, filename, fields, source, state)
-                    VALUES (?, ?, ?, ?, ?, ?, 'pending')""",
+                    """INSERT INTO import_items(id, job, ordinal, filename, fields, source, content, state)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')""",
                     (
                         uuid4().hex,
                         identifier,
                         ordinal,
-                        f"{fields['chart']}-{fields['year']}-{fields['week']}.csv",
-                        json.dumps(fields),
+                        (
+                            f"{fields['chart']}-{fields['chart_date']}.csv"
+                            if fields.get("chart_date")
+                            else f"{fields['chart']}-{fields['year']}-{fields['week']}.csv"
+                        ),
+                        json.dumps({name: value for name, value in fields.items() if name != "content"}),
                         fields["source"],
+                        fields.get("content"),
                     ),
                 )
         return identifier
@@ -245,15 +251,30 @@ class ImportJobs:
             ).fetchone()
             if item is None:
                 raise ImportProblem("batch_missing")
+        if item["source"] == "billboard":
+            # Source identity and the exact staged snapshot cannot be changed by a review form.
+            fields = json.loads(item["fields"])
         chart, year, week = edition_fields(fields)
+        chart_date = edition_date(fields, year, week)
         rows = parse_file(item["filename"], item["content"])
+        if item["source"] == "billboard" and import_review_reason(chart, week, item["filename"], rows):
+            raise ImportProblem("source_layout")
         if action == "save":
-            edition = self.charts.save(chart, year, week, rows, import_item=item_id)
+            edition = self.charts.save(chart, year, week, rows, import_item=item_id, chart_date=chart_date)
             return {"state": "saved", "edition": edition, "count": len(rows)}
         return {
             "state": "review",
             "count": len(rows),
-            "rows": [{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]],
+            "rows": [
+                {
+                    **row,
+                    "chart": chart,
+                    "year": year,
+                    "week": week,
+                    **({"chart_date": chart_date} if chart_date else {}),
+                }
+                for row in rows[:20]
+            ],
         }
 
     def next_item(self):
@@ -282,6 +303,8 @@ class ImportJobs:
 
     def process(self, item):
         fields = json.loads(item["fields"])
+        if fields.get("source_error"):
+            raise ImportProblem(fields["source_error"])
         try:
             chart, year, week = edition_fields(fields)
         except ImportProblem:
@@ -289,7 +312,12 @@ class ImportJobs:
         if chart is not None and not fields.get("preview_only") and self.charts.exists(chart, year, week):
             return {"state": "skipped", "count": 0}
         content = item["content"]
-        if item["source"]:
+        chart_date = edition_date(fields, year, week)
+        if item["source"] == "billboard":
+            if content is None or chart_date is None:
+                raise ImportProblem("source_layout")
+            data = {"url": BILLBOARD_ARCHIVE}
+        elif item["source"]:
             data = self.sources.fetch(item["source"], year, week)
             content = data["content"].encode("utf-8")
             # Keep source previews independently of any browser File objects.
@@ -299,6 +327,8 @@ class ImportJobs:
         reason = (
             "review_metadata" if chart is None else import_review_reason(chart, week, item["filename"], rows)
         )
+        if item["source"] == "billboard" and reason:
+            raise ImportProblem("source_layout")
         if fields.get("preview_only"):
             reason = reason or "review_requested"
         if reason:
@@ -308,11 +338,18 @@ class ImportJobs:
                 "count": len(rows),
                 **({"url": data["url"]} if item["source"] else {}),
                 "rows": [
-                    {**row, **{name: fields[name] for name in ("chart", "year", "week")}} for row in rows[:20]
+                    {
+                        **row,
+                        **{name: fields[name] for name in ("chart", "year", "week")},
+                        **({"chart_date": chart_date} if chart_date else {}),
+                    }
+                    for row in rows[:20]
                 ],
             }
         try:
-            edition = self.charts.save(chart, year, week, rows, only_new=True, import_item=item["id"])
+            edition = self.charts.save(
+                chart, year, week, rows, only_new=True, import_item=item["id"], chart_date=chart_date
+            )
         except ImportProblem as error:
             if str(error) != "review_existing":
                 raise
