@@ -57,7 +57,11 @@ owner alone can import and edit charts, delete charts and manage other users.
 
 Open **Charts** next to **Tracks** to see every chart's logo, edition count, imported period and country.
 Periods include the first and last imported year/week; they do not imply that every intervening edition exists.
-Selecting a chart name opens the track library filtered to that chart.
+Selecting a chart name opens all imported editions of that chart, newest first, with the year,
+week when applicable and entry count. Members and the owner can both view this page.
+The overview's country filter contains only countries assigned to existing charts, with names in
+the current language. It stays hidden when fewer than two countries are present.
+**All countries** includes charts without an assigned country; an individual country excludes them.
 
 Only the owner sees the MDI pencil and trash actions. The edit page accepts a display name (1–100 characters),
 a description (up to 2,000 characters), an optional ISO 3166-1 country selection and a PNG, JPEG or WebP logo

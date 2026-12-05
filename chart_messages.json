@@ -1,5 +1,8 @@
 {
   "en": {
+    "chart_all_countries": "All countries", "chart_no_country_results": "No charts found for this country.",
+    "chart_editions_help": "All imported editions of this chart, newest first.",
+    "chart_editions_empty": "No editions imported for this chart yet.",
     "chart_overview_help": "Browse all charts, their editions, countries and imported periods.",
     "chart_edit": "Edit chart", "chart_display_name": "Display name", "chart_description": "Description",
     "chart_period": "Period", "chart_country_none": "Not specified", "chart_logo": "Logo",
@@ -56,6 +59,9 @@
     "queue_full": "At most 60 editions can be queued.", "no_results": "No entries to display."
   },
   "nl": {
+    "chart_all_countries": "Alle landen", "chart_no_country_results": "Geen hitlijsten gevonden voor dit land.",
+    "chart_editions_help": "Alle geïmporteerde edities van deze hitlijst, nieuwste eerst.",
+    "chart_editions_empty": "Nog geen edities voor deze hitlijst geïmporteerd.",
     "chart_overview_help": "Bekijk alle hitlijsten, hun edities, landen en geïmporteerde periodes.",
     "chart_edit": "Hitlijst bewerken", "chart_display_name": "Weergavenaam", "chart_description": "Omschrijving",
     "chart_period": "Periode", "chart_country_none": "Niet opgegeven", "chart_logo": "Logo",
@@ -112,6 +118,9 @@
     "queue_full": "Er passen maximaal 60 edities in de wachtrij.", "no_results": "Geen noteringen om te tonen."
   },
   "it": {
+    "chart_all_countries": "Tutti i paesi", "chart_no_country_results": "Nessuna classifica trovata per questo paese.",
+    "chart_editions_help": "Tutte le edizioni importate di questa classifica, dalle più recenti.",
+    "chart_editions_empty": "Nessuna edizione importata per questa classifica.",
     "chart_overview_help": "Esplora tutte le classifiche, le edizioni, i paesi e i periodi importati.",
     "chart_edit": "Modifica classifica", "chart_display_name": "Nome visualizzato", "chart_description": "Descrizione",
     "chart_period": "Periodo", "chart_country_none": "Non specificato", "chart_logo": "Logo",
@@ -168,6 +177,9 @@
     "queue_full": "La coda può contenere al massimo 60 edizioni.", "no_results": "Nessuna voce da mostrare."
   },
   "fr": {
+    "chart_all_countries": "Tous les pays", "chart_no_country_results": "Aucun classement trouvé pour ce pays.",
+    "chart_editions_help": "Toutes les éditions importées de ce classement, les plus récentes en premier.",
+    "chart_editions_empty": "Aucune édition importée pour ce classement.",
     "chart_overview_help": "Parcourez les classements, leurs éditions, pays et périodes importées.",
     "chart_edit": "Modifier le classement", "chart_display_name": "Nom affiché", "chart_description": "Description",
     "chart_period": "Période", "chart_country_none": "Non précisé", "chart_logo": "Logo",
@@ -224,6 +236,9 @@
     "queue_full": "La file est limitée à 60 éditions.", "no_results": "Aucune entrée à afficher."
   },
   "de": {
+    "chart_all_countries": "Alle Länder", "chart_no_country_results": "Keine Hitlisten für dieses Land gefunden.",
+    "chart_editions_help": "Alle importierten Ausgaben dieser Hitliste, neueste zuerst.",
+    "chart_editions_empty": "Für diese Hitliste wurden noch keine Ausgaben importiert.",
     "chart_overview_help": "Alle Hitlisten mit Ausgaben, Ländern und importierten Zeiträumen ansehen.",
     "chart_edit": "Hitliste bearbeiten", "chart_display_name": "Anzeigename", "chart_description": "Beschreibung",
     "chart_period": "Zeitraum", "chart_country_none": "Nicht angegeben", "chart_logo": "Logo",
@@ -280,6 +295,9 @@
     "queue_full": "Es können höchstens 60 Ausgaben vorgemerkt werden.", "no_results": "Keine Einträge zum Anzeigen."
   },
   "es": {
+    "chart_all_countries": "Todos los países", "chart_no_country_results": "No se encontraron listas para este país.",
+    "chart_editions_help": "Todas las ediciones importadas de esta lista, las más recientes primero.",
+    "chart_editions_empty": "Todavía no se han importado ediciones de esta lista.",
     "chart_overview_help": "Explora todas las listas, sus ediciones, países y períodos importados.",
     "chart_edit": "Editar lista", "chart_display_name": "Nombre visible", "chart_description": "Descripción",
     "chart_period": "Período", "chart_country_none": "Sin especificar", "chart_logo": "Logo",

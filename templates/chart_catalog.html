@@ -5,6 +5,12 @@
       <p>{{ charts.chart_overview_help }}</p>
     </div>
   </div>
+  <label id="chart-country-filter-label" hidden>
+    {{ charts.artist_country }}
+    <select id="chart-country-filter" name="country">
+      <option value="">{{ charts.chart_all_countries }}</option>
+    </select>
+  </label>
   <p id="chart-catalog-status" role="status">{{ charts.loading }}</p>
   <div id="chart-catalog-list" class="chart-catalog"></div>
 </section>

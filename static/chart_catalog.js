@@ -7,6 +7,8 @@
   const countryName = (code) => code ? regions.of(code) : copy.chartCountryNone;
   const edit = el("chart-edit-form");
   const dialog = el("chart-delete");
+  const countryFilter = el("chart-country-filter");
+  let catalog = [];
   let deleting = null;
   let busy = false;
 
@@ -62,7 +64,7 @@
     const title = document.createElement("h2");
     const link = document.createElement("a");
     link.className = "artist-link";
-    link.href = `/?chart=${row.id}&lang=${copy.locale}`;
+    link.href = `/charts/${row.id}?lang=${copy.locale}`;
     link.textContent = row.name;
     title.append(link);
     heading.append(logo, title);
@@ -109,11 +111,30 @@
     return article;
   }
 
+  function renderCatalog(message = "") {
+    const selected = countryFilter.value;
+    const rows = catalog.filter((row) => !selected || row.country === selected);
+    el("chart-catalog-list").replaceChildren(...rows.map(card));
+    el("chart-catalog-status").textContent = message || (
+      !catalog.length ? copy.statEmpty : rows.length ? "" : copy.chartNoCountryResults
+    );
+  }
+
   async function loadCatalog(message = "") {
     try {
-      const rows = await json("/api/charts/catalog");
-      el("chart-catalog-list").replaceChildren(...rows.map(card));
-      el("chart-catalog-status").textContent = message || (rows.length ? "" : copy.statEmpty);
+      catalog = await json("/api/charts/catalog");
+      const countries = [...new Set(catalog.map((row) => row.country).filter(Boolean))]
+        .map((code) => [code, countryName(code)])
+        .sort((a, b) => a[1].localeCompare(b[1], copy.locale));
+      const selected = countryFilter.value;
+      countryFilter.replaceChildren(
+        new Option(copy.chartAllCountries, ""),
+        ...countries.map(([code, label]) => new Option(label, code)),
+      );
+      const showFilter = countries.length > 1;
+      el("chart-country-filter-label").hidden = !showFilter;
+      if (showFilter && countries.some(([code]) => code === selected)) countryFilter.value = selected;
+      renderCatalog(message);
     } catch (error) {
       el("chart-catalog-status").textContent = error.message;
     }
@@ -156,8 +177,13 @@
         for (const control of edit.querySelectorAll("input, select, textarea, button")) control.disabled = false;
       }
     });
-  } else {
+  } else if (countryFilter) {
+    countryFilter.addEventListener("change", () => renderCatalog());
     loadCatalog(new URLSearchParams(location.search).get("saved") === "1" ? copy.saved : "");
+  } else {
+    for (const label of document.querySelectorAll("[data-chart-country]")) {
+      label.textContent = countryName(label.dataset.chartCountry);
+    }
   }
 
   if (dialog) {

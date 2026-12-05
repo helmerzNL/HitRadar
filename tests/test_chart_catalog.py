@@ -1,6 +1,9 @@
 import asyncio
 import io
+import json
+import shutil
 import sqlite3
+import subprocess
 from contextlib import closing
 from html import unescape
 
@@ -102,6 +105,143 @@ def test_confirmed_delete_is_atomic_and_keeps_other_charts_and_shared_tracks(tmp
     assert len(store.entries(other, "", 0)["rows"]) == 1
     assert store.summary()["tracks"] == store.summary()["entries"] == store.summary()["editions"] == 1
     assert not store.delete_chart(identifier, confirm)
+
+
+def test_chart_editions_are_complete_scoped_and_newest_first(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    annual = store.save("Annual", 2025, 0, ROWS)
+    for week in range(1, 54):
+        store.save("Weekly", 2026, week, ROWS)
+    store.save("Weekly", 2025, 52, ROWS)
+    identifier = next(row["id"] for row in store.catalog() if row["name"] == "Weekly")
+    editions = store.chart_editions(identifier)
+    assert len(editions) == 54
+    assert [(row["year"], row["week"]) for row in editions] == [(2026, week) for week in range(53, 0, -1)] + [
+        (2025, 52)
+    ]
+    assert all(row["entries"] == 1 for row in editions)
+    assert annual not in {row["id"] for row in editions}
+    assert store.chart_editions("0" * 32) == []
+    with closing(store.connect()) as db, db:
+        db.execute("DELETE FROM entries WHERE edition_id = ?", (editions[0]["id"],))
+    assert store.chart_editions(identifier)[0]["entries"] == 0
+
+
+def test_chart_edition_page_is_localized_scoped_and_readable_by_members(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: (
+            {"id": token, "name": token, "avatar": False, "owner": token == "owner"}
+            if token in {"owner", "member"}
+            else None
+        ),
+    )
+
+    async def check():
+        async with app.create_app().test_app() as instance:
+            store = instance.app.extensions["import_jobs"].charts
+            annual = store.save("Annual", 2024, 0, ROWS)
+            weekly = store.save("Weekly", 2026, 10, ROWS)
+            store.save("Weekly", 2026, 11, ROWS)
+            identifier = next(row["id"] for row in store.catalog() if row["name"] == "Weekly")
+            store.update_chart(identifier, '<"Display">', "<Description>", "NL")
+            client = instance.app.test_client(use_cookies=False)
+            url = f"/charts/{identifier}"
+            assert (await client.get(url)).status_code == 401
+            for user in ("owner", "member"):
+                headers = {"Cookie": f"hitradar-local={user}"}
+                for locale in app.MESSAGES:
+                    response = await client.get(url + "?lang=" + locale, headers=headers)
+                    html = await response.get_data(as_text=True)
+                    assert response.status_code == 200
+                    assert response.headers["Cache-Control"] == "no-store"
+                    assert 'id="chart-editions-title">&lt;&#34;Display&#34;&gt;</h1>' in html
+                    assert "&lt;Description&gt;" in html
+                    assert app.CHART_MESSAGES[locale]["chart_editions_help"] in unescape(html)
+                    assert html.count('data-edition="') == 2
+                    assert f'data-edition="{weekly}"' in html
+                    assert annual not in html
+                    assert 'id="chart-entries"' not in html
+                    assert 'data-chart-country="NL"' in html
+                    assert 'aria-current="page"' in html
+                for bad_id in ("not-an-id", "0" * 32):
+                    assert (await client.get("/charts/" + bad_id, headers=headers)).status_code == 404
+            annual_id = next(row["id"] for row in store.catalog() if row["name"] == "Annual")
+            headers = {"Cookie": "hitradar-local=member"}
+            html = await (await client.get(f"/charts/{annual_id}?lang=en", headers=headers)).get_data(
+                as_text=True,
+            )
+            assert '<th scope="col">Week</th>' not in html
+            with closing(store.connect()) as db, db:
+                db.execute("DELETE FROM entries WHERE edition_id = ?", (annual,))
+                db.execute("DELETE FROM editions WHERE id = ?", (annual,))
+            html = await (await client.get(f"/charts/{annual_id}?lang=en", headers=headers)).get_data(
+                as_text=True,
+            )
+            assert app.CHART_MESSAGES["en"]["chart_editions_empty"] in html
+            assert 'id="chart-editions-table"' not in html
+
+    asyncio.run(check())
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is needed to exercise chart country filtering")
+def test_chart_country_filter_uses_only_present_countries_and_hides_when_not_useful():
+    source = (app.ROOT / "static" / "chart_catalog.js").read_text(encoding="utf-8")
+    harness = r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.value = ""; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; this.value = ""; }
+  setAttribute(key, value) { this[key] = value; }
+  addEventListener(key, handler) { this.listeners[key] = handler; }
+}
+function Option(label, value) { const result = new Element("option"); result.textContent=label;
+  result.value=value; return result; }
+async function check(countries, visible) {
+  const ids = {};
+  for (const id of ["chart-catalog-copy","chart-country-filter","chart-country-filter-label",
+      "chart-catalog-list","chart-catalog-status"]) ids[id] = new Element("div");
+  ids["chart-catalog-copy"].dataset = {locale:"nl",owner:"false",saved:"Saved",
+      chartCountryNone:"Not specified",chartAllCountries:"Alle landen",statEmpty:"Empty"};
+  const rows = countries.map((country, index) => ({id:String(index),name:"Chart "+index,
+      country,logo:false,description:"",editions:1,first_year:2026,last_year:2026,
+      first_week:0,last_week:0}));
+  vm.runInNewContext(SOURCE, {
+    document:{getElementById:id=>ids[id]||null,createElement:tag=>new Element(tag)},
+    Intl, Option, URLSearchParams, location:{search:""},
+    fetch:async()=>({ok:true,json:async()=>rows}),
+  });
+  await new Promise(resolve=>setImmediate(resolve));
+  const filter = ids["chart-country-filter"];
+  assert.equal(ids["chart-country-filter-label"].hidden, !visible);
+  assert.deepEqual(filter.children.map(option=>option.value).sort(),
+      ["", ...new Set(countries.filter(Boolean))].sort());
+  assert.equal(ids["chart-catalog-list"].children.length, countries.length);
+  for (const country of [...new Set(countries.filter(Boolean))]) {
+    filter.value=country; filter.listeners.change();
+    assert.equal(ids["chart-catalog-list"].children.length, countries.filter(c=>c===country).length);
+  }
+  filter.value="";filter.listeners.change();
+  assert.equal(ids["chart-catalog-list"].children.length, countries.length);
+  if (rows.length) {
+    const link=ids["chart-catalog-list"].children[0].children[0].children[1].children[0];
+    assert.equal(link.href, "/charts/0?lang=nl");
+  }
+}
+(async()=>{
+  await check([],false);
+  await check([""],false);
+  await check(["NL","NL"],false);
+  await check(["NL",""],false);
+  await check(["NL","US","NL",""],true);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run(["node", "-e", "const SOURCE=" + json.dumps(source) + ";" + harness], check=True)
 
 
 def test_catalog_api_permissions_locales_and_persistent_logo(monkeypatch, tmp_path):
