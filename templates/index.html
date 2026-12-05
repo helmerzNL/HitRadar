@@ -6,12 +6,12 @@
   <link rel="manifest" href="/manifest.webmanifest{% if beta %}?channel=beta{% endif %}">
   <link rel="icon" href="/static/icon-192.png">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <title>HitRadar{% if beta %} beta{% endif %}</title>
-  <script src="/static/theme.js"></script>
-  <script src="/static/app.js" defer></script>
-  <script src="/static/charts.js" defer></script>
-  <script src="/static/account.js" type="module"></script>
+  <script src="/static/theme.js?v={{ asset_version }}"></script>
+  <script src="/static/app.js?v={{ asset_version }}" defer></script>
+  <script src="/static/charts.js?v={{ asset_version }}" defer></script>
+  <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
   <header class="topbar">

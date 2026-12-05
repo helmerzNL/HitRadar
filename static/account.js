@@ -1,4 +1,4 @@
-import { ceremony, supported } from "./passkey.js";
+const { ceremony, supported } = await import(`./passkey.js${new URL(import.meta.url).search}`);
 
 const byId = (id) => document.getElementById(id);
 const copy = byId("account-copy").dataset;
