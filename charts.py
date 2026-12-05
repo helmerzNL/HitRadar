@@ -559,6 +559,19 @@ class Charts:
                 )
             ]
 
+    def chart_editions(self, chart_id):
+        with closing(self.connect()) as db:
+            return [
+                dict(row)
+                for row in db.execute(
+                    """SELECT editions.id, year, week, COUNT(entries.id) AS entries
+                    FROM editions LEFT JOIN entries ON entries.edition_id = editions.id
+                    WHERE editions.chart_id = ?
+                    GROUP BY editions.id ORDER BY year DESC, week DESC""",
+                    (chart_id,),
+                )
+            ]
+
     def update_chart(self, chart_id, name, description, country, logo=None, *, remove_logo=False):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")

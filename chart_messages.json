@@ -1,5 +1,8 @@
 {
   "en": {
+    "chart_all_countries": "All countries", "chart_no_country_results": "No charts found for this country.",
+    "chart_editions_help": "All imported editions of this chart, newest first.",
+    "chart_editions_empty": "No editions imported for this chart yet.",
     "chart_date": "Chart date", "date_from": "Start chart date", "date_to": "End chart date (included)",
     "source_all_dates": "Entire available archive",
     "source_billboard_help": "UTData archive only; no downloads from Billboard. The archive limit is 50 MiB; ordinary uploads remain 4 MiB. Select an inclusive chart-date range. Editions must have exactly 100 unique positions (1–100); invalid editions fail without stopping the batch. Dates are preserved; year/week filters use the date's ISO week-year.",
@@ -61,6 +64,9 @@
     "queue_full": "At most 60 editions can be queued.", "no_results": "No entries to display."
   },
   "nl": {
+    "chart_all_countries": "Alle landen", "chart_no_country_results": "Geen hitlijsten gevonden voor dit land.",
+    "chart_editions_help": "Alle geïmporteerde edities van deze hitlijst, nieuwste eerst.",
+    "chart_editions_empty": "Nog geen edities voor deze hitlijst geïmporteerd.",
     "chart_date": "Chartdatum", "date_from": "Beginchartdatum", "date_to": "Eindchartdatum (inbegrepen)",
     "source_all_dates": "Hele beschikbare archief",
     "source_billboard_help": "Alleen het UTData-archief; geen downloads bij Billboard. Archieflimiet: 50 MiB; gewone uploads blijven 4 MiB. Kies een inclusief bereik van chartdatums. Edities moeten precies 100 unieke posities (1–100) bevatten; ongeldige edities mislukken zonder de batch te stoppen. Datums blijven bewaard; jaar/weekfilters gebruiken het ISO-weekjaar van de datum.",
@@ -122,6 +128,9 @@
     "queue_full": "Er passen maximaal 60 edities in de wachtrij.", "no_results": "Geen noteringen om te tonen."
   },
   "it": {
+    "chart_all_countries": "Tutti i paesi", "chart_no_country_results": "Nessuna classifica trovata per questo paese.",
+    "chart_editions_help": "Tutte le edizioni importate di questa classifica, dalle più recenti.",
+    "chart_editions_empty": "Nessuna edizione importata per questa classifica.",
     "chart_date": "Data della classifica", "date_from": "Data iniziale", "date_to": "Data finale (inclusa)",
     "source_all_dates": "Intero archivio disponibile",
     "source_billboard_help": "Solo archivio UTData; nessun download da Billboard. Limite archivio: 50 MiB; i file normali restano a 4 MiB. Scegli un intervallo inclusivo di date. Ogni edizione deve contenere 100 posizioni uniche (1–100); quelle non valide falliscono senza fermare il batch. Le date sono conservate; i filtri anno/settimana usano l'anno ISO della settimana.",
@@ -183,6 +192,9 @@
     "queue_full": "La coda può contenere al massimo 60 edizioni.", "no_results": "Nessuna voce da mostrare."
   },
   "fr": {
+    "chart_all_countries": "Tous les pays", "chart_no_country_results": "Aucun classement trouvé pour ce pays.",
+    "chart_editions_help": "Toutes les éditions importées de ce classement, les plus récentes en premier.",
+    "chart_editions_empty": "Aucune édition importée pour ce classement.",
     "chart_date": "Date du classement", "date_from": "Date de début", "date_to": "Date de fin (incluse)",
     "source_all_dates": "Toutes les archives disponibles",
     "source_billboard_help": "Archives UTData uniquement ; aucun téléchargement depuis Billboard. Limite des archives : 50 MiB ; les fichiers ordinaires restent à 4 MiB. Choisissez une plage de dates inclusive. Chaque édition doit contenir 100 positions uniques (1–100) ; les éditions invalides échouent sans arrêter le lot. Les dates sont conservées ; les filtres année/semaine utilisent l'année de semaine ISO.",
@@ -244,6 +256,9 @@
     "queue_full": "La file est limitée à 60 éditions.", "no_results": "Aucune entrée à afficher."
   },
   "de": {
+    "chart_all_countries": "Alle Länder", "chart_no_country_results": "Keine Hitlisten für dieses Land gefunden.",
+    "chart_editions_help": "Alle importierten Ausgaben dieser Hitliste, neueste zuerst.",
+    "chart_editions_empty": "Für diese Hitliste wurden noch keine Ausgaben importiert.",
     "chart_date": "Chartdatum", "date_from": "Erstes Chartdatum", "date_to": "Letztes Chartdatum (einschließlich)",
     "source_all_dates": "Gesamtes verfügbares Archiv",
     "source_billboard_help": "Nur das UTData-Archiv; keine Downloads von Billboard. Archivlimit: 50 MiB; normale Uploads bleiben bei 4 MiB. Wähle einen inklusiven Datumsbereich. Jede Ausgabe muss 100 eindeutige Positionen (1–100) enthalten; ungültige Ausgaben schlagen fehl, ohne den Stapel zu stoppen. Datumsangaben bleiben erhalten; Jahr-/Wochenfilter verwenden das ISO-Wochenjahr.",
@@ -305,6 +320,9 @@
     "queue_full": "Es können höchstens 60 Ausgaben vorgemerkt werden.", "no_results": "Keine Einträge zum Anzeigen."
   },
   "es": {
+    "chart_all_countries": "Todos los países", "chart_no_country_results": "No se encontraron listas para este país.",
+    "chart_editions_help": "Todas las ediciones importadas de esta lista, las más recientes primero.",
+    "chart_editions_empty": "Todavía no se han importado ediciones de esta lista.",
     "chart_date": "Fecha de la lista", "date_from": "Fecha inicial", "date_to": "Fecha final (incluida)",
     "source_all_dates": "Todo el archivo disponible",
     "source_billboard_help": "Solo el archivo UTData; sin descargas de Billboard. Límite del archivo: 50 MiB; los archivos normales siguen en 4 MiB. Elige un intervalo de fechas inclusivo. Cada edición debe contener 100 posiciones únicas (1–100); las ediciones inválidas fallan sin detener el lote. Se conservan las fechas; los filtros de año/semana usan el año semanal ISO.",

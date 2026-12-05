@@ -1,0 +1,35 @@
+<section class="box" aria-labelledby="chart-editions-title">
+  <a class="artist-link" href="/charts?lang={{ locale }}">{{ charts.stat_charts }}</a>
+  <div class="page-head">
+    <div>
+      <h1 id="chart-editions-title">{{ chart_detail.name }}</h1>
+      <p>{{ charts.chart_editions_help }}</p>
+    </div>
+    {% if chart_detail.logo %}<img class="chart-logo" src="/api/charts/catalog/{{ chart_detail.id }}/logo" alt="">{% endif %}
+  </div>
+  {% if chart_detail.description %}<p class="chart-description">{{ chart_detail.description }}</p>{% endif %}
+  <p>{{ charts.artist_country }}: <span data-chart-country="{{ chart_detail.country }}">{{ chart_detail.country or charts.chart_country_none }}</span></p>
+  <h2>{{ charts.stat_editions }} ({{ chart_editions | length }})</h2>
+  {% if chart_editions %}
+  {% set has_weeks = chart_editions | selectattr('week') | list | length > 0 %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ charts.stat_editions }}">
+    <table id="chart-editions-table">
+      <thead><tr>
+        <th scope="col">{{ charts.year }}</th>
+        {% if has_weeks %}<th scope="col">{{ charts.week }}</th>{% endif %}
+        <th scope="col" class="num">{{ charts.stat_entries }}</th>
+      </tr></thead>
+      <tbody>
+      {% for edition in chart_editions %}
+        <tr data-edition="{{ edition.id }}">
+          <td>{{ edition.year }}</td>
+          {% if has_weeks %}<td>{{ edition.week or '—' }}</td>{% endif %}
+          <td class="num">{{ edition.entries }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p role="status">{{ charts.chart_editions_empty }}</p>{% endif %}
+</section>
+{% include "chart_catalog_copy.html" %}
