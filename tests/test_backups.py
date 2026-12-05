@@ -1,0 +1,387 @@
+import asyncio
+import json
+import os
+import sqlite3
+import stat
+import threading
+import time
+from contextlib import closing
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+import pytest
+
+import app
+import backups
+from auth import digest
+from backups import BackupProblem, Backups, Maintenance
+from charts import FILE_LIMIT
+from import_jobs import ImportJobs
+
+TOKEN = "x" * 43
+HEADERS = {"Origin": "http://localhost:7272", "Cookie": f"hitradar-local={TOKEN}"}
+
+
+def seed(data):
+    with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
+        db.execute("INSERT INTO accounts VALUES ('owner', ?, 'Owner', ?)", (b"handle", b"avatar-image"))
+        db.execute("INSERT INTO passkeys VALUES (?, 'owner', ?, 1, 'Key')", (b"credential", b"public"))
+        db.execute(
+            "INSERT INTO sessions(token, expires, account_id) VALUES (?, ?, 'owner')",
+            (digest(TOKEN), int(time.time()) + 3600),
+        )
+        db.execute("INSERT INTO oauth_clients VALUES ('client', 'App', '[]', 0)")
+        db.execute(
+            "INSERT INTO oauth_families VALUES ('family', 'client', 'owner', 'epoch', 'resource', 0, ?, 0)",
+            (int(time.time()) + 3600,),
+        )
+        db.execute("INSERT INTO oauth_tokens VALUES ('token', 'family', 'access', ?, 0)", (2**40,))
+    with closing(sqlite3.connect(data / "push.sqlite3")) as db, db:
+        db.execute("CREATE TABLE push_tests (sent_at INTEGER NOT NULL)")
+        db.execute("INSERT INTO push_tests VALUES (123)")
+    (data / "images").mkdir()
+    (data / "images" / "cover.webp").write_bytes(b"cover-image")
+
+
+@pytest.fixture
+def data(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+
+    async def initialize():
+        async with app.create_app().test_app():
+            seed(tmp_path)
+
+    asyncio.run(initialize())
+    return tmp_path
+
+
+def rewrite(archive, target, *, replacement=None, extra=None, manifest_change=None):
+    with ZipFile(archive) as original, ZipFile(target, "w", ZIP_DEFLATED) as changed:
+        for name in original.namelist():
+            content = original.read(name)
+            if name == "manifest.json" and manifest_change:
+                manifest = json.loads(content)
+                manifest_change(manifest)
+                content = json.dumps(manifest).encode()
+            changed.writestr(name, replacement.get(name, content) if replacement else content)
+        if extra:
+            changed.writestr(*extra)
+
+
+def test_zip_snapshot_round_trip_and_safety_backup(data):
+    store = Backups(data, app.VERSION)
+    (data / "backup" / "unrelated.zip").write_bytes(b"do not recurse")
+    (data / "backups").mkdir()
+    (data / "backups" / "old.png").write_bytes(b"excluded")
+    (data / ".env").write_bytes(b"excluded")
+    snapshot = store.create()
+    path = store.path(snapshot["name"])
+    assert path.parent == data / "backup"
+    assert backups.NAME.fullmatch(path.name)
+    with ZipFile(path) as zipped:
+        assert set(zipped.namelist()) == {
+            "auth.sqlite3",
+            "charts.sqlite3",
+            "push.sqlite3",
+            "images/cover.webp",
+            "manifest.json",
+        }
+        assert zipped.read("images/cover.webp") == b"cover-image"
+        auth_copy = data / "copy.sqlite3"
+        auth_copy.write_bytes(zipped.read("auth.sqlite3"))
+    with closing(sqlite3.connect(auth_copy)) as db:
+        assert db.execute("SELECT avatar FROM accounts").fetchone() == (b"avatar-image",)
+        for table in ("sessions", "oauth_tokens", "oauth_codes", "oauth_families"):
+            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
+    auth_copy.unlink()
+    with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
+        db.execute("UPDATE accounts SET name = 'Changed'")
+    (data / "images" / "cover.webp").write_bytes(b"changed")
+    (data / "images" / "new.png").write_bytes(b"new")
+    (data / "push.sqlite3").unlink()
+    safety = store.restore(snapshot["name"])
+    assert safety["name"] != snapshot["name"]
+    assert store.path(safety["name"]).is_file()
+    with closing(sqlite3.connect(data / "auth.sqlite3")) as db:
+        assert db.execute("SELECT name, avatar FROM accounts").fetchone() == ("Owner", b"avatar-image")
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone() == (0,)
+    assert (data / "images" / "cover.webp").read_bytes() == b"cover-image"
+    assert not (data / "images" / "new.png").exists()
+    with closing(sqlite3.connect(data / "push.sqlite3")) as db:
+        assert db.execute("SELECT sent_at FROM push_tests").fetchone() == (123,)
+    # The automatic safety ZIP preserves the state immediately before restoration.
+    with ZipFile(store.path(safety["name"])) as zipped:
+        assert zipped.read("images/cover.webp") == b"changed"
+        assert zipped.read("images/new.png") == b"new"
+    assert not list(data.glob(".restore-*"))
+
+
+@pytest.mark.parametrize(
+    "attack", ["traversal", "duplicate", "symlink", "corrupt", "future", "size", "schema"]
+)
+def test_invalid_uploads_leave_live_data_and_backup_list_unchanged(data, tmp_path, monkeypatch, attack):
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    malicious = tmp_path / "malicious.zip"
+    options = {}
+    expected = "invalid"
+    if attack == "traversal":
+        options["extra"] = ("../outside.png", b"no")
+    elif attack == "duplicate":
+        options["extra"] = ("IMAGES/cover.webp", b"no")
+    elif attack == "symlink":
+        item = ZipInfo("linked.png")
+        item.external_attr = (stat.S_IFLNK | 0o777) << 16
+        options["extra"] = (item, b"../../outside")
+    elif attack == "corrupt":
+        options["replacement"] = {"images/cover.webp": b"tampered"}
+    elif attack == "future":
+        options["manifest_change"] = lambda manifest: manifest.update(version="99.0.0")
+        expected = "incompatible"
+    elif attack == "size":
+        monkeypatch.setattr(backups, "EXPANDED_LIMIT", 1)
+        expected = "size"
+    elif attack == "schema":
+        foreign = tmp_path / "foreign.sqlite3"
+        with closing(sqlite3.connect(foreign)) as db:
+            db.execute("CREATE TABLE foreign_app (id INTEGER)")
+        raw = foreign.read_bytes()
+        options["replacement"] = {"charts.sqlite3": raw}
+        options["manifest_change"] = lambda manifest: manifest["files"].update(
+            {
+                "charts.sqlite3": {"size": len(raw), "sha256": store.digest(foreign)},
+            }
+        )
+        expected = "incompatible"
+    rewrite(store.path(snapshot["name"]), malicious, **options)
+    with pytest.raises(BackupProblem, match=expected):
+        store.upload(malicious)
+    assert len(store.list()) == 1
+    assert (data / "images" / "cover.webp").read_bytes() == b"cover-image"
+    assert not (data.parent / "outside.png").exists()
+    assert not list((data / "backup").glob(".validate-*"))
+
+
+def test_failed_replacement_rolls_back_and_restart_recovers_interrupted_restore(data, monkeypatch):
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    (data / "images" / "cover.webp").write_bytes(b"latest")
+    original_replace = os.replace
+
+    def fail(source, target):
+        if Path(source).name == "cover.webp" and "incoming" in Path(source).parts:
+            raise OSError("Simulated disk failure")
+        original_replace(source, target)
+
+    monkeypatch.setattr(backups.os, "replace", fail)
+    with pytest.raises(OSError, match="Simulated"):
+        store.restore(snapshot["name"])
+    assert (data / "images" / "cover.webp").read_bytes() == b"latest"
+    assert len(store.list()) == 2
+    monkeypatch.setattr(backups.os, "replace", original_replace)
+    interrupted = data / ".restore-interrupted"
+    saved = interrupted / "original" / "images"
+    saved.mkdir(parents=True)
+    (interrupted / "journal.json").write_text(
+        json.dumps({"images/cover.webp": True, "images/new.png": False}), encoding="utf-8"
+    )
+    original_replace(data / "images" / "cover.webp", saved / "cover.webp")
+    (data / "images" / "cover.webp").write_bytes(b"partial restore")
+    (data / "images" / "new.png").write_bytes(b"partial new")
+    store.initialize()
+    assert (data / "images" / "cover.webp").read_bytes() == b"latest"
+    assert not (data / "images" / "new.png").exists()
+    assert not interrupted.exists()
+
+
+def test_owner_browser_upload_download_restore_and_locales(data):
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            for locale in app.MESSAGES:
+                assert app.BACKUP_MESSAGES[locale].keys() == app.BACKUP_MESSAGES["en"].keys()
+                page = await client.get(f"/settings?lang={locale}", headers=HEADERS)
+                assert 'id="backup-panel"' in await page.get_data(as_text=True)
+            assert (await client.get("/api/backups")).status_code == 401
+            assert (
+                await client.post("/api/backups", headers={"Cookie": HEADERS["Cookie"]})
+            ).status_code == 403
+            with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
+                db.execute("INSERT INTO accounts VALUES ('member', ?, 'Member', NULL)", (b"member",))
+                db.execute(
+                    "INSERT INTO sessions(token, expires, account_id) VALUES (?, ?, 'member')",
+                    (digest("m" * 43), int(time.time()) + 3600),
+                )
+            member = {**HEADERS, "Cookie": f"hitradar-local={'m' * 43}"}
+            for method, url in [
+                ("GET", "/api/backups"),
+                ("POST", "/api/backups"),
+                ("POST", "/api/backups/upload"),
+                ("POST", "/api/backups/restore"),
+            ]:
+                assert (await client.open(url, method=method, headers=member)).status_code == 403
+            page = await client.get("/settings", headers=member)
+            assert 'id="backup-panel"' not in await page.get_data(as_text=True)
+            # A valid archive larger than the chart-import limit must still upload.
+            (data / "images" / "large.png").write_bytes(os.urandom(FILE_LIMIT + 1024))
+            created = await client.post("/api/backups", headers=HEADERS)
+            assert created.status_code == 201
+            backup = await created.get_json()
+            response = await client.get(f"/api/backups/{backup['name']}", headers=HEADERS)
+            assert response.status_code == 200
+            assert response.headers["Content-Type"] == "application/zip"
+            assert backup["name"] in response.headers["Content-Disposition"]
+            assert response.headers["Cache-Control"] == "no-store"
+            raw = await response.get_data()
+            assert len(raw) > FILE_LIMIT
+            assert (
+                await client.post(
+                    "/api/backups/upload",
+                    headers={**HEADERS, "Content-Type": "application/zip"},
+                    data=raw,
+                )
+            ).status_code == 201
+            listed = await (await client.get("/api/backups", headers=HEADERS)).get_json()
+            assert len(listed["backups"]) == 2
+            assert (await client.get("/api/backups/not-hitradar.zip", headers=HEADERS)).status_code == 404
+            assert (
+                await client.post(
+                    "/api/backups/restore",
+                    headers=HEADERS,
+                    json={"name": backup["name"]},
+                )
+            ).status_code == 400
+            result = await client.post(
+                "/api/backups/restore",
+                headers=HEADERS,
+                json={"name": backup["name"], "confirmed": True},
+            )
+            assert result.status_code == 200
+            assert (await result.get_json())["safety_backup"]
+            assert (await client.get("/api/backups", headers=HEADERS)).status_code == 401
+
+    asyncio.run(check())
+
+
+def test_maintenance_drains_whole_import_item_and_blocks_new_requests(data, monkeypatch):
+    started, release = threading.Event(), threading.Event()
+    original_process = ImportJobs.process
+
+    def process(self, item):
+        started.set()
+        assert release.wait(5)
+        return original_process(self, item)
+
+    monkeypatch.setattr(ImportJobs, "process", process)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            jobs = instance.extensions["import_jobs"]
+            job = jobs.create("owner", "upload")
+            jobs.stage(
+                "owner",
+                job,
+                "top40.csv",
+                {"chart": "Top 40", "year": "2025", "week": "1"},
+                b"Position,Artist,Title\n1,Artist,Song\n",
+            )
+            jobs.change("owner", job, "start")
+            assert await asyncio.to_thread(started.wait, 3)
+            client = instance.test_client(use_cookies=False)
+            pending = asyncio.create_task(client.post("/api/backups", headers=HEADERS))
+            try:
+                await asyncio.sleep(0.1)
+                assert not pending.done()
+                assert (await client.get("/api/charts", headers=HEADERS)).status_code == 503
+            finally:
+                release.set()
+            response = await pending
+            assert response.status_code == 201
+            snapshot = (await response.get_json())["name"]
+            with ZipFile(data / "backup" / snapshot) as zipped:
+                raw = zipped.read("charts.sqlite3")
+            inspected = data / "inspected.sqlite3"
+            inspected.write_bytes(raw)
+            with closing(sqlite3.connect(inspected)) as db:
+                assert db.execute("SELECT state FROM import_items").fetchone() == ("review",)
+
+    asyncio.run(check())
+
+
+def test_cancelled_writer_releases_maintenance_and_does_not_starve_readers():
+    async def check():
+        guard = Maintenance()
+        await guard.enter()
+
+        async def writer():
+            async with guard.exclusive():
+                pytest.fail("A reader is still active")
+
+        task = asyncio.create_task(writer())
+        await asyncio.sleep(0)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await guard.leave()
+        async with guard.shared():
+            assert not guard.busy
+
+    asyncio.run(check())
+
+
+def test_cancelled_request_waits_for_database_thread_before_restore():
+    started, release = threading.Event(), threading.Event()
+
+    def database_work():
+        started.set()
+        assert release.wait(5)
+
+    async def check():
+        guard = Maintenance()
+
+        async def reader():
+            async with guard.shared():
+                await backups.finish_thread(database_work)
+
+        async def writer():
+            async with guard.exclusive():
+                assert release.is_set()
+
+        request = asyncio.create_task(reader())
+        assert await asyncio.to_thread(started.wait, 3)
+        request.cancel()
+        await asyncio.sleep(0)
+        request.cancel()
+        restore = asyncio.create_task(writer())
+        try:
+            await asyncio.sleep(0.05)
+            assert not request.done() and not restore.done()
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+        await restore
+
+    asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    "name", ["../outside.png", "C:/outside.png", "backup/nested.png", "images/a/../b.png"]
+)
+def test_manifest_cannot_authorize_unsafe_paths(data, name):
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    source = data / "unsafe.zip"
+    content = b"unsafe"
+
+    def add(manifest):
+        manifest["files"][name] = {
+            "size": len(content),
+            "sha256": backups.hashlib.sha256(content).hexdigest(),
+        }
+
+    rewrite(store.path(snapshot["name"]), source, extra=(name, content), manifest_change=add)
+    with pytest.raises(BackupProblem, match="invalid"):
+        store.upload(source)

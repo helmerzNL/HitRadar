@@ -5,9 +5,10 @@ The agreed transport implements the initialization-based revisions. Upstream
 legacy dispatcher until the transport supports that contract.
 """
 
-import asyncio
 import json
 import re
+
+from backups import finish_thread
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 MAX_RESULT_CHARS = 60000
@@ -149,20 +150,18 @@ def _validate(arguments, schema):
 
 async def _call(name, args, charts, lookup):
     if name == "list_chart_editions":
-        return {"editions": await asyncio.to_thread(charts.editions)}
+        return {"editions": await finish_thread(charts.editions)}
     if name == "get_chart_summary":
-        return await asyncio.to_thread(charts.summary)
+        return await finish_thread(charts.summary)
     if name == "get_chart_entries":
-        editions = await asyncio.to_thread(charts.editions)
+        editions = await finish_thread(charts.editions)
         if not any(row["id"] == args["edition"] for row in editions):
             raise ToolError("Chart edition not found; use list_chart_editions to find an ID")
-        return await asyncio.to_thread(
-            charts.entries, args["edition"], args.get("q", ""), args.get("after", 0)
-        )
+        return await finish_thread(charts.entries, args["edition"], args.get("q", ""), args.get("after", 0))
     if name == "search_tracks":
         filters = {key: value for key, value in args.items() if key not in {"sort", "direction", "offset"}}
         filters.setdefault("q", "")
-        return await asyncio.to_thread(
+        return await finish_thread(
             charts.library,
             filters,
             args.get("sort", "year"),
@@ -170,14 +169,14 @@ async def _call(name, args, charts, lookup):
             args.get("offset", 0),
         )
     if name == "get_track_stats":
-        result = await asyncio.to_thread(charts.track_stats, args["track_id"])
+        result = await finish_thread(charts.track_stats, args["track_id"])
         if result is None:
             raise ToolError("Track not found; use search_tracks to find an ID")
         return result
     if name == "get_artist_tracks":
-        return {"tracks": await asyncio.to_thread(charts.artist_tracks, args["name"].strip())}
+        return {"tracks": await finish_thread(charts.artist_tracks, args["name"].strip())}
     if name == "get_artist_info":
-        result = await asyncio.to_thread(lookup.artist, args["name"].strip())
+        result = await finish_thread(lookup.artist, args["name"].strip())
         if result.get("status") in {"disabled", "missing", "unavailable"}:
             raise ToolError(
                 {
@@ -187,10 +186,10 @@ async def _call(name, args, charts, lookup):
                 }[result["status"]]
             )
         return result
-    track = await asyncio.to_thread(charts.track, args["track_id"])
+    track = await finish_thread(charts.track, args["track_id"])
     if track is None:
         raise ToolError("Track not found; use search_tracks to find an ID")
-    return await asyncio.to_thread(lookup.listen, args["track_id"], track["artist"], track["title"])
+    return await finish_thread(lookup.listen, args["track_id"], track["artist"], track["title"])
 
 
 def _error(request_id, code, message):

@@ -5,8 +5,9 @@ import json
 import os
 import re
 import sqlite3
+import tempfile
 import time
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from hashlib import sha256
 from ipaddress import ip_address
 from pathlib import Path
@@ -17,10 +18,11 @@ from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, EllipticCurv
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
-from quart import Quart, abort, jsonify, render_template, request, send_from_directory
+from quart import Quart, Request, abort, g, jsonify, render_template, request, send_from_directory
 
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
+from backups import ZIP_LIMIT, BackupProblem, Backups, Maintenance, finish_thread
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
 from import_jobs import ImportJobs
 from mcp_http import MESSAGES as MCP_MESSAGES
@@ -33,8 +35,18 @@ VERSION = (ROOT / "VERSION").read_text().strip()
 MESSAGES = json.loads((ROOT / "messages.json").read_text(encoding="utf-8"))
 CHART_MESSAGES = json.loads((ROOT / "chart_messages.json").read_text(encoding="utf-8"))
 ACCOUNT_MESSAGES = json.loads((ROOT / "account_messages.json").read_text(encoding="utf-8"))
+BACKUP_MESSAGES = json.loads((ROOT / "backup_messages.json").read_text(encoding="utf-8"))
 PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
+
+
+class BackupRequest(Request):
+    def __init__(self, method, scheme, path, *args, **kwargs):
+        if path == "/api/backups/upload" and method == "POST":
+            kwargs.update(max_content_length=ZIP_LIMIT, body_timeout=300)
+        super().__init__(method, scheme, path, *args, **kwargs)
+        if path == "/api/backups/upload" and method == "POST":
+            self.max_content_length = ZIP_LIMIT
 
 
 class NoRedirectSession(requests.Session):
@@ -109,6 +121,7 @@ def deliver_test(subscription, private_key, subject, text):
 
 def create_app():
     app = Quart(__name__)
+    app.request_class = BackupRequest
     app.config.update(MAX_CONTENT_LENGTH=FILE_LIMIT + 16 * 1024, MAX_FORM_PARTS=5)
     asset_version = sha256(
         b"".join(
@@ -145,6 +158,33 @@ def create_app():
     ):
         raise RuntimeError("Set HITRADAR_ORIGIN to the public HTTPS origin (HTTP only for localhost).")
     data = Path(os.environ.get("HITRADAR_DATA_DIR", str(ROOT / "data")))
+    backups = Backups(data, VERSION)
+    maintenance = Maintenance()
+
+    @app.before_request
+    async def guard_data_access():
+        if request.path == "/healthz":
+            return
+        await maintenance.enter()
+        g.data_access = True
+
+    @app.teardown_request
+    async def release_data_access(_error):
+        if g.pop("data_access", False):
+            await maintenance.leave()
+
+    @app.errorhandler(BackupProblem)
+    async def backup_problem(error):
+        code = str(error)
+        app.logger.warning("HitRadar backup action rejected: %s", code)
+        status = 503 if code == "busy" else 404 if code == "missing" else 413 if code == "size" else 400
+        response = jsonify(error=code)
+        response.status_code = status
+        response.headers["Cache-Control"] = "no-store"
+        if status == 503:
+            response.headers["Retry-After"] = "5"
+        return response
+
     auth = Auth(
         data / "auth.sqlite3", origin, parsed_origin.hostname, os.environ.get("HITRADAR_SETUP_CODE", "")
     )
@@ -158,7 +198,7 @@ def create_app():
     oauth = register_mcp_routes(app, auth, charts, lookup, VERSION, asset_version)
     import_lock = asyncio.Semaphore(1)
     sources = Sources(VERSION)
-    jobs = ImportJobs(charts, sources, app.logger)
+    jobs = ImportJobs(charts, sources, app.logger, maintenance)
     app.extensions["import_jobs"] = jobs
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
@@ -184,16 +224,22 @@ def create_app():
 
     @app.before_serving
     async def create_data_folder():
-        await asyncio.to_thread(data.mkdir, parents=True, exist_ok=True)
+        await finish_thread(data.mkdir, parents=True, exist_ok=True)
         if not os.access(data, os.W_OK | os.X_OK):
             raise RuntimeError(
                 f"Data directory {data} is not writable by HitRadar. Check ownership on the Docker host."
             )
-        await asyncio.to_thread(auth.initialize)
-        await asyncio.to_thread(oauth.initialize)
-        await asyncio.to_thread(charts.initialize)
-        await asyncio.to_thread(lookup.initialize)
-        await asyncio.to_thread(jobs.initialize)
+        await finish_thread(jobs.acquire)
+        try:
+            await finish_thread(backups.initialize)
+            await finish_thread(auth.initialize)
+            await finish_thread(oauth.initialize)
+            await finish_thread(charts.initialize)
+            await finish_thread(lookup.initialize)
+            await finish_thread(jobs.initialize)
+        except BaseException:
+            await jobs.shutdown()
+            raise
         jobs.worker = asyncio.create_task(jobs.run())
         jobs.worker.add_done_callback(jobs.worker_finished)
 
@@ -203,7 +249,10 @@ def create_app():
 
     @app.before_request
     async def limit_small_posts():
-        if request.method == "POST" and request.path.startswith(("/api/auth/", "/api/push/")):
+        if request.method == "POST" and (
+            request.path.startswith(("/api/auth/", "/api/push/"))
+            or request.path in {"/api/backups", "/api/backups/restore"}
+        ):
             limit = AVATAR_LIMIT if request.path == "/api/auth/avatar" else 8192
             if (request.content_length or 0) > limit or len(await request.get_data()) > limit:
                 abort(413)
@@ -220,7 +269,7 @@ def create_app():
             "/settings",
             "/sw.js",
             "/manifest.webmanifest",
-        } or request.path.startswith(("/api/charts", "/static/")):
+        } or request.path.startswith(("/api/charts", "/api/backups", "/static/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -266,7 +315,7 @@ def create_app():
     @app.get("/track")
     async def track_page():
         track_id = request.args.get("id", "")
-        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(charts.track, track_id)
+        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await finish_thread(charts.track, track_id)
         if not track:
             abort(404)
         return await home(track={**track, "id": track_id})
@@ -278,7 +327,7 @@ def create_app():
         account = await auth.account()
         joining = request.args.get("join") == "1"
         if not account or joining:
-            owner = await asyncio.to_thread(auth.owner)
+            owner = await finish_thread(auth.owner)
             return await render_template(
                 "login.html",
                 locale=locale,
@@ -301,6 +350,7 @@ def create_app():
             charts=CHART_MESSAGES[locale],
             account=account,
             account_copy=ACCOUNT_MESSAGES[locale],
+            backup_copy=BACKUP_MESSAGES[locale],
             mcp_copy=MCP_MESSAGES[locale],
             version=VERSION,
             beta=beta,
@@ -310,17 +360,81 @@ def create_app():
             page=page,
         )
 
+    async def backup_owner():
+        if request.method == "POST" and request.headers.get("Origin") != origin:
+            abort(403)
+        return await auth.require_account(owner=True)
+
+    @asynccontextmanager
+    async def backup_maintenance():
+        await maintenance.leave()
+        g.data_access = False
+        async with maintenance.exclusive():
+            # Another restore may have invalidated this session while the request was waiting.
+            await backup_owner()
+            yield
+
+    @app.get("/api/backups")
+    async def backup_list():
+        await backup_owner()
+        return jsonify(backups=await finish_thread(backups.list))
+
+    @app.post("/api/backups")
+    async def backup_create():
+        await backup_owner()
+        async with backup_maintenance():
+            result = await finish_thread(backups.create)
+        return jsonify(result), 201
+
+    @app.get("/api/backups/<name>")
+    async def backup_download(name):
+        await backup_owner()
+        path = await finish_thread(backups.path, name)
+        return await send_from_directory(
+            backups.folder, path.name, mimetype="application/zip", as_attachment=True
+        )
+
+    @app.post("/api/backups/upload")
+    async def backup_upload():
+        await backup_owner()
+        if request.mimetype != "application/zip":
+            raise BackupProblem("invalid")
+        with tempfile.TemporaryDirectory(prefix=".upload-", dir=backups.folder) as temporary:
+            path = Path(temporary) / "upload.zip"
+            size = 0
+            with path.open("wb") as output:
+                async for chunk in request.body:
+                    size += len(chunk)
+                    if size > ZIP_LIMIT:
+                        raise BackupProblem("size")
+                    await finish_thread(output.write, chunk)
+            result = await finish_thread(backups.upload, path)
+        return jsonify(result), 201
+
+    @app.post("/api/backups/restore")
+    async def backup_restore():
+        await backup_owner()
+        payload = await request.get_json()
+        if not isinstance(payload, dict) or payload.get("confirmed") is not True:
+            raise BackupProblem("confirm")
+        name = payload.get("name")
+        async with backup_maintenance():
+            safety = await finish_thread(backups.restore, name)
+        response = jsonify(ok=True, safety_backup=safety["name"])
+        response.delete_cookie(auth.cookie, path="/", secure=auth.secure, httponly=True, samesite="Strict")
+        return response
+
     @app.get("/api/charts")
     async def chart_editions():
         if not await auth.signed_in():
             abort(401)
-        return jsonify(await asyncio.to_thread(charts.editions))
+        return jsonify(await finish_thread(charts.editions))
 
     @app.get("/api/charts/summary")
     async def chart_summary():
         if not await auth.signed_in():
             abort(401)
-        return jsonify(await asyncio.to_thread(charts.summary))
+        return jsonify(await finish_thread(charts.summary))
 
     @app.get("/api/charts/<edition>/entries")
     async def chart_entries(edition):
@@ -334,7 +448,7 @@ def create_app():
             or len(query) > 100
         ):
             abort(400)
-        return jsonify(await asyncio.to_thread(charts.entries, edition, query, int(after)))
+        return jsonify(await finish_thread(charts.entries, edition, query, int(after)))
 
     @app.get("/api/charts/library")
     async def library():
@@ -364,9 +478,7 @@ def create_app():
                     filters[name] = int(raw)
             if filters.get(f"{part}_from", minimum) > filters.get(f"{part}_to", maximum):
                 abort(400)
-        return jsonify(
-            await asyncio.to_thread(charts.library, filters, sort, direction == "desc", int(offset))
-        )
+        return jsonify(await finish_thread(charts.library, filters, sort, direction == "desc", int(offset)))
 
     @app.post("/api/charts/import/<any(preview,save,auto):action>")
     async def chart_import(action):
@@ -379,24 +491,24 @@ def create_app():
             return jsonify(error="format"), 400
         try:
             fields = edition_fields(await request.form)
-            if action == "auto" and await asyncio.to_thread(charts.exists, *fields):
+            if action == "auto" and await finish_thread(charts.exists, *fields):
                 return jsonify(state="skipped", count=0)
             async with import_lock:
-                content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
-                rows = await asyncio.to_thread(parse_file, upload.filename, content)
+                content = await finish_thread(upload.read, FILE_LIMIT + 1)
+                rows = await finish_thread(parse_file, upload.filename, content)
             reason = None
             if action == "auto":
                 reason = import_review_reason(fields[0], fields[2], upload.filename, rows)
                 if reason is None:
                     try:
-                        edition = await asyncio.to_thread(charts.save, *fields, rows, only_new=True)
+                        edition = await finish_thread(charts.save, *fields, rows, only_new=True)
                         return jsonify(state="saved", edition=edition, count=len(rows))
                     except ImportProblem as error:
                         if str(error) != "review_existing":
                             raise
                         return jsonify(state="skipped", count=0)
             if action == "save":
-                edition = await asyncio.to_thread(charts.save, *fields, rows)
+                edition = await finish_thread(charts.save, *fields, rows)
                 return jsonify(edition=edition, count=len(rows))
         except ImportProblem as error:
             return jsonify(error=str(error), row=error.row), 400
@@ -415,7 +527,7 @@ def create_app():
         await auth.require_account(owner=True)
         try:
             if request.method == "GET":
-                return jsonify(await asyncio.to_thread(sources.catalog, source))
+                return jsonify(await finish_thread(sources.catalog, source))
             form = await request.form
             mode = form.get("mode", "preview")
             if mode not in {"preview", "auto"}:
@@ -432,13 +544,13 @@ def create_app():
             )
             if source == "top2000" and fields[2] != 0:
                 raise ImportProblem("edition")
-            if mode == "auto" and await asyncio.to_thread(charts.exists, *fields):
+            if mode == "auto" and await finish_thread(charts.exists, *fields):
                 return jsonify(state="skipped", count=0)
-            data = await asyncio.to_thread(sources.fetch, source, int(year), int(week))
+            data = await finish_thread(sources.fetch, source, int(year), int(week))
             if mode == "auto":
-                rows = await asyncio.to_thread(parse_file, "source.csv", data["content"].encode("utf-8"))
+                rows = await finish_thread(parse_file, "source.csv", data["content"].encode("utf-8"))
                 try:
-                    data["edition"] = await asyncio.to_thread(
+                    data["edition"] = await finish_thread(
                         charts.save, data["chart"], data["year"], data["week"], rows, only_new=True
                     )
                     data["state"] = "saved"
@@ -474,7 +586,7 @@ def create_app():
         owner = await job_owner()
         if jobs.worker.done():
             return jsonify(error="failure"), 503
-        return jsonify(await asyncio.to_thread(jobs.list, owner))
+        return jsonify(await finish_thread(jobs.list, owner))
 
     @app.get("/api/charts/jobs/<identifier>")
     async def import_job_page(identifier):
@@ -485,7 +597,7 @@ def create_app():
             offset = request.args.get("offset", "0")
             if not offset.isascii() or not offset.isdecimal() or len(offset) > 6:
                 raise ImportProblem("edition")
-            return jsonify((await asyncio.to_thread(jobs.list, owner, identifier, int(offset)))[0])
+            return jsonify((await finish_thread(jobs.list, owner, identifier, int(offset)))[0])
         except ImportProblem as error:
             return job_error(error)
 
@@ -510,7 +622,7 @@ def create_app():
                     source == "top40" and not 1 <= first <= last <= 53
                 ):
                     raise ImportProblem("edition")
-                catalog = await asyncio.to_thread(sources.catalog, source)
+                catalog = await finish_thread(sources.catalog, source)
                 if start not in catalog["years"] or end not in catalog["years"]:
                     raise ImportProblem("edition")
                 for year in range(start, end + 1):
@@ -534,7 +646,7 @@ def create_app():
                         )
                 if not items:
                     raise ImportProblem("edition")
-            identifier = await asyncio.to_thread(jobs.create, owner, payload["kind"], items)
+            identifier = await finish_thread(jobs.create, owner, payload["kind"], items)
             return jsonify(id=identifier), 201
         except ImportProblem as error:
             return job_error(error)
@@ -548,8 +660,8 @@ def create_app():
             if not upload or not upload.filename or len(files.getlist("file")) != 1:
                 raise ImportProblem("format")
             form = await request.form
-            content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
-            item = await asyncio.to_thread(
+            content = await finish_thread(upload.read, FILE_LIMIT + 1)
+            item = await finish_thread(
                 jobs.stage,
                 owner,
                 identifier,
@@ -565,7 +677,7 @@ def create_app():
     async def change_import_job(identifier, action):
         owner = await job_owner()
         try:
-            await asyncio.to_thread(jobs.change, owner, identifier, action)
+            await finish_thread(jobs.change, owner, identifier, action)
             return jsonify(ok=True)
         except ImportProblem as error:
             return job_error(error)
@@ -575,7 +687,7 @@ def create_app():
         owner = await job_owner()
         try:
             async with import_lock:
-                result = await asyncio.to_thread(
+                result = await finish_thread(
                     jobs.review,
                     owner,
                     identifier,
@@ -593,7 +705,7 @@ def create_app():
         name = request.args.get("name", "").strip()
         if not name or len(name) > 200:
             abort(400)
-        return jsonify(await asyncio.to_thread(charts.artist_tracks, name))
+        return jsonify(await finish_thread(charts.artist_tracks, name))
 
     @app.get("/api/artists/info")
     async def artist_info():
@@ -601,7 +713,7 @@ def create_app():
         name = request.args.get("name", "").strip()
         if not name or len(name) > 200:
             abort(400)
-        return jsonify(await asyncio.to_thread(lookup.artist, name))
+        return jsonify(await finish_thread(lookup.artist, name))
 
     @app.get("/api/artists/image")
     async def artist_image():
@@ -609,14 +721,12 @@ def create_app():
         name = request.args.get("name", "").strip()
         if not name or len(name) > 200:
             abort(400)
-        return jsonify(await asyncio.to_thread(lookup.image, name))
+        return jsonify(await finish_thread(lookup.image, name))
 
     @app.get("/api/tracks/<track_id>/stats")
     async def track_stats(track_id):
         await auth.require_account()
-        stats = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(
-            charts.track_stats, track_id
-        )
+        stats = re.fullmatch(r"[a-f0-9]{32}", track_id) and await finish_thread(charts.track_stats, track_id)
         if not stats:
             abort(404)
         return jsonify(stats)
@@ -624,10 +734,10 @@ def create_app():
     @app.get("/api/tracks/<track_id>/listen")
     async def track_listen(track_id):
         await auth.require_account()
-        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(charts.track, track_id)
+        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await finish_thread(charts.track, track_id)
         if not track:
             abort(404)
-        return jsonify(await asyncio.to_thread(lookup.listen, track_id, track["artist"], track["title"]))
+        return jsonify(await finish_thread(lookup.listen, track_id, track["artist"], track["title"]))
 
     @app.get("/healthz")
     async def health():
@@ -642,7 +752,7 @@ def create_app():
     @app.get("/api/update")
     async def update_status():
         await auth.require_account(owner=True)
-        response = jsonify(await asyncio.to_thread(release_check.status))
+        response = jsonify(await finish_thread(release_check.status))
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -680,10 +790,10 @@ def create_app():
             text = MESSAGES[locale if isinstance(locale, str) and locale in MESSAGES else "en"]["test_body"]
         except ValueError, TypeError, binascii.Error:
             return jsonify(error="invalid_subscription"), 400
-        if not await asyncio.to_thread(reserve_test, data / "push.sqlite3"):
+        if not await finish_thread(reserve_test, data / "push.sqlite3"):
             return jsonify(error="try_again_later"), 429
         try:
-            status = await asyncio.to_thread(deliver_test, subscription, private_key, subject, text)
+            status = await finish_thread(deliver_test, subscription, private_key, subject, text)
         except WebPushException as error:
             status = error.response.status_code if error.response is not None else None
         except requests.RequestException:

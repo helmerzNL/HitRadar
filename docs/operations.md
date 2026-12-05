@@ -84,8 +84,9 @@ discovery, dynamic public-client registration, mandatory PKCE S256, one-hour acc
 Cookie sessions do not authenticate MCP, and OAuth tokens do not authenticate the web API. Deleted users and
 changed passkeys invalidate their assistant grants. Reusing a code or rotated refresh token revokes its grant family.
 Each user sees and revokes only their own apps, including the owner. Back up `auth.sqlite3` as before; it now also
-contains OAuth grants and the persistent consent-signing secret. Protect backups as credentials. Restoring an old
-backup can restore previously revoked grants; revoke connected apps after a recovery when appropriate.
+contains OAuth grants and the persistent consent-signing secret. Protect backups as credentials. Browser ZIP
+backup/restore removes grants and tokens; manually restoring an older SQLite backup can restore previously revoked
+grants, so revoke connected apps after manual recovery when appropriate.
 
 Tools can read chart editions, summaries and entries, search the track library with its existing filters, and read
 track statistics, artist tracks/info and listening links. They cannot import, change or delete chart data.
@@ -193,10 +194,49 @@ menu offers a reload separately; the notice does not appear below the page conte
 
 One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
 `DATA_PATH/auth.sqlite3` holds profiles, passkeys and login state, and `DATA_PATH/charts.sqlite3` holds imported charts.
-Host backups under `DATA_PATH/backups/` include chart data, profiles and public credentials but not active sessions, challenges,
-pending invitations or setup codes. Copy the backups and separate `.env` to
-protected off-host storage. To restore, stop the app, preserve the current databases and their sidecar files separately,
-and install the corresponding backups under their original names with UID/GID `10001` before restarting.
+### Browser ZIP backups
+
+The owner opens **Settings → Backup and restore** to create a backup, download it, upload an existing ZIP,
+or restore a listed backup. Archives are saved under **`DATA_PATH/backup/`** (inside the container:
+`HITRADAR_DATA_DIR/backup/`) as `hitradar-YYYYMMDDTHHMMSSffffffZ.zip`, with a UTC timestamp.
+Uploads receive a new timestamped HitRadar filename; uploading validates and stores the archive, but does not restore it.
+
+The archive contains consistent SQLite snapshots of `auth.sqlite3`, `charts.sqlite3` and, when present, `push.sqlite3`,
+plus local PNG, JPEG, WebP, GIF and AVIF files under the data directory. Profile photos are BLOBs in `auth.sqlite3`;
+cached artist/cover URLs are in `charts.sqlite3`. Images hosted by Deezer/iTunes remain external URLs, not offline copies.
+Hidden paths, backup folders, SQLite sidecars, process locks and `.env` are excluded.
+The manifest records the HitRadar format/application version and each file's size and SHA-256 checksum.
+These checks detect damage, not provenance: only upload archives from a trusted source.
+
+The upload limit is **1 GiB per ZIP**, with at most **2 GiB expanded** and **10,000 archive entries**.
+The reverse proxy must allow at least a **1 GiB request body** on `/api/backups/upload`; allow sufficient proxy
+timeouts for upload and backup/restore. Other upload limits are unchanged. Reserve free disk space for the ZIPs,
+expanded incoming databases and a complete automatic safety backup. Archives are not automatically deleted.
+They are not encrypted: protect the data directory and copy downloads to protected off-host storage.
+Back up deployment configuration separately; this feature does not include `.env` or VAPID/private passkey keys.
+
+Restore requires owner access, the configured origin and an explicit browser confirmation. It validates all paths,
+checksums, SQLite integrity and schema compatibility before replacing anything. Backups from a newer application
+version or a different database schema are rejected; an owner with a stored passkey is required.
+HitRadar creates another timestamped ZIP of the current state before restoration.
+Requests and the import worker drain before replacement; new data requests temporarily return `503` with
+`Retry-After: 5`, while `/healthz` remains available. Imports already processing finish first.
+Restored incomplete batches are paused and can be resumed explicitly.
+
+After restoration, all web sessions, pending invitations/challenges and OAuth grants/tokens are cleared.
+Sign in again with a passkey present in the restored backup, **on the same hostname**;
+authenticator private keys are not part of the backup. Reconnect assistants after signing in.
+The app need not restart. Replacement failures roll back the original files; an interrupted replacement journal
+is recovered on the next startup, before any database is opened. The automatic safety ZIP remains available in `backup/`.
+Run only one application process per data directory; the process lock also protects startup recovery.
+
+### Pre-update SQLite backups
+
+The existing host update script continues to write separate SQLite backups under **`DATA_PATH/backups/`** (plural).
+These include chart data, profiles and public credentials but not active sessions, challenges, pending invitations
+or setup codes. They are not browser ZIP archives. To restore these manually, stop the app, preserve the current
+databases and their sidecar files separately, and install the corresponding backups under their original names
+with UID/GID `10001` before restarting. Older auth backups can contain OAuth grants; revoke them after manual recovery.
 
 ## Releases
 
@@ -289,7 +329,8 @@ only reviews retain their normalized CSV. A validated Top 40 CSV has 40 rows wit
 characters each (under 100 KiB UTF-8 per edition); preview-all mode retains these for every selected edition.
 Budget separately for these reviews, their 20-row previews, the imported library and backups.
 SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
-content: apply the normal backup retention policy. Stop the app before restoring a chart database.
+content: apply the normal backup retention policy. Stop the app before manually replacing a chart database;
+browser ZIP restore handles the maintenance pause itself.
 Job tables and an index on job/state/ordinal are installed automatically on startup; existing jobs and receipts
 are preserved without re-expanding their selections. Deploy the updated image, keep the existing data mount
 and do not add extra Hypercorn workers. No environment variables or separate service are required.
