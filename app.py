@@ -229,6 +229,12 @@ def create_app():
             abort(401)
         return jsonify(await asyncio.to_thread(charts.editions))
 
+    @app.get("/api/charts/summary")
+    async def chart_summary():
+        if not await auth.signed_in():
+            abort(401)
+        return jsonify(await asyncio.to_thread(charts.summary))
+
     @app.get("/api/charts/<edition>/entries")
     async def chart_entries(edition):
         if not await auth.signed_in():

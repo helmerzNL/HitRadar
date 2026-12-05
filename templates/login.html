@@ -11,32 +11,36 @@
   <script src="/static/auth.js" type="module"></script>
 </head>
 <body>
-  <main>
-    <h1>HitRadar{% if beta %} <small>beta</small>{% endif %}</h1>
-    <nav aria-label="{{ messages.language }}">
-      {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
-      <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
-      {% endfor %}
-    </nav>
-    <section>
-      {% if mode == 'unconfigured' %}
-      <p>{{ messages.auth_unconfigured }}</p>
-      {% else %}
-      {% set heading = account_copy.join if mode == 'invite' else messages.auth_setup if mode == 'setup' else messages.auth_login %}
-      <h2>{{ heading }}</h2>
-      <form id="passkey" method="post" data-phase="{{ mode }}" data-failed="{{ messages.auth_failed }}"
-            data-bad-code="{{ account_copy.bad_invite if mode == 'invite' else messages.auth_bad_code }}" data-unavailable="{{ messages.auth_unavailable }}"
-            data-retry="{{ messages.auth_retry }}">
-        {% if mode == 'setup' %}
-        <label for="setup-code">{{ messages.auth_code }}</label>
-        <input id="setup-code" type="password" maxlength="256" required autocomplete="off">
+  <main class="auth-page">
+    <div class="auth-stack">
+      <section class="auth-card">
+        <div class="brand-link">
+          <img class="brand-mark" src="/static/icon-192.png" width="40" height="40" alt="">
+          <div class="brand-name">Hit<span>Radar</span>{% if beta %} <span class="badge">beta</span>{% endif %}</div>
+        </div>
+        {% if mode == 'unconfigured' %}
+        <p>{{ messages.auth_unconfigured }}</p>
+        {% else %}
+        {% set heading = account_copy.join if mode == 'invite' else messages.auth_setup if mode == 'setup' else messages.auth_login %}
+        <h1>{{ heading }}</h1>
+        <form id="passkey" method="post" data-phase="{{ mode }}" data-failed="{{ messages.auth_failed }}"
+              data-bad-code="{{ account_copy.bad_invite if mode == 'invite' else messages.auth_bad_code }}" data-unavailable="{{ messages.auth_unavailable }}"
+              data-retry="{{ messages.auth_retry }}">
+          {% if mode == 'setup' %}
+          <label>{{ messages.auth_code }} <input id="setup-code" type="password" maxlength="256" required autocomplete="off"></label>
+          {% endif %}
+          <button type="submit">{{ heading }}</button>
+        </form>
+        <p id="auth-status" role="status"></p>
         {% endif %}
-        <button type="submit">{{ heading }}</button>
-      </form>
-      <p id="auth-status" role="status"></p>
-      {% endif %}
-    </section>
-    <p>{{ messages.install_help }}</p>
+        <p class="auth-note">{{ messages.install_help }}</p>
+      </section>
+      <nav class="lang-switch" aria-label="{{ messages.language }}">
+        {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
+        <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
+        {% endfor %}
+      </nav>
+    </div>
   </main>
 </body>
 </html>

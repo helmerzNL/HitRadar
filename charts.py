@@ -261,6 +261,27 @@ class Charts:
             """)
             ]
 
+    def summary(self):
+        with closing(self.connect()) as db:
+            per_chart = [
+                dict(row)
+                for row in db.execute("""
+                SELECT charts.name, COUNT(DISTINCT editions.id) AS editions, COUNT(entries.id) AS entries,
+                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year
+                FROM charts
+                LEFT JOIN editions ON editions.chart_id = charts.id
+                LEFT JOIN entries ON entries.edition_id = editions.id
+                GROUP BY charts.id ORDER BY charts.name_key
+            """)
+            ]
+            tracks = db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
+        return {
+            "charts": per_chart,
+            "tracks": tracks,
+            "editions": sum(row["editions"] for row in per_chart),
+            "entries": sum(row["entries"] for row in per_chart),
+        }
+
     def entries(self, edition, query, after):
         with closing(self.connect()) as db:
             rows = db.execute(
