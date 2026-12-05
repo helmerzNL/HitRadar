@@ -41,8 +41,8 @@ each track and artist performed over the years. For chart lovers who host the ap
 
 > [!NOTE]
 > HitRadar is in active development. The foundation is in place: import charts, search them and explore them per
-> track or artist, and fetch Top 2000 and Top 40 editions automatically. Scheduled imports, alerts for new
-> chart entries and an MCP server for AI assistants are coming.
+> track or artist, bulk-import Top 2000 and Top 40 editions, and give AI assistants read-only access through MCP.
+> MCP is available in `beta`. Scheduled imports and alerts for new chart entries are still coming.
 
 ## What can it do?
 
@@ -60,7 +60,68 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **Six languages** – Dutch, English, Italian, French, German and Spanish.
 - **Installable app** – a PWA for desktop, phone and tablet, with light and dark themes.
 - **Secure passkey sign-in** – no passwords. The owner can invite other users to browse along.
+- **Connect your AI assistant** – search charts, tracks, artists and statistics through MCP with OAuth and
+  your passkey. Assistants cannot import, change or delete data; you can revoke their access yourself.
 - **Self-hosted** – a single Docker container for `linux/amd64` and `linux/arm64`; your data stays with you.
+
+## Bulk import
+
+As the owner, open **Import charts** and choose how to supply the editions:
+
+1. **Official sources:** select Top 2000 or Top 40, the oldest start year and the newest end year. For an entire
+   Top 40 year, select the same year in both fields and weeks 1 through 52. Week 53 is also supported when
+   published. The selected weeks apply to every selected year; a batch holds at most 60 editions.
+2. **Your own files:** drop PDF, XLS, XLSX or CSV files onto the upload area, with at most 60 editions in the
+   combined queue. Each file may contain up to 4 MiB and 10,000 entries. Optionally enter a shared chart name and
+   year for uploads. A filename such as `Top 40-2025-week-01.csv` fills the chart, year and week.
+   Check the fields before importing.
+3. Click **Import in one go**. Complete new editions from official sources are saved immediately. For uploaded
+   CSV/Excel files, this applies to Top 40, Top 2000 and Top 4000 with the expected complete sequence of positions
+   and appropriate annual/weekly metadata.
+
+Existing editions are never overwritten automatically. They remain available for review, as do PDFs, unknown
+chart lengths, missing positions and unclear edition metadata. Check the preview and choose **Import**, or confirm
+several previews with **Import all ready editions**. For source imports, you can also select **Preview everything
+first**. Invalid files and missing source editions have their own error messages and do not block other imports.
+
+The progress bar shows completed editions, saved entries, reviews and failures. Animated documents, chart
+positions and an equalizer visualize processing on desktop, tablet and phone; reduced-motion preferences disable
+the animation. Completed imports are grouped in a collapsible section, keeping reviews visible. Keep the page
+open while importing. **Stop after this edition** finishes the current request; completed imports remain saved,
+including after reloading the page.
+
+## MCP: connect your AI assistant
+
+MCP gives an AI assistant read-only access to your library: retrieve charts and editions, search tracks, inspect
+entries and statistics, and look up artist information and listening links. It is not an import or administration
+interface.
+
+1. Open **Profile → AI apps** (also available in Settings) and copy the MCP address.
+2. Add that address as a custom HTTP connector in your assistant, for example `https://hitradar.example.com/mcp`.
+3. Sign in with your HitRadar passkey and explicitly approve access through OAuth.
+
+For Claude Code:
+
+```sh
+claude mcp add --transport http hitradar https://hitradar.example.com/mcp
+```
+
+For VS Code, in `.vscode/mcp.json`:
+
+```json
+{"servers":{"hitradar":{"type":"http","url":"https://hitradar.example.com/mcp"}}}
+```
+
+Replace the example address with your own `HITRADAR_ORIGIN`. Connector availability in Claude, ChatGPT and other
+clients depends on the client and your account. In **AI apps**, each user can view and revoke their own
+connections; the owner can disable MCP for the entire installation.
+
+MCP runs at **`/mcp` on the same web port 7272**: no separate container or port 7273. Forward `/oauth/*` and
+`/.well-known/oauth-*` through your HTTPS proxy too, preserve `Authorization`, `Origin` and `MCP-Protocol-Version`,
+and do not cache these routes. Remote connectors need a reachable public HTTPS address.
+`HITRADAR_MCP_ENABLED=true` is the initial default; the stored owner setting takes precedence.
+`HITRADAR_MCP_ORIGINS` is only needed for trusted browser clients such as MCP Inspector: list their exact origins,
+separated by commas, never `*`. Ordinary server clients use OAuth without that extra setting.
 
 ## Screenshots
 

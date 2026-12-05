@@ -41,8 +41,8 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 
 > [!NOTE]
 > HitRadar is volop in ontwikkeling. De basis staat: hitlijsten importeren, doorzoeken en per nummer of artiest
-> bekijken en Top 2000- en Top 40-edities automatisch ophalen. Periodieke imports, meldingen bij nieuwe
-> noteringen en een MCP-server voor AI-assistenten volgen nog.
+> bekijken, Top 2000- en Top 40-edities in bulk importeren en AI-assistenten alleen-lezen-toegang geven via MCP.
+> MCP is beschikbaar in `beta`. Periodieke imports en meldingen bij nieuwe noteringen volgen nog.
 
 ## Wat kan het?
 
@@ -60,7 +60,69 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
 - **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
+- **Je AI-assistent aansluiten** – doorzoek hitlijsten, tracks, artiesten en statistieken via MCP met OAuth en
+  je passkey. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
 - **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
+
+## Bulkimport
+
+Open als eigenaar **Hitlijsten importeren** en kies hoe je de edities wilt aanleveren:
+
+1. **Officiële bronnen:** kies Top 2000 of Top 40, het oudste beginjaar en het nieuwste eindjaar. Voor een heel
+   Top 40-jaar kies je hetzelfde jaar in beide velden en week 1 tot en met 52. Week 53 kan ook, als die gepubliceerd
+   is. De gekozen weken gelden voor elk gekozen jaar; er passen maximaal 60 edities in een batch.
+2. **Eigen bestanden:** sleep PDF-, XLS-, XLSX- of CSV-bestanden naar het uploadvlak, maximaal 60 edities in de
+   gezamenlijke wachtrij. Elk bestand mag 4 MiB en 10.000 noteringen bevatten. Vul eventueel één hitlijstnaam en
+   jaar voor de uploads in. Een bestandsnaam zoals `Top 40-2025-week-01.csv` vult hitlijst, jaar en week in.
+   Controleer de velden vóór het importeren.
+3. Klik op **Alles in één keer importeren**. Volledige nieuwe edities uit officiële bronnen worden direct
+   opgeslagen. Bij eigen CSV-/Excel-bestanden geldt dat voor Top 40, Top 2000 en Top 4000 met de verwachte
+   volledige reeks posities en een passende jaar-/weekkoppeling.
+
+Bestaande edities worden niet automatisch overschreven. Ze blijven als voorbeeld klaarstaan, net als PDF’s,
+onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens. Controleer de preview en kies
+**Importeren**, of bevestig meerdere previews met **Alle klaargezette edities importeren**. Voor bronimports kun
+je ook **Eerst alles als voorbeeld tonen** aanvinken. Ongeldige bestanden en ontbrekende bronedities krijgen een
+eigen foutmelding en blokkeren de overige imports niet.
+
+De voortgangsbalk toont afgeronde edities, opgeslagen noteringen, controles en fouten. Bewegende documenten,
+hitlijstposities en een equalizer maken de verwerking zichtbaar op computer, tablet en telefoon; bij verminderde
+beweging staat de animatie uit. Voltooide imports staan in een inklapbare groep, zodat de controles zichtbaar
+blijven. Houd de pagina open tijdens de import. **Stoppen na deze editie** rondt de huidige aanvraag af; wat al
+is opgeslagen blijft behouden, ook na het herladen van de pagina.
+
+## MCP: je AI-assistent verbinden
+
+MCP geeft een AI-assistent alleen-lezen-toegang tot je bibliotheek: hitlijsten en edities opvragen, tracks zoeken,
+noteringen en statistieken bekijken, en artiestinformatie en luisterlinks ophalen. Het is geen import- of
+beheerinterface.
+
+1. Open **Profiel → AI-apps** (ook bereikbaar via Instellingen) en kopieer het MCP-adres.
+2. Voeg dat adres als eigen HTTP-connector toe aan je assistent, bijvoorbeeld `https://hitradar.example.com/mcp`.
+3. Log in met je HitRadar-passkey en geef expliciet toestemming via OAuth.
+
+Voor Claude Code:
+
+```sh
+claude mcp add --transport http hitradar https://hitradar.example.com/mcp
+```
+
+Voor VS Code, in `.vscode/mcp.json`:
+
+```json
+{"servers":{"hitradar":{"type":"http","url":"https://hitradar.example.com/mcp"}}}
+```
+
+Vervang het voorbeeldadres door je eigen `HITRADAR_ORIGIN`. De beschikbaarheid van connectors in Claude,
+ChatGPT en andere clients hangt af van de client en je account. Via **AI-apps** bekijkt en verwijdert iedere
+gebruiker zijn eigen verbindingen; de eigenaar kan MCP voor de hele installatie uitschakelen.
+
+MCP draait op **`/mcp` via dezelfde webpoort 7272**: geen aparte container of poort 7273. Laat je HTTPS-proxy ook
+`/oauth/*` en `/.well-known/oauth-*` doorgeven, behoud `Authorization`, `Origin` en `MCP-Protocol-Version` en cache
+deze routes niet. Voor externe connectors moet je publieke HTTPS-adres bereikbaar zijn.
+`HITRADAR_MCP_ENABLED=true` is de initiële standaard; de opgeslagen eigenaarinstelling gaat voor.
+`HITRADAR_MCP_ORIGINS` is alleen nodig voor vertrouwde browserclients, bijvoorbeeld MCP Inspector: geef hun exacte
+origins op, gescheiden door komma’s, nooit `*`. Gewone serverclients gebruiken OAuth zonder die extra instelling.
 
 ## Screenshots
 
