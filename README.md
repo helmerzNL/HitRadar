@@ -1,8 +1,8 @@
 # HitRadar
 
 HitRadar is a self-hosted chart application in development. This foundation provides an installable PWA in six languages,
-first-owner passkey login, manual chart import, opt-in Web Push test notifications and an update notice.
-Automatic source imports, multi-user roles and MCP are not in this checkout yet.
+passkey login, manual chart import, opt-in Web Push test notifications and an update notice.
+Automatic source imports and MCP are not in this checkout yet.
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -42,8 +42,15 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then enter it on the setup screen and save a passkey.
 For local development, set the same variable in your shell before starting Hypercorn and use `localhost`.
 After registration the code cannot enroll another owner and can be removed from the deployment configuration.
-Keep access to your passkey (for example via a synced password manager): there is no password fallback, enrollment of a
-second key, or automated recovery yet. A server backup retains the public credential, not the authenticator's private key.
+Keep access to your passkey (for example via a synced password manager). Under **Settings → Passkeys**, choose a name
+and confirm with an existing passkey before enrolling another one. There is no password fallback or automated recovery.
+A server backup retains public credentials, not the authenticators' private keys.
+
+Open the profile menu to change your display name or upload a PNG, JPEG or WebP profile photo (up to 512 KiB;
+the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
+create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
+Invitations expire after 24 hours. Invited members can browse charts and manage their own profile and passkeys; the
+owner alone can import charts and manage other users.
 
 Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
 Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
@@ -79,14 +86,15 @@ The popup never pulls or restarts anything. An installed PWA offers a reload sep
    SQLite backup if needed, pulls, recreates, waits for health, and reports what is running.
 3. If an update fails, inspect `docker compose logs app`, put the previous tag in `.env`, then run
    `docker compose pull app` and `docker compose up -d --wait app`. Verify `/api/version` and `/healthz`. Restore data
-   only if required for the version you are returning to.
+   only if required for the version you are returning to. When rolling back from 0.1.10 to an older version, restore
+   the pre-update `auth.sqlite3` backup: older versions cannot read the new account schema.
 
 ## Data and backups
 
 One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
-`DATA_PATH/auth.sqlite3` holds the owner credential and login state, and `DATA_PATH/charts.sqlite3` holds imported charts.
-Host backups under `DATA_PATH/backups/` include chart data and the public credential but not active sessions, challenges
-or setup codes. Copy the backups and separate `.env` to
+`DATA_PATH/auth.sqlite3` holds profiles, passkeys and login state, and `DATA_PATH/charts.sqlite3` holds imported charts.
+Host backups under `DATA_PATH/backups/` include chart data, profiles and public credentials but not active sessions, challenges,
+pending invitations or setup codes. Copy the backups and separate `.env` to
 protected off-host storage. To restore, stop the app, preserve the current databases and their sidecar files separately,
 and install the corresponding backups under their original names with UID/GID `10001` before restarting.
 
@@ -104,8 +112,9 @@ Both languages are required for each release tag, and the same Markdown is used 
 
 After signing in, drop or select up to 20 files. For each file, enter a chart name and year, plus an ISO week
 for weekly editions. Click **Preview**, then check the first 20 rows and the total. **Import** appears only after
-a successful preview. Each file is validated in full
-before any entries are saved. Browse the saved edition and search by title or artist.
+a successful preview. Each file is validated in full before any entries are saved. A chart appearance is linked
+to its chart edition (year and optional week); a track can appear in more than one edition. The home table
+filters as you type, with chart, year and week filters and sorting. A week range only matches weekly editions.
 
 - CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
 - Excel (`.xls` and `.xlsx`): first worksheet with the same three headings. For `.xlsx`, place them within the first

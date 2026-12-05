@@ -11,24 +11,70 @@
   <script src="/static/theme.js"></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/charts.js" defer></script>
+  <script src="/static/account.js" type="module"></script>
 </head>
-<body data-vapid="{{ public_key }}" data-build="{{ build }}">
+<body class="dashboard" data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
   <main>
-    <header>
+    <header class="dashboard-header">
       <img src="/static/icon-192.png" width="56" height="56" alt="">
       <div>
         <h1>HitRadar{% if beta %} <small>beta</small>{% endif %}</h1>
         <p>v{{ version }}</p>
       </div>
+      <details class="profile-menu" id="profile-menu">
+        <summary>{% if account.avatar %}<img class="avatar" src="/api/auth/avatar" alt="">{% else %}
+          <span class="avatar avatar-initial" aria-hidden="true">{{ account.name[:1] | upper }}</span>{% endif %}
+          {{ account.name }}</summary>
+        <div class="profile-actions">
+          <button type="button" data-dialog="profile-dialog">{{ account_copy.profile }}</button>
+          <button type="button" data-dialog="settings-dialog">{{ account_copy.settings }}</button>
+          <button id="logout" type="button" data-error="{{ messages.auth_failed }}">{{ messages.auth_logout }}</button>
+          <p id="logout-status" role="status"></p>
+        </div>
+      </details>
     </header>
-    <button id="logout" type="button" data-error="{{ messages.auth_failed }}">{{ messages.auth_logout }}</button>
-    <p id="logout-status" role="status"></p>
+    {% include "charts.html" %}
+    <dialog class="account-dialog" id="profile-dialog" aria-labelledby="profile-title">
+      <h2 id="profile-title">{{ account_copy.profile }}</h2>
+      <form id="profile-form">
+        <label>{{ account_copy.display }} <input name="name" required maxlength="60" value="{{ account.name }}"></label>
+        <label>{{ account_copy.photo }} <input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        {% if account.avatar %}<label><input name="removePhoto" type="checkbox"> {{ account_copy.remove_photo }}</label>{% endif %}
+        <button type="submit">{{ account_copy.save }}</button>
+      </form>
+      <p id="profile-status" role="status"></p>
+      <form method="dialog"><button class="secondary">{{ account_copy.close }}</button></form>
+    </dialog>
+    <dialog class="account-dialog" id="settings-dialog" aria-labelledby="settings-title">
+    <h2 id="settings-title">{{ account_copy.settings }}</h2>
+    <section>
+      <h3>{{ account_copy.passkeys }}</h3>
+      <ul id="account-keys"></ul>
+      <form id="add-passkey">
+        <label>{{ account_copy.key_name }} <input name="name" maxlength="60" required></label>
+        <button type="submit">{{ account_copy.add_key }}</button>
+      </form>
+      <p id="keys-status" role="status"></p>
+    </section>
+    {% if account.owner %}
+    <section>
+      <h3>{{ account_copy.users }}</h3>
+      <ul id="account-users"></ul>
+      <h4>{{ account_copy.pending }}</h4>
+      <ul id="account-invites"></ul>
+      <form id="create-invite">
+        <label>{{ account_copy.display }} <input name="name" maxlength="60" required></label>
+        <button type="submit">{{ account_copy.invite }}</button>
+      </form>
+      <label id="invite-result" hidden>{{ account_copy.invite_link }} <input id="invite-url" readonly></label>
+      <p id="users-status" role="status"></p>
+    </section>
+    {% endif %}
     <nav aria-label="{{ messages.language }}">
       {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
       <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>
-    {% include "charts.html" %}
     <section>
       <h2>{{ messages.install }}</h2>
       <p>{{ messages.install_help }}</p>
@@ -41,6 +87,8 @@
       <button id="unsubscribe" type="button" hidden>{{ messages.disable }}</button>
       <button id="test-push" type="button" hidden>{{ messages.test }}</button>
     </section>
+    <form method="dialog"><button class="secondary">{{ account_copy.close }}</button></form>
+    </dialog>
     <section id="reload" hidden>
       <h2>{{ messages.reload_title }}</h2>
       <button id="reload-now" type="button">{{ messages.reload }}</button>
@@ -53,6 +101,15 @@
     </dialog>
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
   </main>
+  <div id="account-copy" hidden
+       data-failed="{{ messages.auth_failed }}"
+       data-unavailable="{{ messages.auth_unavailable }}"
+       data-remove="{{ charts.remove }}"
+       data-confirm="{{ account_copy.confirm }}"
+       data-owner="{{ account_copy.owner }}"
+       data-member="{{ account_copy.member }}"
+       data-saved="{{ account_copy.saved }}"
+       data-photo-error="{{ account_copy.photo_error }}"></div>
   <div id="copy" hidden
        data-push-unavailable="{{ messages.push_unavailable }}"
        data-push-unconfigured="{{ messages.push_unconfigured }}"

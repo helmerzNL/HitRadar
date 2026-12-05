@@ -1,0 +1,50 @@
+{
+  "en": {
+    "profile":"Profile","settings":"Settings","display":"Display name","photo":"Profile photo (up to 512 KiB)","remove_photo":"Remove current photo",
+    "save":"Save","close":"Close","passkeys":"Passkeys","key_name":"Passkey name","add_key":"Add passkey",
+    "users":"User management","pending":"Pending invitations","invite":"Create invitation","invite_link":"Copy this single-use link (valid for 24 hours)",
+    "join":"Accept invitation with a passkey","bad_invite":"This invitation is invalid, expired or already used.",
+    "owner":"Owner","member":"Member","saved":"Saved.","confirm":"Remove this item?","photo_error":"Use a valid PNG, JPEG or WebP of up to 512 KiB.",
+    "tracks":"Tracks","explore":"Browse and search across your imported chart editions.","all_charts":"All charts","year_from":"Year from","year_to":"Year to","week_from":"Week from","week_to":"Week to","sort":"Sort by","descending":"Descending"
+  },
+  "nl": {
+    "profile":"Profiel","settings":"Instellingen","display":"Weergavenaam","photo":"Profielfoto (max. 512 KiB)","remove_photo":"Huidige foto verwijderen",
+    "save":"Opslaan","close":"Sluiten","passkeys":"Passkeys","key_name":"Naam van de passkey","add_key":"Passkey toevoegen",
+    "users":"Gebruikersbeheer","pending":"Openstaande uitnodigingen","invite":"Uitnodiging maken","invite_link":"Kopieer deze eenmalige link (24 uur geldig)",
+    "join":"Uitnodiging accepteren met een passkey","bad_invite":"Deze uitnodiging is ongeldig, verlopen of al gebruikt.",
+    "owner":"Eigenaar","member":"Gebruiker","saved":"Opgeslagen.","confirm":"Dit item verwijderen?","photo_error":"Gebruik een geldig PNG-, JPEG- of WebP-bestand van maximaal 512 KiB.",
+    "tracks":"Tracks","explore":"Bekijk en doorzoek noteringen uit al je geïmporteerde hitlijsten.","all_charts":"Alle hitlijsten","year_from":"Jaar vanaf","year_to":"Jaar t/m","week_from":"Week vanaf","week_to":"Week t/m","sort":"Sorteren op","descending":"Aflopend"
+  },
+  "it": {
+    "profile":"Profilo","settings":"Impostazioni","display":"Nome visualizzato","photo":"Foto del profilo (max 512 KiB)","remove_photo":"Rimuovi la foto attuale",
+    "save":"Salva","close":"Chiudi","passkeys":"Passkey","key_name":"Nome della passkey","add_key":"Aggiungi passkey",
+    "users":"Gestione utenti","pending":"Inviti in sospeso","invite":"Crea invito","invite_link":"Copia il link monouso (valido 24 ore)",
+    "join":"Accetta l’invito con una passkey","bad_invite":"L’invito non è valido, è scaduto o è già stato usato.",
+    "owner":"Proprietario","member":"Utente","saved":"Salvato.","confirm":"Rimuovere questo elemento?","photo_error":"Usa un file PNG, JPEG o WebP valido di massimo 512 KiB.",
+    "tracks":"Brani","explore":"Sfoglia e cerca nelle classifiche importate.","all_charts":"Tutte le classifiche","year_from":"Anno da","year_to":"Anno a","week_from":"Settimana da","week_to":"Settimana a","sort":"Ordina per","descending":"Decrescente"
+  },
+  "fr": {
+    "profile":"Profil","settings":"Paramètres","display":"Nom affiché","photo":"Photo de profil (512 Kio max.)","remove_photo":"Supprimer la photo actuelle",
+    "save":"Enregistrer","close":"Fermer","passkeys":"Clés d’accès","key_name":"Nom de la clé","add_key":"Ajouter une clé d’accès",
+    "users":"Gestion des utilisateurs","pending":"Invitations en attente","invite":"Créer une invitation","invite_link":"Copiez ce lien à usage unique (valable 24 h)",
+    "join":"Accepter l’invitation avec une clé d’accès","bad_invite":"Cette invitation est invalide, expirée ou déjà utilisée.",
+    "owner":"Propriétaire","member":"Utilisateur","saved":"Enregistré.","confirm":"Supprimer cet élément ?","photo_error":"Utilisez un fichier PNG, JPEG ou WebP valide de 512 Kio au maximum.",
+    "tracks":"Titres","explore":"Parcourez et recherchez dans les classements importés.","all_charts":"Tous les classements","year_from":"Année de début","year_to":"Année de fin","week_from":"Semaine de début","week_to":"Semaine de fin","sort":"Trier par","descending":"Décroissant"
+  },
+  "de": {
+    "profile":"Profil","settings":"Einstellungen","display":"Anzeigename","photo":"Profilfoto (max. 512 KiB)","remove_photo":"Aktuelles Foto entfernen",
+    "save":"Speichern","close":"Schließen","passkeys":"Passkeys","key_name":"Passkey-Name","add_key":"Passkey hinzufügen",
+    "users":"Benutzerverwaltung","pending":"Offene Einladungen","invite":"Einladung erstellen","invite_link":"Einmal-Link kopieren (24 Stunden gültig)",
+    "join":"Einladung mit Passkey annehmen","bad_invite":"Diese Einladung ist ungültig, abgelaufen oder bereits genutzt.",
+    "owner":"Betreiber","member":"Benutzer","saved":"Gespeichert.","confirm":"Diesen Eintrag entfernen?","photo_error":"Verwende eine gültige PNG-, JPEG- oder WebP-Datei bis 512 KiB.",
+    "tracks":"Titel","explore":"Durchsuche die Einträge aller importierten Charts.","all_charts":"Alle Charts","year_from":"Jahr ab","year_to":"Jahr bis","week_from":"Woche ab","week_to":"Woche bis","sort":"Sortieren nach","descending":"Absteigend"
+  },
+  "es": {
+    "profile":"Perfil","settings":"Ajustes","display":"Nombre visible","photo":"Foto de perfil (máx. 512 KiB)","remove_photo":"Quitar foto actual",
+    "save":"Guardar","close":"Cerrar","passkeys":"Claves de acceso","key_name":"Nombre de la clave","add_key":"Añadir clave de acceso",
+    "users":"Gestión de usuarios","pending":"Invitaciones pendientes","invite":"Crear invitación","invite_link":"Copia este enlace de un solo uso (válido 24 h)",
+    "join":"Aceptar invitación con una clave de acceso","bad_invite":"La invitación no es válida, ha caducado o ya se usó.",
+    "owner":"Propietario","member":"Usuario","saved":"Guardado.","confirm":"¿Eliminar este elemento?","photo_error":"Usa un PNG, JPEG o WebP válido de hasta 512 KiB.",
+    "tracks":"Canciones","explore":"Explora y busca en todas las listas importadas.","all_charts":"Todas las listas","year_from":"Año desde","year_to":"Año hasta","week_from":"Semana desde","week_to":"Semana hasta","sort":"Ordenar por","descending":"Descendente"
+  }
+}

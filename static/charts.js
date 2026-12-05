@@ -4,13 +4,15 @@
   const el = (id) => document.getElementById(id);
   const copy = el("chart-copy").dataset;
   const queue = el("chart-queue");
-  const edition = el("chart-edition");
+  const search = el("chart-search-form");
+  const chart = el("chart-filter");
   const entries = el("chart-entries");
   const status = el("chart-library-status");
   const more = el("chart-next");
   let cursor = null;
   let revision = 0;
-  let query = "";
+  let editions = [];
+  let timer;
 
   const message = (template, n) => template.replace("{n}", String(n));
   async function json(url, options) {
@@ -32,7 +34,7 @@
     if (!tbody) {
       const table = document.createElement("table");
       const header = table.createTHead().insertRow();
-      for (const label of [copy.position, copy.artist, copy.title]) {
+      for (const label of [copy.position, copy.title, copy.artist, copy.chart, copy.year, copy.week]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -43,7 +45,9 @@
     }
     for (const row of rows) {
       const tr = tbody.insertRow();
-      for (const value of [row.position, row.artist, row.title]) tr.insertCell().textContent = value;
+      for (const value of [row.position, row.title, row.artist, row.chart, row.year, row.week || "—"]) {
+        tr.insertCell().textContent = value;
+      }
     }
   }
 
@@ -52,10 +56,19 @@
     status.textContent = "";
     more.hidden = true;
     if (!append) entries.replaceChildren();
-    if (!edition.value) return;
+    if (!search.checkValidity()) return;
     try {
-      const params = new URLSearchParams({ q: query, after: append ? cursor : 0 });
-      const data = await json(`/api/charts/${edition.value}/entries?${params}`);
+      const params = new URLSearchParams(new FormData(search));
+      params.set("direction", params.has("descending") ? "desc" : "asc");
+      params.delete("descending");
+      params.set("offset", append ? cursor : 0);
+      for (const [from, to] of [["year_from", "year_to"], ["week_from", "week_to"]]) {
+        if (params.get(from) && params.get(to) && Number(params.get(from)) > Number(params.get(to))) {
+          status.textContent = copy.editionError;
+          return;
+        }
+      }
+      const data = await json(`/api/charts/library?${params}`);
       if (current !== revision) return;
       cursor = data.next;
       showRows(entries, data.rows, append);
@@ -66,15 +79,25 @@
     }
   }
 
-  async function loadEditions(selected = edition.value) {
-    const rows = await json("/api/charts");
-    edition.replaceChildren(...rows.map((row) => new Option(
-      `${row.name} — ${row.year}${row.week ? ` / ${String(row.week).padStart(2, "0")}` : ""}`, row.id)));
-    el("chart-names").replaceChildren(...Array.from(new Set(rows.map((row) => row.name)), (name) => new Option(name)));
-    if (rows.some((row) => row.id === selected)) edition.value = selected;
-    edition.disabled = !rows.length;
+  function updateWeekFilter() {
+    const show = editions.some((row) => row.week && (!chart.value || row.chart_id === chart.value));
+    for (const label of search.querySelectorAll(".week-filter")) {
+      label.hidden = !show;
+      const input = label.querySelector("input");
+      input.disabled = !show;
+      if (!show) input.value = "";
+    }
+  }
+
+  async function loadEditions() {
+    const selected = chart.value;
+    editions = await json("/api/charts");
+    const options = new Map(editions.map((row) => [row.chart_id, row.name]));
+    chart.replaceChildren(chart.options[0], ...Array.from(options, ([id, name]) => new Option(name, id)));
+    if (options.has(selected)) chart.value = selected;
+    el("chart-names")?.replaceChildren(...Array.from(options.values(), (name) => new Option(name)));
+    updateWeekFilter();
     await loadRows();
-    if (!rows.length) status.textContent = copy.noResults;
   }
 
   function addFiles(files) {
@@ -112,7 +135,7 @@
           } else {
             preview.replaceChildren();
             result.textContent = message(copy.saved, data.count);
-            await loadEditions(data.edition).catch((error) => { status.textContent = error.message; });
+            await loadEditions().catch((error) => { status.textContent = error.message; });
           }
         } catch (error) {
           preview.replaceChildren();
@@ -129,18 +152,24 @@
   }
 
   const picker = el("chart-files");
-  picker.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
+  picker?.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
   const drop = el("chart-drop");
   for (const name of ["dragover", "drop"]) {
-    drop.addEventListener(name, (event) => {
+    drop?.addEventListener(name, (event) => {
       event.preventDefault();
       if (name === "drop") addFiles(event.dataTransfer.files);
     });
   }
-  edition.addEventListener("change", () => loadRows());
-  el("chart-search-form").addEventListener("submit", (event) => {
+  search.addEventListener("input", (event) => {
+    if (event.target === chart) updateWeekFilter();
+    ++revision;
+    clearTimeout(timer);
+    more.hidden = true;
+    timer = setTimeout(loadRows, 180);
+  });
+  search.addEventListener("submit", (event) => {
     event.preventDefault();
-    query = el("chart-search").value;
+    clearTimeout(timer);
     loadRows();
   });
   more.addEventListener("click", () => loadRows(true));

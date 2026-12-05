@@ -13,7 +13,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
     HITRADAR_DATA_DIR=/data HITRADAR_TAG="$BUILD_TAG" HITRADAR_COMMIT="$GIT_COMMIT"
 WORKDIR /app
 COPY --from=dependencies /app/.venv .venv
-COPY app.py auth.py charts.py updates.py messages.json chart_messages.json VERSION ./
+COPY app.py auth.py charts.py updates.py messages.json chart_messages.json account_messages.json VERSION ./
 COPY static ./static
 COPY templates ./templates
 COPY scripts/backup.py ./scripts/backup.py

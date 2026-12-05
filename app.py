@@ -18,7 +18,7 @@ from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 from quart import Quart, abort, jsonify, render_template, request, send_from_directory
 
-from auth import Auth
+from auth import AVATAR_LIMIT, Auth
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, parse_file
 from updates import ReleaseCheck
 
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent
 VERSION = (ROOT / "VERSION").read_text().strip()
 MESSAGES = json.loads((ROOT / "messages.json").read_text(encoding="utf-8"))
 CHART_MESSAGES = json.loads((ROOT / "chart_messages.json").read_text(encoding="utf-8"))
+ACCOUNT_MESSAGES = json.loads((ROOT / "account_messages.json").read_text(encoding="utf-8"))
 PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
 
@@ -166,12 +167,10 @@ def create_app():
 
     @app.before_request
     async def limit_small_posts():
-        if (
-            request.method == "POST"
-            and request.path.startswith(("/api/auth/", "/api/push/"))
-            and ((request.content_length or 0) > 8192 or len(await request.get_data()) > 8192)
-        ):
-            abort(413)
+        if request.method == "POST" and request.path.startswith(("/api/auth/", "/api/push/")):
+            limit = AVATAR_LIMIT if request.path == "/api/auth/avatar" else 8192
+            if (request.content_length or 0) > limit or len(await request.get_data()) > limit:
+                abort(413)
 
     @app.after_request
     async def prevent_chart_cache(response):
@@ -193,14 +192,22 @@ def create_app():
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
-        signed_in = await auth.signed_in()
-        if not signed_in:
+        account = await auth.account()
+        joining = request.args.get("join") == "1"
+        if not account or joining:
             owner = await asyncio.to_thread(auth.owner)
             return await render_template(
                 "login.html",
                 locale=locale,
                 messages=MESSAGES[locale],
-                mode="login" if owner else "setup" if auth.setup_hash else "unconfigured",
+                account_copy=ACCOUNT_MESSAGES[locale],
+                mode="invite"
+                if joining
+                else "login"
+                if owner
+                else "setup"
+                if auth.setup_hash
+                else "unconfigured",
                 beta=beta,
             )
         return await render_template(
@@ -209,6 +216,8 @@ def create_app():
             messages=MESSAGES[locale],
             public_key=public_key,
             charts=CHART_MESSAGES[locale],
+            account=account,
+            account_copy=ACCOUNT_MESSAGES[locale],
             version=VERSION,
             beta=beta,
             build=build,
@@ -234,12 +243,43 @@ def create_app():
             abort(400)
         return jsonify(await asyncio.to_thread(charts.entries, edition, query, int(after)))
 
+    @app.get("/api/charts/library")
+    async def library():
+        await auth.require_account()
+        filters = {}
+        chart, query = request.args.get("chart", ""), request.args.get("q", "")
+        sort, direction = request.args.get("sort", "year"), request.args.get("direction", "desc")
+        offset = request.args.get("offset", "0")
+        if (
+            len(query) > 100
+            or (chart and not re.fullmatch(r"[a-f0-9]{32}", chart))
+            or sort not in {"title", "artist", "chart", "year", "week", "position"}
+            or direction not in {"asc", "desc"}
+            or not re.fullmatch(r"[0-9]{1,9}", offset)
+        ):
+            abort(400)
+        if chart:
+            filters["chart"] = chart
+        filters["q"] = query
+        for part, minimum, maximum in (("year", 1900, 9999), ("week", 1, 53)):
+            for bound in ("from", "to"):
+                name = f"{part}_{bound}"
+                raw = request.args.get(name, "")
+                if raw:
+                    if not re.fullmatch(r"[0-9]{1,4}", raw) or not minimum <= int(raw) <= maximum:
+                        abort(400)
+                    filters[name] = int(raw)
+            if filters.get(f"{part}_from", minimum) > filters.get(f"{part}_to", maximum):
+                abort(400)
+        return jsonify(
+            await asyncio.to_thread(charts.library, filters, sort, direction == "desc", int(offset))
+        )
+
     @app.post("/api/charts/import/<any(preview,save):action>")
     async def chart_import(action):
         if request.headers.get("Origin") != origin:
             abort(403)
-        if not await auth.signed_in():
-            abort(401)
+        await auth.require_account(owner=True)
         files = await request.files
         upload = files.get("file")
         if not upload or not upload.filename or len(files.getlist("file")) != 1:
@@ -254,7 +294,10 @@ def create_app():
                 return jsonify(edition=edition, count=len(rows))
         except ImportProblem as error:
             return jsonify(error=str(error), row=error.row), 400
-        return jsonify(rows=rows[:20], count=len(rows))
+        chart, year, week = fields
+        return jsonify(
+            rows=[{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]], count=len(rows)
+        )
 
     @app.get("/healthz")
     async def health():
@@ -268,8 +311,7 @@ def create_app():
 
     @app.get("/api/update")
     async def update_status():
-        if not await auth.signed_in():
-            abort(401)
+        await auth.require_account(owner=True)
         response = jsonify(await asyncio.to_thread(release_check.status))
         response.headers["Cache-Control"] = "no-store"
         return response
