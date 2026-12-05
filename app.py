@@ -19,6 +19,7 @@ from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 from quart import Quart, abort, jsonify, render_template, request, send_from_directory
 
+from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, parse_file
 from updates import ReleaseCheck
@@ -145,6 +146,11 @@ def create_app():
     )
     auth.register_routes(app)
     charts = Charts(data / "charts.sqlite3")
+    lookup = Lookup(
+        charts,
+        VERSION,
+        os.environ.get("HITRADAR_ARTIST_LOOKUP", "true").lower() not in {"false", "off", "no", "0"},
+    )
     import_lock = asyncio.Semaphore(1)
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
@@ -177,6 +183,7 @@ def create_app():
             )
         await asyncio.to_thread(auth.initialize)
         await asyncio.to_thread(charts.initialize)
+        await asyncio.to_thread(lookup.initialize)
 
     @app.before_request
     async def limit_small_posts():
@@ -198,7 +205,8 @@ def create_app():
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
-            "object-src 'none'; form-action 'self'"
+            "object-src 'none'; form-action 'self'; "
+            "media-src 'self' https://*.itunes.apple.com https://*.mzstatic.com"
         )
         return response
 
@@ -319,6 +327,30 @@ def create_app():
         return jsonify(
             rows=[{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]], count=len(rows)
         )
+
+    @app.get("/api/artists/tracks")
+    async def artist_tracks():
+        await auth.require_account()
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(400)
+        return jsonify(await asyncio.to_thread(charts.artist_tracks, name))
+
+    @app.get("/api/artists/info")
+    async def artist_info():
+        await auth.require_account()
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(400)
+        return jsonify(await asyncio.to_thread(lookup.artist, name))
+
+    @app.get("/api/tracks/<track_id>/listen")
+    async def track_listen(track_id):
+        await auth.require_account()
+        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(charts.track, track_id)
+        if not track:
+            abort(404)
+        return jsonify(await asyncio.to_thread(lookup.listen, track_id, track["artist"], track["title"]))
 
     @app.get("/healthz")
     async def health():

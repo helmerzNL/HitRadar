@@ -484,3 +484,17 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 #chart-files { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
 .drop-zone:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
 .stats:empty { display: none; }
+
+.artist-link { all: unset; cursor: pointer; color: inherit; border-bottom: 1px dotted var(--control-border); }
+.artist-link:hover { color: var(--primary); border-bottom-color: var(--primary); }
+.artist-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.artist-dialog .muted { color: var(--muted); font-size: var(--text-md); }
+.artist-dialog h3 { margin: 0; }
+.artist-dialog .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; }
+.artist-dialog .facts dt { color: var(--muted); font-size: var(--text-md); }
+.artist-dialog .facts dd { margin: 0; overflow-wrap: anywhere; }
+.artist-dialog .links a { margin-right: 10px; overflow-wrap: anywhere; }
+.account-dialog li.artist-track { align-items: flex-start; flex-wrap: wrap; }
+.artist-track__text { display: grid; gap: 2px; min-width: 0; }
+.artist-track__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.artist-track__links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-md); }

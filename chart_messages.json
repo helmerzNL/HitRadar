@@ -2,7 +2,8 @@
   "en": {
     "contents": "Library contents", "stat_charts": "Charts", "stat_editions": "Editions", "stat_tracks": "Unique tracks", "stat_entries": "Entries", "stat_empty": "No charts imported yet.",
     "import": "Import charts", "help": "Add up to 20 PDF, XLS, XLSX or CSV files (4 MiB each). Import appears after a successful preview.",
-    "choose": "Drop files here or choose files", "chart": "Chart name", "year": "Year", "week": "Week (optional)",
+    "choose": "Drop files here or choose files", "chart": "Chart name", "year": "Year", "week": "Week", "week_optional": "Week (optional)",
+    "artist_open": "Artist info", "artist_tracks": "Tracks in your library", "artist_type": "Type", "artist_country": "Country", "artist_active": "Active", "artist_genres": "Genres", "artist_links": "Links", "artist_source": "Data: MusicBrainz", "artist_unavailable": "MusicBrainz is not available right now.", "artist_missing": "No exact match found on MusicBrainz.", "artist_disabled": "Artist lookup is turned off.", "loading": "Loading…", "play": "Play preview", "stop": "Stop", "no_preview": "No preview available", "artist_entries": "{n} chart entries", "open_spotify": "Open in Spotify", "open_youtube": "Open in YouTube Music", "open_apple": "Open in Apple Music",
     "preview": "Preview", "save": "Import", "remove": "Remove", "library": "Chart editions", "edition": "Edition",
     "search": "Artist or title", "find": "Search", "more": "Show more", "position": "Position", "artist": "Artist", "title": "Title",
     "count": "{n} entries ready; preview shows up to 20.", "saved": "{n} entries imported.",
@@ -16,7 +17,8 @@
   "nl": {
     "contents": "Inhoud van de bibliotheek", "stat_charts": "Hitlijsten", "stat_editions": "Edities", "stat_tracks": "Unieke tracks", "stat_entries": "Noteringen", "stat_empty": "Nog geen hitlijsten geïmporteerd.",
     "import": "Hitlijsten importeren", "help": "Voeg tot 20 PDF-, XLS-, XLSX- of CSV-bestanden toe (4 MiB per bestand). Importeren verschijnt na een geslaagd voorbeeld.",
-    "choose": "Sleep bestanden hierheen of kies bestanden", "chart": "Naam hitlijst", "year": "Jaar", "week": "Week (optioneel)",
+    "choose": "Sleep bestanden hierheen of kies bestanden", "chart": "Naam hitlijst", "year": "Jaar", "week": "Week", "week_optional": "Week (optioneel)",
+    "artist_open": "Artiestinfo", "artist_tracks": "Tracks in je bibliotheek", "artist_type": "Type", "artist_country": "Land", "artist_active": "Actief", "artist_genres": "Genres", "artist_links": "Links", "artist_source": "Gegevens: MusicBrainz", "artist_unavailable": "MusicBrainz is nu niet beschikbaar.", "artist_missing": "Geen exacte match gevonden op MusicBrainz.", "artist_disabled": "Artiest opzoeken staat uit.", "loading": "Laden…", "play": "Voorbeeld afspelen", "stop": "Stop", "no_preview": "Geen voorbeeld beschikbaar", "artist_entries": "{n} noteringen", "open_spotify": "Openen in Spotify", "open_youtube": "Openen in YouTube Music", "open_apple": "Openen in Apple Music",
     "preview": "Voorbeeld", "save": "Importeren", "remove": "Verwijderen", "library": "Hitlijst­edities", "edition": "Editie",
     "search": "Artiest of titel", "find": "Zoeken", "more": "Meer tonen", "position": "Positie", "artist": "Artiest", "title": "Titel",
     "count": "{n} noteringen klaar; het voorbeeld toont er maximaal 20.", "saved": "{n} noteringen geïmporteerd.",
@@ -30,7 +32,8 @@
   "it": {
     "contents": "Contenuto della libreria", "stat_charts": "Classifiche", "stat_editions": "Edizioni", "stat_tracks": "Brani unici", "stat_entries": "Posizioni", "stat_empty": "Nessuna classifica importata.",
     "import": "Importa classifiche", "help": "Aggiungi fino a 20 file PDF, XLS, XLSX o CSV (4 MiB ciascuno). Controlla ogni anteprima prima di salvare.",
-    "choose": "Trascina o seleziona i file", "chart": "Nome della classifica", "year": "Anno", "week": "Settimana (facoltativa)",
+    "choose": "Trascina o seleziona i file", "chart": "Nome della classifica", "year": "Anno", "week": "Settimana", "week_optional": "Settimana (facoltativa)",
+    "artist_open": "Info sull'artista", "artist_tracks": "Brani nella tua libreria", "artist_type": "Tipo", "artist_country": "Paese", "artist_active": "Attivo", "artist_genres": "Generi", "artist_links": "Link", "artist_source": "Dati: MusicBrainz", "artist_unavailable": "MusicBrainz non è disponibile al momento.", "artist_missing": "Nessuna corrispondenza esatta su MusicBrainz.", "artist_disabled": "La ricerca degli artisti è disattivata.", "loading": "Caricamento…", "play": "Ascolta anteprima", "stop": "Stop", "no_preview": "Nessuna anteprima disponibile", "artist_entries": "{n} posizioni in classifica", "open_spotify": "Apri in Spotify", "open_youtube": "Apri in YouTube Music", "open_apple": "Apri in Apple Music",
     "preview": "Anteprima", "save": "Importa", "remove": "Rimuovi", "library": "Edizioni", "edition": "Edizione",
     "search": "Artista o titolo", "find": "Cerca", "more": "Mostra altro", "position": "Posizione", "artist": "Artista", "title": "Titolo",
     "count": "{n} voci pronte; l’anteprima ne mostra fino a 20.", "saved": "{n} voci importate.",
@@ -44,7 +47,8 @@
   "fr": {
     "contents": "Contenu de la bibliothèque", "stat_charts": "Classements", "stat_editions": "Éditions", "stat_tracks": "Titres uniques", "stat_entries": "Entrées", "stat_empty": "Aucun classement importé.",
     "import": "Importer des classements", "help": "Ajoutez jusqu’à 20 fichiers PDF, XLS, XLSX ou CSV (4 Mio chacun). Vérifiez chaque aperçu avant d’enregistrer.",
-    "choose": "Déposez ou sélectionnez vos fichiers", "chart": "Nom du classement", "year": "Année", "week": "Semaine (facultative)",
+    "choose": "Déposez ou sélectionnez vos fichiers", "chart": "Nom du classement", "year": "Année", "week": "Semaine", "week_optional": "Semaine (facultative)",
+    "artist_open": "Infos sur l'artiste", "artist_tracks": "Titres de votre bibliothèque", "artist_type": "Type", "artist_country": "Pays", "artist_active": "Actif", "artist_genres": "Genres", "artist_links": "Liens", "artist_source": "Données : MusicBrainz", "artist_unavailable": "MusicBrainz est indisponible pour le moment.", "artist_missing": "Aucune correspondance exacte sur MusicBrainz.", "artist_disabled": "La recherche d'artistes est désactivée.", "loading": "Chargement…", "play": "Écouter l'extrait", "stop": "Arrêter", "no_preview": "Aucun extrait disponible", "artist_entries": "{n} entrées au classement", "open_spotify": "Ouvrir dans Spotify", "open_youtube": "Ouvrir dans YouTube Music", "open_apple": "Ouvrir dans Apple Music",
     "preview": "Aperçu", "save": "Importer", "remove": "Retirer", "library": "Éditions", "edition": "Édition",
     "search": "Artiste ou titre", "find": "Rechercher", "more": "Afficher plus", "position": "Position", "artist": "Artiste", "title": "Titre",
     "count": "{n} entrées prêtes ; l’aperçu en affiche 20 au plus.", "saved": "{n} entrées importées.",
@@ -58,7 +62,8 @@
   "de": {
     "contents": "Inhalt der Bibliothek", "stat_charts": "Hitlisten", "stat_editions": "Ausgaben", "stat_tracks": "Eindeutige Titel", "stat_entries": "Einträge", "stat_empty": "Noch keine Hitlisten importiert.",
     "import": "Charts importieren", "help": "Füge bis zu 20 PDF-, XLS-, XLSX- oder CSV-Dateien hinzu (je 4 MiB). Prüfe jede Vorschau vor dem Speichern.",
-    "choose": "Dateien hier ablegen oder auswählen", "chart": "Name der Chartliste", "year": "Jahr", "week": "Woche (optional)",
+    "choose": "Dateien hier ablegen oder auswählen", "chart": "Name der Chartliste", "year": "Jahr", "week": "Woche", "week_optional": "Woche (optional)",
+    "artist_open": "Künstlerinfo", "artist_tracks": "Titel in deiner Bibliothek", "artist_type": "Typ", "artist_country": "Land", "artist_active": "Aktiv", "artist_genres": "Genres", "artist_links": "Links", "artist_source": "Daten: MusicBrainz", "artist_unavailable": "MusicBrainz ist gerade nicht erreichbar.", "artist_missing": "Kein exakter Treffer auf MusicBrainz.", "artist_disabled": "Die Künstlersuche ist deaktiviert.", "loading": "Wird geladen…", "play": "Vorschau abspielen", "stop": "Stopp", "no_preview": "Keine Vorschau verfügbar", "artist_entries": "{n} Chartplatzierungen", "open_spotify": "In Spotify öffnen", "open_youtube": "In YouTube Music öffnen", "open_apple": "In Apple Music öffnen",
     "preview": "Vorschau", "save": "Importieren", "remove": "Entfernen", "library": "Chartausgaben", "edition": "Ausgabe",
     "search": "Interpret oder Titel", "find": "Suchen", "more": "Mehr anzeigen", "position": "Platz", "artist": "Interpret", "title": "Titel",
     "count": "{n} Einträge bereit; die Vorschau zeigt bis zu 20.", "saved": "{n} Einträge importiert.",
@@ -72,7 +77,8 @@
   "es": {
     "contents": "Contenido de la biblioteca", "stat_charts": "Listas", "stat_editions": "Ediciones", "stat_tracks": "Canciones únicas", "stat_entries": "Entradas", "stat_empty": "Aún no se importó ninguna lista.",
     "import": "Importar listas", "help": "Añade hasta 20 archivos PDF, XLS, XLSX o CSV (4 MiB por archivo). Revisa cada vista previa antes de guardar.",
-    "choose": "Suelta o selecciona archivos", "chart": "Nombre de la lista", "year": "Año", "week": "Semana (opcional)",
+    "choose": "Suelta o selecciona archivos", "chart": "Nombre de la lista", "year": "Año", "week": "Semana", "week_optional": "Semana (opcional)",
+    "artist_open": "Info del artista", "artist_tracks": "Canciones en tu biblioteca", "artist_type": "Tipo", "artist_country": "País", "artist_active": "Activo", "artist_genres": "Géneros", "artist_links": "Enlaces", "artist_source": "Datos: MusicBrainz", "artist_unavailable": "MusicBrainz no está disponible ahora.", "artist_missing": "Sin coincidencia exacta en MusicBrainz.", "artist_disabled": "La búsqueda de artistas está desactivada.", "loading": "Cargando…", "play": "Reproducir vista previa", "stop": "Detener", "no_preview": "Sin vista previa disponible", "artist_entries": "{n} apariciones en listas", "open_spotify": "Abrir en Spotify", "open_youtube": "Abrir en YouTube Music", "open_apple": "Abrir en Apple Music",
     "preview": "Vista previa", "save": "Importar", "remove": "Quitar", "library": "Ediciones", "edition": "Edición",
     "search": "Artista o título", "find": "Buscar", "more": "Mostrar más", "position": "Posición", "artist": "Artista", "title": "Título",
     "count": "{n} entradas listas; se muestran hasta 20.", "saved": "{n} entradas importadas.",

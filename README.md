@@ -75,6 +75,12 @@ This foundation sends only test notifications, to supported Apple, Mozilla and G
 keep device endpoints server-side or send chart alerts yet. Reverse proxies must allow 8 KiB request bodies on
 `/api/push/test`; that route is limited to five test sends per minute per installation and a five-second provider timeout.
 
+## Artist info and previews
+
+Opening an artist queries MusicBrainz (rate limited to one request per second, cached 30 days in `charts.sqlite3`) and
+the iTunes Search API for a 30-second preview. Only the artist and track names leave the container. Set
+`HITRADAR_ARTIST_LOOKUP=false` to disable both.
+
 ## Updates and rollback
 
 Stable instances check the latest stable GitHub Release and show a dismissible popup for a newer version, with a link to
