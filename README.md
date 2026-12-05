@@ -55,8 +55,10 @@ Generate and store a VAPID key once, outside Git:
 uv run --locked python -c 'import base64; from py_vapid import Vapid; v = Vapid(); v.generate_keys(); print(base64.urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32)).decode().rstrip("="))'
 ```
 
-Set the generated text as `HITRADAR_VAPID_PRIVATE_KEY` and set `HITRADAR_VAPID_SUBJECT=mailto:operator@example.com`
-using your own contact. Keep the same key across normal updates. Users enable or disable their device subscription explicitly.
+Set the generated text as `HITRADAR_VAPID_PRIVATE_KEY`: 43 base64url characters without padding, encoding a 32-byte
+P-256 private key. This is not the passkey setup code. Set `HITRADAR_VAPID_SUBJECT=mailto:operator@example.com`
+using your own contact, or use an HTTPS contact URL. Leave both settings empty to disable Web Push. Keep the same key
+across normal updates. Users enable or disable their device subscription explicitly.
 This foundation sends only test notifications, to supported Apple, Mozilla and Google browser push services. It does not
 keep device endpoints server-side or send chart alerts yet. Reverse proxies must allow 8 KiB request bodies on
 `/api/push/test`; that route is limited to five test sends per minute per installation and a five-second provider timeout.
