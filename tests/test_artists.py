@@ -40,6 +40,8 @@ def lookup_with(charts, responses):
 def test_artist_tracks_and_track_lookup(charts):
     tracks = charts.artist_tracks("  QUEEN ")
     assert [(t["title"], t["entries"], t["best"]) for t in tracks] == [("Bohemian Rhapsody", 1, 1)]
+    assert [p["position"] for p in tracks[0]["appearances"]] == [1]
+    assert tracks[0]["appearances"][0]["chart"] == "Top 2000" and tracks[0]["appearances"][0]["year"] == 2024
     assert charts.track(tracks[0]["track_id"]) == {"artist": "Queen", "title": "Bohemian Rhapsody"}
     assert charts.artist_tracks("Nobody") == []
 

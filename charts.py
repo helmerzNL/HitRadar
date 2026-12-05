@@ -293,11 +293,31 @@ class Charts:
                 LEFT JOIN entries ON entries.track_id = tracks.id
                 LEFT JOIN editions ON editions.id = entries.edition_id
                 WHERE tracks.artist_key = ?
-                GROUP BY tracks.id ORDER BY tracks.title_key LIMIT 200
+                GROUP BY tracks.id ORDER BY entries DESC, tracks.title_key LIMIT 200
                 """,
                 (key(name),),
             ).fetchall()
-        return [dict(row) for row in rows]
+            tracks = [dict(row) for row in rows]
+            places = db.execute(
+                """
+                SELECT entries.track_id, charts.name AS chart, editions.year, editions.week, entries.position
+                FROM entries
+                JOIN editions ON editions.id = entries.edition_id
+                JOIN charts ON charts.id = editions.chart_id
+                JOIN tracks ON tracks.id = entries.track_id
+                WHERE tracks.artist_key = ?
+                ORDER BY charts.name_key, editions.year, editions.week
+                """,
+                (key(name),),
+            ).fetchall()
+        by_track = {}
+        for place in places:
+            by_track.setdefault(place["track_id"], []).append(
+                {k: place[k] for k in ("chart", "year", "week", "position")}
+            )
+        for track in tracks:
+            track["appearances"] = by_track.get(track["track_id"], [])
+        return tracks
 
     def track(self, track_id):
         with closing(self.connect()) as db:

@@ -274,6 +274,23 @@
     text.append(node("strong", "", track.title));
     const years = track.first_year === track.last_year ? track.first_year : track.first_year + "–" + track.last_year;
     text.append(node("small", "muted", message(copy.artistEntries, track.entries) + (track.entries ? " · " + years : "")));
+    if (track.appearances?.length) {
+      const table = node("table", "artist-places");
+      const head = node("tr");
+      for (const label of [copy.chart, copy.year, copy.week, copy.position]) head.append(node("th", "", label));
+      table.append(head);
+      for (const place of track.appearances) {
+        const row = node("tr");
+        row.append(
+          node("td", "", place.chart),
+          node("td", "", String(place.year)),
+          node("td", "", place.week ? String(place.week) : "–"),
+          node("td", "artist-places__position", "#" + place.position),
+        );
+        table.append(row);
+      }
+      text.append(table);
+    }
     const actions = node("div", "artist-track__actions");
     const play = node("button", "secondary", copy.play);
     play.type = "button";
@@ -318,8 +335,10 @@
     el("artist-title").textContent = name;
     const info = el("artist-info");
     const list = el("artist-tracks");
+    const summary = el("artist-summary");
     info.replaceChildren(node("p", "muted", copy.loading));
     list.replaceChildren();
+    summary.replaceChildren();
     audio.pause();
     activePlay = null;
     audio.removeAttribute("src");
@@ -327,7 +346,23 @@
     artistDialog.showModal();
     const query = "?name=" + encodeURIComponent(name);
     json("/api/artists/tracks" + query)
-      .then((tracks) => { if (current === artistRevision) list.replaceChildren(...tracks.map(renderTrack)); })
+      .then((tracks) => {
+        if (current !== artistRevision) return;
+        const entries = tracks.reduce((sum, track) => sum + track.entries, 0);
+        const best = Math.min(...tracks.map((track) => track.best ?? Infinity));
+        const stats = node("div", "artist-stats");
+        for (const [label, value] of [
+          [copy.statTracks, tracks.length],
+          [copy.statEntries, entries],
+          [copy.best, Number.isFinite(best) ? "#" + best : "–"],
+        ]) {
+          const stat = node("div", "artist-stat");
+          stat.append(node("strong", "", String(value)), node("small", "muted", label));
+          stats.append(stat);
+        }
+        list.replaceChildren(...tracks.map(renderTrack));
+        summary.replaceChildren(stats);
+      })
       .catch(() => {});
     json("/api/artists/info" + query)
       .then((data) => { if (current === artistRevision) renderArtistInfo(info, data); })
