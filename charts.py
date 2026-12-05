@@ -140,11 +140,15 @@ def top40_rows(page):
             raise ImportProblem("pdf_layout")
         for (_, _, rank), (_, _, title), (_, _, artist) in zip(ranks, lines[::2], lines[1::2], strict=True):
             artist = re.sub(rf"\s+(?:{LABELS})$", "", artist).removesuffix(" ...").strip()
-            main, _, credited = artist.partition(" / ")
-            result.append([rank, credited if credited.startswith(main) else artist, title])
+            result.append([rank, artist_credit(artist), title])
     if len(result) < 10:
         raise ImportProblem("pdf_layout")
     return [["position", "artist", "title"], *result]
+
+
+def artist_credit(artist):
+    main, _, credited = artist.partition(" / ")
+    return credited if credited.startswith(main) else artist
 
 
 def pdf_rows(data):
@@ -245,7 +249,10 @@ def edition_fields(form):
     if year < 1900 or (week and not re.fullmatch(r"[0-9]{1,2}", week)):
         raise ImportProblem("edition")
     try:
-        if week:
+        if week and key(chart) == "top 40":
+            if not 1 <= int(week) <= 53:
+                raise ValueError("Invalid chart week")
+        elif week:
             date.fromisocalendar(year, int(week), 1)
     except ValueError as error:
         raise ImportProblem("edition") from error

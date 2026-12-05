@@ -13,6 +13,32 @@
   let revision = 0;
   let editions = [];
   let timer;
+  const imports = new Map();
+  const saveAll = el("chart-save-all");
+  const sourceForm = el("chart-source-form");
+
+  function updateSaveAll() {
+    if (saveAll) saveAll.hidden = !Array.from(imports.keys()).some((form) => !form.querySelector(".chart-save").hidden);
+  }
+
+  function showPreview(target, rows) {
+    const table = document.createElement("table");
+    const head = table.createTHead().insertRow();
+    for (const name of ["position", "artist", "title", "chart", "year", "week"]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = copy[name];
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const row of rows) {
+      const tr = body.insertRow();
+      for (const name of ["position", "artist", "title", "chart", "year", "week"]) {
+        tr.insertCell().textContent = name === "week" && !row[name] ? "—" : row[name];
+      }
+    }
+    target.replaceChildren(table);
+  }
 
   const message = (template, n) => template.replace("{n}", String(n));
   async function json(url, options) {
@@ -179,11 +205,11 @@
     if (search) await loadRows();
   }
 
-  function addFiles(files) {
+  function addFiles(files, source = null, placeholder = null) {
     el("chart-queue-status").textContent = "";
     for (const file of files) {
-      if (queue.children.length >= 20) {
-        el("chart-queue-status").textContent = copy.queueFull;
+      if (!placeholder && (queue.children.length >= 60 || (!source && queue.querySelectorAll(".chart-file:not([data-source])").length >= 20))) {
+        el("chart-queue-status").textContent = source ? copy.sourceBatchFull : copy.queueFull;
         break;
       }
       const form = el("chart-file-template").content.firstElementChild.cloneNode(true);
@@ -194,10 +220,27 @@
       const editor = Array.from(form.querySelectorAll("input, button"));
       heading.textContent = file.name;
       form.elements.year.value = new Date().getFullYear();
+      if (source) {
+        form.dataset.source = "true";
+        for (const name of ["chart", "year", "week"]) {
+          form.elements[name].value = source[name] || "";
+          form.elements[name].readOnly = true;
+        }
+        const link = document.createElement("a");
+        link.textContent = copy.source;
+        link.href = source.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        heading.append(" · ", link);
+        showPreview(preview, source.rows.map((row) => ({ ...row, chart: source.chart, year: source.year, week: source.week })));
+        result.textContent = message(copy.count, source.count);
+        save.hidden = false;
+      }
       form.addEventListener("input", () => {
         save.hidden = true;
         preview.replaceChildren();
         result.textContent = "";
+        updateSaveAll();
       });
       async function send(action) {
         const formData = new FormData(form);
@@ -208,7 +251,7 @@
         try {
           const data = await json(`/api/charts/import/${action}`, { method: "POST", body: formData });
           if (action === "preview") {
-            showRows(preview, data.rows);
+            showPreview(preview, data.rows);
             result.textContent = message(copy.count, data.count);
             save.hidden = false;
           } else {
@@ -221,14 +264,129 @@
           result.textContent = error.message;
         } finally {
           editor.forEach((input) => { input.disabled = false; });
+          updateSaveAll();
         }
       }
+      imports.set(form, send);
       form.addEventListener("submit", (event) => { event.preventDefault(); send("preview"); });
       save.addEventListener("click", () => send("save"));
-      form.querySelector(".chart-remove").addEventListener("click", () => form.remove());
-      queue.append(form);
+      form.querySelector(".chart-remove").addEventListener("click", () => {
+        imports.delete(form);
+        form.remove();
+        updateSaveAll();
+      });
+      if (placeholder) placeholder.replaceWith(form);
+      else queue.append(form);
+      updateSaveAll();
     }
   }
+
+  saveAll?.addEventListener("click", async () => {
+    saveAll.disabled = true;
+    try {
+      const ready = Array.from(imports).filter(([form]) => !form.querySelector(".chart-save").hidden);
+      for (const [form, send] of ready) {
+        if (form.isConnected && !form.querySelector(".chart-save").hidden) await send("save");
+      }
+    } finally {
+      saveAll.disabled = false;
+      updateSaveAll();
+    }
+  });
+
+  async function loadSource() {
+    if (!sourceForm) return;
+    const result = el("chart-source-status");
+    const controls = Array.from(sourceForm.querySelectorAll("input, select, button"));
+    controls.forEach((input) => { input.disabled = true; });
+    result.textContent = copy.loading;
+    try {
+      const source = sourceForm.elements.source.value;
+      const data = await json(`/api/charts/sources/${source}`);
+      for (const name of ["year_from", "year_to"]) {
+        const select = sourceForm.elements[name];
+        select.replaceChildren(...data.years.map((year) => new Option(year, year)));
+        select.value = data.years.at(-1);
+      }
+      sourceForm.elements.week_from.value = data.latest_week || 1;
+      sourceForm.elements.week_to.value = data.latest_week || 1;
+      result.textContent = "";
+      controls.forEach((input) => { input.disabled = false; });
+      for (const label of sourceForm.querySelectorAll(".source-week")) {
+        label.hidden = source !== "top40";
+        label.querySelector("input").disabled = source !== "top40";
+      }
+    } catch (error) {
+      result.textContent = error.message;
+      sourceForm.elements.source.disabled = false;
+    }
+  }
+
+  sourceForm?.elements.source.addEventListener("change", loadSource);
+  sourceForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fields = new FormData(sourceForm);
+    const source = fields.get("source");
+    const from = Number(fields.get("year_from"));
+    const to = Number(fields.get("year_to"));
+    const weekFrom = source === "top40" ? Number(fields.get("week_from")) : 0;
+    const weekTo = source === "top40" ? Number(fields.get("week_to")) : 0;
+    const result = el("chart-source-status");
+    if (from > to || weekFrom > weekTo) {
+      result.textContent = copy.editionError;
+      return;
+    }
+    const total = (to - from + 1) * (weekTo - weekFrom + 1);
+    if (total + queue.children.length > 60) {
+      result.textContent = copy.sourceBatchFull;
+      return;
+    }
+    const controls = Array.from(sourceForm.querySelectorAll("input, select, button")).filter((input) => !input.disabled);
+    controls.forEach((input) => { input.disabled = true; });
+    sourceForm.dataset.busy = "true";
+    el("chart-files").disabled = true;
+    let done = 0;
+    let failed = 0;
+    try {
+      for (let year = from; year <= to; year++) {
+        for (let week = weekFrom; week <= weekTo; week++) {
+          result.textContent = message(copy.sourceProgress, ++done) + " / " + total;
+          const pending = document.createElement("div");
+          pending.className = "chart-file";
+          pending.dataset.source = "true";
+          const heading = document.createElement("h3");
+          heading.textContent = (source === "top40" ? "Top 40" : "Top 2000") + " · " + year + (week ? " · " + copy.week + " " + week : "");
+          const status = document.createElement("p");
+          status.setAttribute("role", "status");
+          status.textContent = copy.loading;
+          pending.append(heading, status);
+          queue.append(pending);
+          try {
+            const data = await json(`/api/charts/sources/${source}`, {
+              method: "POST",
+              body: new URLSearchParams({ year, week }),
+            });
+            const file = new File([data.content], `${data.chart}-${year}${week ? "-" + week : ""}.csv`, { type: "text/csv" });
+            addFiles([file], data, pending);
+          } catch (error) {
+            failed++;
+            status.textContent = error.message;
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "secondary";
+            remove.textContent = copy.remove;
+            remove.addEventListener("click", () => pending.remove());
+            pending.append(remove);
+          }
+        }
+      }
+      result.textContent = message(copy.sourceDone, total - failed) + (failed ? " " + message(copy.sourceFailed, failed) : "");
+    } finally {
+      controls.forEach((input) => { input.disabled = false; });
+      delete sourceForm.dataset.busy;
+      el("chart-files").disabled = false;
+    }
+  });
 
   const picker = el("chart-files");
   picker?.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
@@ -236,6 +394,7 @@
   for (const name of ["dragover", "dragleave", "drop"]) {
     drop?.addEventListener(name, (event) => {
       event.preventDefault();
+      if (sourceForm?.dataset.busy) return;
       drop.classList.toggle("is-over", name === "dragover");
       if (name === "drop") addFiles(event.dataTransfer.files);
     });
@@ -254,4 +413,5 @@
   });
   more?.addEventListener("click", () => loadRows(true));
   loadEditions().catch((error) => { if (status) status.textContent = error.message; });
+  loadSource();
 })();

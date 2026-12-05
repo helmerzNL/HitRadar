@@ -1,6 +1,19 @@
 <section class="box import-panel" id="chart-import" aria-labelledby="import-title">
   <h1 id="import-title">{{ charts.import }}</h1>
   <div class="import-body">
+    <form id="chart-source-form" class="chart-file">
+      <h2>{{ charts.source_import }}</h2>
+      <p>{{ charts.source_help }}</p>
+      <div class="fields">
+        <label>{{ charts.source }} <select name="source"><option value="top2000">Top 2000</option><option value="top40">Top 40</option></select></label>
+        <label>{{ charts.year_from }} <select name="year_from" required></select></label>
+        <label>{{ charts.year_to }} <select name="year_to" required></select></label>
+        <label class="source-week" hidden>{{ charts.week_from }} <input name="week_from" type="number" min="1" max="53" value="1" disabled required></label>
+        <label class="source-week" hidden>{{ charts.week_to }} <input name="week_to" type="number" min="1" max="53" value="1" disabled required></label>
+      </div>
+      <div class="actions"><button type="submit" disabled>{{ charts.source_fetch }}</button></div>
+      <p id="chart-source-status" role="status"></p>
+    </form>
     <p>{{ charts.help }}</p>
     <label id="chart-drop" class="drop-zone" for="chart-files">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
@@ -8,6 +21,7 @@
     </label>
     <input id="chart-files" type="file" accept=".csv,.xls,.xlsx,.pdf" multiple>
     <p id="chart-queue-status" role="status"></p>
+    <div class="actions"><button id="chart-save-all" type="button" hidden>{{ charts.save_ready }}</button></div>
     <div id="chart-queue"></div>
   </div>
   <template id="chart-file-template">

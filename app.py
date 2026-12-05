@@ -22,6 +22,7 @@ from quart import Quart, abort, jsonify, render_template, request, send_from_dir
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, parse_file
+from sources import Sources
 from updates import ReleaseCheck
 
 ROOT = Path(__file__).resolve().parent
@@ -152,6 +153,7 @@ def create_app():
         os.environ.get("HITRADAR_ARTIST_LOOKUP", "true").lower() not in {"false", "off", "no", "0"},
     )
     import_lock = asyncio.Semaphore(1)
+    sources = Sources(VERSION)
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
         raise RuntimeError("Set DATA_PATH to an absolute folder on the Linux Docker host.")
@@ -369,6 +371,27 @@ def create_app():
         return jsonify(
             rows=[{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]], count=len(rows)
         )
+
+    @app.route("/api/charts/sources/<any(top2000,top40):source>", methods=["GET", "POST"])
+    async def source_import(source):
+        if request.method == "POST" and request.headers.get("Origin") != origin:
+            abort(403)
+        await auth.require_account(owner=True)
+        try:
+            if request.method == "GET":
+                return jsonify(await asyncio.to_thread(sources.catalog, source))
+            form = await request.form
+            year, week = form.get("year", ""), form.get("week", "")
+            if not re.fullmatch(r"[0-9]{4}", year) or not re.fullmatch(r"[0-9]{1,2}", week):
+                raise ImportProblem("edition")
+            return jsonify(await asyncio.to_thread(sources.fetch, source, int(year), int(week)))
+        except ImportProblem as error:
+            if str(error).startswith("source_"):
+                app.logger.warning("Chart source %s failed: %s", source, error)
+            return jsonify(error=str(error)), 502 if str(error) in {
+                "source_unavailable",
+                "source_layout",
+            } else 400
 
     @app.get("/api/artists/tracks")
     async def artist_tracks():
