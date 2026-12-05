@@ -2,8 +2,8 @@
 
 This guide covers running, deploying and maintaining HitRadar. See the [README](../README.en.md) for an overview.
 HitRadar provides an installable PWA in six languages,
-passkey login, manual chart import, opt-in Web Push test notifications and an update notice.
-Automatic source imports and MCP are not in this checkout yet.
+passkey login, manual chart import, on-demand Top 2000/Top 40 source imports, opt-in Web Push test notifications
+and an update notice. Scheduled source imports and MCP are not in this checkout yet.
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -122,11 +122,35 @@ Both languages are required for each release tag, and the same Markdown is used 
 
 ## Import charts
 
-After signing in, drop or select up to 20 files. For each file, enter a chart name and year, plus an ISO week
-for weekly editions. Click **Preview**, then check the first 20 rows and the total. **Import** appears only after
+After signing in as the owner, drop or select up to 20 files. For each file, enter a chart name and year, plus a week
+for weekly editions (ISO weeks, except Top 40, which uses its own numbered chart weeks). Click **Preview**,
+then check the first 20 rows and the total. **Import** appears only after
 a successful preview. Each file is validated in full before any entries are saved. A chart appearance is linked
 to its chart edition (year and optional week); a track can appear in more than one edition. The home table
 filters as you type, with chart, year and week filters and sorting. A week range only matches weekly editions.
+
+### Official source imports
+
+On **Import charts**, choose **Top 2000** or **Top 40**, an inclusive year range, and for Top 40 an inclusive
+week range. The selected weeks are fetched for each selected year. Use the same start/end to fetch one edition.
+The queue holds at most 60 editions, enough for the full Top 2000 archive or a Top 40 year; split larger ranges
+into batches. Top 2000 years are discovered from the official NPO Radio 2 page (currently 1999–2025).
+Top 40 uses the official weekly archive from 1965 through the latest published year/week.
+Week 53 is allowed when published, even in a year without ISO week 53. Missing weeks are reported separately.
+
+**Fetch previews** does not write chart data. Each edition must have every unique position from 1–2000 or 1–40
+before it becomes importable. Each preview shows position, artist, title, chart, year and week, with an official
+source link. Review the previews, then import each edition or use **Import all ready editions**.
+The exact validated download is retained in the browser as CSV and sent through the normal file import route;
+confirming never re-downloads a potentially changed chart. Reloading the page discards unsaved previews.
+Reimporting updates the same chart/year/week instead of creating duplicates. Failed editions are never saved
+and do not prevent successful previews of other editions; their error and remove button remain visible.
+
+Only fixed HTTPS NPO/Top 40 endpoints are requested; arbitrary URLs and redirects are not supported.
+Requests send a fixed HitRadar user agent and selected edition identifiers, never account or library data.
+Source traffic is serialized at no more than one request per second per application process, with 5-second
+connect and 20-second read timeouts and a 4 MiB response limit. Discovery is cached for one hour.
+No scheduler runs and no new environment variables or database schema changes are needed.
 
 - CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
 - Excel (`.xls` and `.xlsx`): first worksheet with the same three headings. For `.xlsx`, place them within the first

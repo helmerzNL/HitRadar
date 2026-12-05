@@ -19,6 +19,7 @@ RUNTIME_FILES = {
     "auth.py",
     "account_messages.json",
     "charts.py",
+    "sources.py",
     "chart_messages.json",
     "messages.json",
     "pyproject.toml",

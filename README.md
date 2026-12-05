@@ -41,13 +41,17 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 
 > [!NOTE]
 > HitRadar is volop in ontwikkeling. De basis staat: hitlijsten importeren, doorzoeken en per nummer of artiest
-> bekijken. Automatische imports, meldingen bij nieuwe noteringen en een MCP-server voor AI-assistenten volgen nog.
+> bekijken en Top 2000- en Top 40-edities automatisch ophalen. Periodieke imports, meldingen bij nieuwe
+> noteringen en een MCP-server voor AI-assistenten volgen nog.
 
 ## Wat kan het?
 
 - **Hitlijsten importeren** – sleep tot 20 bestanden tegelijk (PDF, XLS, XLSX of CSV) naar de app. Je kiest per
   bestand de naam van de hitlijst, het jaar en eventueel de week, bekijkt eerst een voorbeeld en importeert daarna.
   Hitlijsten liggen niet vast: Top 2000, Top 4000, Top 40 of je eigen lijst, alles kan.
+- **Officiële bronnen ophalen** – kies Top 2000-jaren vanaf 1999 of Top 40-jaren/weken vanaf 1965.
+  Haal tot 60 edities per batch op, controleer de voorbeelden en importeer afzonderlijk of allemaal tegelijk.
+  Ontbrekende edities krijgen een eigen foutmelding; bestaande edities worden niet gedupliceerd.
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
