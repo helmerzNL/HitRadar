@@ -60,6 +60,10 @@ each track and artist performed over the years. For chart lovers who host the ap
   The owner can edit display names, descriptions, countries and logos, or delete a chart with all its editions
   after an extra confirmation.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
+- **Analyze chart histories** – top-N stability, position evolution, risers/fallers and artist representation,
+  with a guided drag-or-keyboard builder, graphs, details tables and private saved definitions.
+  Missing editions stay visible; release-year/decade analysis awaits original release metadata.
+  [Analysis semantics and limits](docs/analyses.md). Owners find **Import charts** in the Charts page header.
 - **Artist page** – background from [MusicBrainz](https://musicbrainz.org), an artist photo, covers, a 30-second
   preview and links to Spotify, YouTube Music and Apple Music.
 - **Spotlight** – stage illustrations and a timeline for artists; vinyl, cover art and a per-chart graph for tracks.

@@ -101,7 +101,7 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
                 lambda *_: {"id": "u", "name": "U", "avatar": False, "owner": owner},
             )
             pages = {}
-            for url in ("/", "/import", "/profile", "/settings"):
+            for url in ("/", "/charts", "/import", "/profile", "/settings"):
                 response = await client.get(url, headers={"Cookie": "__Host-hitradar=x"})
                 pages[url] = (response.status_code, await response.get_data(as_text=True))
         return pages
@@ -110,11 +110,17 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
     assert all(status == 200 for status, _ in pages.values())
     assert 'id="chart-files"' in pages["/import"][1] and 'id="chart-files"' not in pages["/"][1]
     assert 'id="profile-form"' in pages["/profile"][1] and 'id="add-passkey"' in pages["/settings"][1]
-    assert 'class="sidenav"' in pages["/"][1] and 'href="/import?lang=' in pages["/"][1]
+    assert 'class="sidenav"' in pages["/"][1] and 'href="/import?lang=' not in pages["/"][1]
+    assert 'href="/import?lang=' in pages["/charts"][1]
+    assert (
+        'href="/import?lang='
+        not in pages["/charts"][1].split('<nav class="sidenav"', 1)[1].split("</nav>", 1)[0]
+    )
     assert '<dialog class="account-dialog"' not in pages["/"][1]
     member = asyncio.run(check(False))
     assert member["/import"][0] in {401, 403}
     assert 'href="/import?lang=' not in member["/"][1]
+    assert 'href="/import?lang=' not in member["/charts"][1]
     for status, html in (*pages.values(), *member.values()):
         if status != 200:
             continue

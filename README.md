@@ -60,6 +60,10 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   De eigenaar kan weergavenamen, omschrijvingen, landen en logo's aanpassen, of na een extra bevestiging een
   hitlijst met alle bijbehorende edities verwijderen.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
+- **Chartgeschiedenis analyseren** – top-N-stabiliteit, positieverloop, stijgers/dalers en artiestenverdeling,
+  met een stapsgewijze sleep-/toetsenbordbouwer, grafieken, detailtabellen en privé bewaarde definities.
+  Ontbrekende edities blijven zichtbaar; releasejaar-/decenniumanalyses wachten op oorspronkelijke releasemetadata.
+  [Betekenis en limieten (EN)](docs/analyses.md). De eigenaar vindt **Charts importeren** in de kop van Charts.
 - **Artiestenpagina** – achtergrondinformatie van [MusicBrainz](https://musicbrainz.org), een artiestfoto, hoezen,
   een fragment van 30 seconden en links naar Spotify, YouTube Music en Apple Music.
 - **Spotlight** – podiumillustraties en een tijdlijn bij artiesten; vinyl, hoesontwerp en een grafiek per hitlijst
