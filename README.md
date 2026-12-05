@@ -23,8 +23,9 @@ Use a Linux Docker host (amd64 or arm64). Copy `.env.example` to `.env`, set the
 `DATA_PATH` to an absolute path on the Docker host, outside the Dockhand checkout (for example `/srv/hitradar-beta`).
 Compose creates a missing directory and initializes its ownership for UID/GID `10001` before the app starts. For an
 existing directory, keep the same path and ensure it is writable by that user; existing data is not re-owned.
-Route HTTPS to the host's loopback web port (`7272`
-by default). With a published image available, run `docker compose pull app` and `docker compose up -d --wait app`;
+Compose publishes the web port (`7272` by default) on all host IPv4 interfaces. Point the HTTPS reverse proxy
+at the Docker host's IP and published port, and use the host firewall to restrict direct access to trusted clients
+or the proxy. With a published image available, run `docker compose pull app` and `docker compose up -d --wait app`;
 stop with `docker compose stop app`. To build this checkout before the first image is published, run
 `docker build -t ghcr.io/helmerznl/hitradar:dev .` and set `HITRADAR_TAG=dev` before `docker compose up -d --wait app`.
 
@@ -55,8 +56,10 @@ Generate and store a VAPID key once, outside Git:
 uv run --locked python -c 'import base64; from py_vapid import Vapid; v = Vapid(); v.generate_keys(); print(base64.urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32)).decode().rstrip("="))'
 ```
 
-Set the generated text as `HITRADAR_VAPID_PRIVATE_KEY` and set `HITRADAR_VAPID_SUBJECT=mailto:operator@example.com`
-using your own contact. Keep the same key across normal updates. Users enable or disable their device subscription explicitly.
+Set the generated text as `HITRADAR_VAPID_PRIVATE_KEY`: 43 base64url characters without padding, encoding a 32-byte
+P-256 private key. This is not the passkey setup code. Set `HITRADAR_VAPID_SUBJECT=mailto:operator@example.com`
+using your own contact, or use an HTTPS contact URL. Leave both settings empty to disable Web Push. Keep the same key
+across normal updates. Users enable or disable their device subscription explicitly.
 This foundation sends only test notifications, to supported Apple, Mozilla and Google browser push services. It does not
 keep device endpoints server-side or send chart alerts yet. Reverse proxies must allow 8 KiB request bodies on
 `/api/push/test`; that route is limited to five test sends per minute per installation and a five-second provider timeout.
