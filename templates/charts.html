@@ -76,6 +76,7 @@
   </div>
   <div class="dialog-body">
     <div id="artist-info" role="status"></div>
+    <div id="artist-summary"></div>
     <section aria-labelledby="artist-tracks-title">
       <h3 id="artist-tracks-title">{{ charts.artist_tracks }}</h3>
       <ul id="artist-tracks"></ul>
@@ -83,6 +84,6 @@
     <audio id="artist-audio" preload="none"></audio>
   </div>
 </dialog><div id="chart-copy" hidden
-  {% for name in ('position', 'artist', 'title', 'chart', 'year', 'week', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results', 'stat_charts', 'stat_editions', 'stat_tracks', 'stat_entries', 'stat_empty', 'artist_open', 'artist_tracks', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'open_spotify', 'open_youtube', 'open_apple') %}
+  {% for name in ('position', 'artist', 'title', 'chart', 'year', 'week', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results', 'stat_charts', 'stat_editions', 'stat_tracks', 'stat_entries', 'stat_empty', 'artist_open', 'artist_tracks', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'best', 'open_spotify', 'open_youtube', 'open_apple') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}></div>
