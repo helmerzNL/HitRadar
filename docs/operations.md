@@ -181,6 +181,12 @@ The automated OAuth and HTTP tests exercise registration, passkey-login return, 
 revocation, isolation and the read-only ceiling. Real Claude, ChatGPT and VS Code accounts must still be connected
 against your deployed public origin; local automated checks do not certify those vendors' current clients.
 
+Only a validated, signed-in OAuth consent page permits its registered callback source in CSP `form-action`;
+other pages retain same-origin-only form submissions. This allows both approval and denial to return to an
+external assistant without changing CORS, Origin, session or PKCE checks. If a connection was attempted before
+updating this fix, start a fresh connection in the assistant after deployment: consent expires after ten minutes,
+and a code issued by an earlier blocked redirect expires after five minutes.
+
 Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
 Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
 the service worker does not cache application responses.
