@@ -1,7 +1,7 @@
 # HitRadar
 
 HitRadar is a self-hosted chart application in development. This foundation provides an installable PWA in six languages,
-opt-in Web Push test notifications and an update notice. Chart import, passkeys/roles and MCP are not in this checkout yet.
+first-owner passkey login, opt-in Web Push test notifications and an update notice. Chart import, multi-user roles and MCP are not in this checkout yet.
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -27,8 +27,21 @@ Route HTTPS to the host's loopback web port (`7272`
 by default). With a published image available, run `docker compose pull app` and `docker compose up -d --wait app`;
 stop with `docker compose stop app`. To build this checkout before the first image is published, run
 `docker build -t ghcr.io/helmerznl/hitradar:dev .` and set `HITRADAR_TAG=dev` before `docker compose up -d --wait app`.
-Until passkeys and roles are implemented, restrict the HTTPS proxy to trusted users; the update notice is not yet
-gated by an in-app administrator role.
+
+### First sign-in
+
+Open the exact HTTPS URL configured as `HITRADAR_ORIGIN`; plain HTTP on a LAN IP cannot use passkeys.
+For a new installation or an upgrade without an owner, generate a random setup code locally:
+
+```sh
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then enter it on the setup screen and save a passkey.
+For local development, set the same variable in your shell before starting Hypercorn and use `localhost`.
+After registration the code cannot enroll another owner and can be removed from the deployment configuration.
+Keep access to your passkey (for example via a synced password manager): there is no password fallback, enrollment of a
+second key, or automated recovery yet. A server backup retains the public credential, not the authenticator's private key.
 
 Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
 Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
@@ -66,10 +79,11 @@ The popup never pulls or restarts anything. An installed PWA offers a reload sep
 
 ## Data and backups
 
-One Quart/Hypercorn container serves web and push. Its only database today is the SQLite test-notification rate limit at
-`DATA_PATH/push.sqlite3`. Backups are under `DATA_PATH/backups/`; copy them and the separate `.env` to protected off-host
-storage. To restore, stop the app, preserve the current database, replace it with a chosen backup with UID/GID `10001`,
-and restart. No other app data is written in this foundation.
+One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
+`DATA_PATH/auth.sqlite3` holds the owner credential and login state. Host backups under `DATA_PATH/backups/` include
+the public credential but not active sessions, challenges or setup codes. Copy the backups and separate `.env` to
+protected off-host storage. To restore, stop the app, preserve the current databases and their sidecar files separately,
+and install the corresponding backups under their original names with UID/GID `10001` before restarting.
 
 ## Releases
 

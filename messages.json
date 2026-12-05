@@ -1,5 +1,10 @@
 {
   "en": {
+    "auth_setup": "Create owner passkey", "auth_login": "Sign in with a passkey", "auth_code": "Setup code",
+    "auth_logout": "Sign out", "auth_unconfigured": "Ask the administrator to configure the setup code.",
+    "auth_failed": "The passkey action did not complete. Try again.", "auth_bad_code": "The setup code is incorrect.",
+    "auth_unavailable": "Use a recent browser and the configured HTTPS address for passkeys.",
+    "auth_retry": "Too many attempts. Try again shortly.",
     "language": "Language", "install": "Install HitRadar",
     "install_help": "Use your browser’s install option. On iPhone or iPad, choose Add to Home Screen from the Share menu.",
     "push": "Push notifications", "push_help": "Notifications are off until you enable them on this device.",
@@ -19,6 +24,11 @@
     "update_error": "The GitHub release check failed. The running app is unaffected."
   },
   "nl": {
+    "auth_setup": "Passkey voor eigenaar maken", "auth_login": "Inloggen met een passkey", "auth_code": "Setupcode",
+    "auth_logout": "Uitloggen", "auth_unconfigured": "Vraag de beheerder om de setupcode in te stellen.",
+    "auth_failed": "De passkey-actie is niet voltooid. Probeer het opnieuw.", "auth_bad_code": "De setupcode is onjuist.",
+    "auth_unavailable": "Gebruik een recente browser en het ingestelde HTTPS-adres voor passkeys.",
+    "auth_retry": "Te veel pogingen. Probeer het straks opnieuw.",
     "language": "Taal", "install": "HitRadar installeren",
     "install_help": "Gebruik de installatieoptie van je browser. Kies op iPhone of iPad ‘Zet op beginscherm’ in het deelmenu.",
     "push": "Pushmeldingen", "push_help": "Meldingen staan uit totdat je ze op dit apparaat inschakelt.",
@@ -38,6 +48,11 @@
     "update_error": "De GitHub-releasecontrole is mislukt. De app blijft gewoon werken."
   },
   "it": {
+    "auth_setup": "Crea la passkey del proprietario", "auth_login": "Accedi con una passkey", "auth_code": "Codice di configurazione",
+    "auth_logout": "Esci", "auth_unconfigured": "Chiedi all’amministratore di impostare il codice di configurazione.",
+    "auth_failed": "Operazione con passkey non completata. Riprova.", "auth_bad_code": "Il codice di configurazione non è corretto.",
+    "auth_unavailable": "Per le passkey usa un browser recente e l’indirizzo HTTPS configurato.",
+    "auth_retry": "Troppi tentativi. Riprova tra poco.",
     "language": "Lingua", "install": "Installa HitRadar",
     "install_help": "Usa l’opzione di installazione del browser. Su iPhone o iPad, seleziona Aggiungi alla schermata Home dal menu Condividi.",
     "push": "Notifiche push", "push_help": "Le notifiche sono disattivate finché non le abiliti su questo dispositivo.",
@@ -57,6 +72,11 @@
     "update_error": "Il controllo delle versioni su GitHub non è riuscito. L’app continua a funzionare."
   },
   "fr": {
+    "auth_setup": "Créer la clé d’accès du propriétaire", "auth_login": "Se connecter avec une clé d’accès", "auth_code": "Code de configuration",
+    "auth_logout": "Se déconnecter", "auth_unconfigured": "Demandez à l’administrateur de définir le code de configuration.",
+    "auth_failed": "L’opération avec la clé d’accès n’a pas abouti. Réessayez.", "auth_bad_code": "Le code de configuration est incorrect.",
+    "auth_unavailable": "Pour les clés d’accès, utilisez un navigateur récent et l’adresse HTTPS configurée.",
+    "auth_retry": "Trop de tentatives. Réessayez dans un instant.",
     "language": "Langue", "install": "Installer HitRadar",
     "install_help": "Utilisez l’option d’installation du navigateur. Sur iPhone ou iPad, choisissez Sur l’écran d’accueil dans le menu Partager.",
     "push": "Notifications push", "push_help": "Les notifications sont désactivées tant que vous ne les activez pas sur cet appareil.",
@@ -76,6 +96,11 @@
     "update_error": "La recherche de versions sur GitHub a échoué. L’application continue de fonctionner."
   },
   "de": {
+    "auth_setup": "Passkey für den Betreiber erstellen", "auth_login": "Mit Passkey anmelden", "auth_code": "Einrichtungscode",
+    "auth_logout": "Abmelden", "auth_unconfigured": "Bitte die Administration, den Einrichtungscode festzulegen.",
+    "auth_failed": "Die Passkey-Aktion wurde nicht abgeschlossen. Versuche es erneut.", "auth_bad_code": "Der Einrichtungscode ist falsch.",
+    "auth_unavailable": "Verwende einen aktuellen Browser und die konfigurierte HTTPS-Adresse für Passkeys.",
+    "auth_retry": "Zu viele Versuche. Versuche es gleich noch einmal.",
     "language": "Sprache", "install": "HitRadar installieren",
     "install_help": "Nutze die Installationsoption deines Browsers. Wähle auf iPhone oder iPad im Teilen-Menü „Zum Home-Bildschirm“.",
     "push": "Push-Benachrichtigungen", "push_help": "Benachrichtigungen sind aus, bis du sie auf diesem Gerät aktivierst.",
@@ -95,6 +120,11 @@
     "update_error": "Die Versionsprüfung auf GitHub ist fehlgeschlagen. Die App läuft weiter."
   },
   "es": {
+    "auth_setup": "Crear clave de acceso del propietario", "auth_login": "Iniciar sesión con una clave de acceso", "auth_code": "Código de configuración",
+    "auth_logout": "Cerrar sesión", "auth_unconfigured": "Pide al administrador que configure el código.",
+    "auth_failed": "La operación con la clave de acceso no se completó. Inténtalo de nuevo.", "auth_bad_code": "El código de configuración no es correcto.",
+    "auth_unavailable": "Para usar claves de acceso, abre la dirección HTTPS configurada con un navegador reciente.",
+    "auth_retry": "Demasiados intentos. Inténtalo de nuevo en un momento.",
     "language": "Idioma", "install": "Instalar HitRadar",
     "install_help": "Usa la opción de instalación del navegador. En iPhone o iPad, elige Añadir a pantalla de inicio en el menú Compartir.",
     "push": "Notificaciones push", "push_help": "Las notificaciones están desactivadas hasta que las habilites en este dispositivo.",

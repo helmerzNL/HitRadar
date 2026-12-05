@@ -20,6 +20,8 @@
         <p>v{{ version }}</p>
       </div>
     </header>
+    <button id="logout" type="button" data-error="{{ messages.auth_failed }}">{{ messages.auth_logout }}</button>
+    <p id="logout-status" role="status"></p>
     <nav aria-label="{{ messages.language }}">
       {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
       <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>

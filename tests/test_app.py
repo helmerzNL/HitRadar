@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from py_vapid import Vapid
 
 import app
+from auth import Auth
 from updates import RELEASES, ReleaseCheck, latest_release
 
 
@@ -26,7 +27,9 @@ def test_installation_assets_and_locales(monkeypatch, tmp_path):
     monkeypatch.setenv("HITRADAR_COMMIT", "abcde")
 
     async def check():
-        client = app.create_app().test_client()
+        instance = app.create_app()
+        await instance.startup()
+        client = instance.test_client()
         for locale in ("nl", "en", "it", "fr", "de", "es"):
             assert app.MESSAGES[locale].keys() == app.MESSAGES["en"].keys()
             page = await client.get(f"/?lang={locale}")
@@ -44,7 +47,7 @@ def test_installation_assets_and_locales(monkeypatch, tmp_path):
         assert worker.headers["Cache-Control"] == "no-cache"
         assert "HitRadar build abcde" in await worker.get_data(as_text=True)
         assert (await (await client.get("/api/version")).get_json())["channel"] == "beta"
-        assert not (await (await client.get("/api/update")).get_json())["enabled"]
+        assert (await client.get("/api/update")).status_code == 401
 
     asyncio.run(check())
 
@@ -58,6 +61,7 @@ def test_push_uses_real_encryption_and_test_delivery_policy(monkeypatch, tmp_pat
     monkeypatch.setenv("HITRADAR_VAPID_SUBJECT", "mailto:test@example.com")
     monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("HITRADAR_ORIGIN", "https://hitradar.example.com")
+    monkeypatch.setattr(Auth, "session_valid", lambda *_: True)
     point = b64(vapid.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
     payload = {
         "subscription": {

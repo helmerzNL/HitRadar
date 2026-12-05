@@ -5,15 +5,10 @@ from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 
-data = Path(os.environ["HITRADAR_DATA_DIR"])
-source = data / "push.sqlite3"
-if not source.exists():
-    print("No HitRadar database exists yet; no database backup is needed.")
-else:
-    folder = data / "backups"
+
+def backup(source, target, exclude=()):
+    folder = target.parent
     folder.mkdir(mode=0o700, exist_ok=True)
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    target = folder / f"pre-update-{stamp}.sqlite3"
     with tempfile.NamedTemporaryFile(dir=folder, delete_on_close=False) as temporary:
         staging = Path(temporary.name)
         with (
@@ -21,8 +16,23 @@ else:
             closing(sqlite3.connect(staging)) as copy,
         ):
             original.backup(copy)
+            copy.execute("PRAGMA secure_delete=ON")
+            for table in exclude:
+                copy.execute(f"DELETE FROM {table}")
+            copy.commit()
             if copy.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise RuntimeError("The backup failed SQLite's integrity check")
         # NamedTemporaryFile removes the original name at context exit.
         os.link(staging, target)
     print(f"SQLite backup: {target}")
+
+
+data = Path(os.environ["HITRADAR_DATA_DIR"])
+stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+for name, suffix, exclude in (
+    ("push.sqlite3", "", ()),
+    ("auth.sqlite3", "-auth", ("sessions", "challenges", "setup_limit")),
+):
+    source = data / name
+    if source.is_file():
+        backup(source, data / "backups" / f"pre-update-{stamp}{suffix}.sqlite3", exclude)
