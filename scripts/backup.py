@@ -32,6 +32,7 @@ stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
 for name, suffix, exclude in (
     ("push.sqlite3", "", ()),
     ("auth.sqlite3", "-auth", ("sessions", "challenges", "setup_limit")),
+    ("charts.sqlite3", "-charts", ()),
 ):
     source = data / name
     if source.is_file():

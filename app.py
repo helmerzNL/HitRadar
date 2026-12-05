@@ -19,11 +19,13 @@ from pywebpush import WebPushException, webpush
 from quart import Quart, abort, jsonify, render_template, request, send_from_directory
 
 from auth import Auth
+from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, parse_file
 from updates import ReleaseCheck
 
 ROOT = Path(__file__).resolve().parent
 VERSION = (ROOT / "VERSION").read_text().strip()
 MESSAGES = json.loads((ROOT / "messages.json").read_text(encoding="utf-8"))
+CHART_MESSAGES = json.loads((ROOT / "chart_messages.json").read_text(encoding="utf-8"))
 PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
 
@@ -100,7 +102,7 @@ def deliver_test(subscription, private_key, subject, text):
 
 def create_app():
     app = Quart(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 8192
+    app.config.update(MAX_CONTENT_LENGTH=FILE_LIMIT + 16 * 1024, MAX_FORM_PARTS=5)
     origin = os.environ.get("HITRADAR_ORIGIN", "http://localhost:7272").rstrip("/")
     parsed_origin = urlsplit(origin)
     if parsed_origin.hostname:
@@ -128,6 +130,8 @@ def create_app():
         data / "auth.sqlite3", origin, parsed_origin.hostname, os.environ.get("HITRADAR_SETUP_CODE", "")
     )
     auth.register_routes(app)
+    charts = Charts(data / "charts.sqlite3")
+    import_lock = asyncio.Semaphore(1)
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
         raise RuntimeError("Set DATA_PATH to an absolute folder on the Linux Docker host.")
@@ -158,6 +162,22 @@ def create_app():
                 f"Data directory {data} is not writable by HitRadar. Check ownership on the Docker host."
             )
         await asyncio.to_thread(auth.initialize)
+        await asyncio.to_thread(charts.initialize)
+
+    @app.before_request
+    async def limit_small_posts():
+        if (
+            request.method == "POST"
+            and request.path.startswith(("/api/auth/", "/api/push/"))
+            and ((request.content_length or 0) > 8192 or len(await request.get_data()) > 8192)
+        ):
+            abort(413)
+
+    @app.after_request
+    async def prevent_chart_cache(response):
+        if request.path.startswith("/api/charts"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.after_request
     async def security_headers(response):
@@ -188,10 +208,53 @@ def create_app():
             locale=locale,
             messages=MESSAGES[locale],
             public_key=public_key,
+            charts=CHART_MESSAGES[locale],
             version=VERSION,
             beta=beta,
             build=build,
         )
+
+    @app.get("/api/charts")
+    async def chart_editions():
+        if not await auth.signed_in():
+            abort(401)
+        return jsonify(await asyncio.to_thread(charts.editions))
+
+    @app.get("/api/charts/<edition>/entries")
+    async def chart_entries(edition):
+        if not await auth.signed_in():
+            abort(401)
+        after = request.args.get("after", "0")
+        query = request.args.get("q", "")
+        if (
+            not re.fullmatch(r"[a-f0-9]{32}", edition)
+            or not re.fullmatch(r"[0-9]{1,6}", after)
+            or len(query) > 100
+        ):
+            abort(400)
+        return jsonify(await asyncio.to_thread(charts.entries, edition, query, int(after)))
+
+    @app.post("/api/charts/import/<any(preview,save):action>")
+    async def chart_import(action):
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        if not await auth.signed_in():
+            abort(401)
+        files = await request.files
+        upload = files.get("file")
+        if not upload or not upload.filename or len(files.getlist("file")) != 1:
+            return jsonify(error="format"), 400
+        try:
+            fields = edition_fields(await request.form)
+            async with import_lock:
+                content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
+                rows = await asyncio.to_thread(parse_file, upload.filename, content)
+            if action == "save":
+                edition = await asyncio.to_thread(charts.save, *fields, rows)
+                return jsonify(edition=edition, count=len(rows))
+        except ImportProblem as error:
+            return jsonify(error=str(error), row=error.row), 400
+        return jsonify(rows=rows[:20], count=len(rows))
 
     @app.get("/healthz")
     async def health():

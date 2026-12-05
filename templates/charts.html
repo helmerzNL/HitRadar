@@ -1,0 +1,39 @@
+<section id="chart-import" aria-labelledby="chart-import-title">
+  <h2 id="chart-import-title">{{ charts.import }}</h2>
+  <p>{{ charts.help }}</p>
+  <label id="chart-drop" for="chart-files">{{ charts.choose }}</label>
+  <input id="chart-files" type="file" accept=".csv,.xls,.pdf" multiple>
+  <p id="chart-queue-status" role="status"></p>
+  <div id="chart-queue"></div>
+  <template id="chart-file-template">
+    <form class="chart-file">
+      <h3></h3>
+      <label>{{ charts.chart }} <input name="chart" required maxlength="100" list="chart-names"></label>
+      <label>{{ charts.year }} <input name="year" type="number" min="1900" max="9999" required></label>
+      <label>{{ charts.week }} <input name="week" type="number" min="1" max="53"></label>
+      <div>
+        <button type="submit">{{ charts.preview }}</button>
+        <button type="button" class="chart-save" hidden>{{ charts.save }}</button>
+        <button type="button" class="chart-remove">{{ charts.remove }}</button>
+      </div>
+      <p class="chart-result" role="status"></p>
+      <div class="chart-preview"></div>
+    </form>
+  </template>
+  <datalist id="chart-names"></datalist>
+</section>
+<section id="chart-library" aria-labelledby="chart-library-title">
+  <h2 id="chart-library-title">{{ charts.library }}</h2>
+  <label>{{ charts.edition }} <select id="chart-edition"></select></label>
+  <form id="chart-search-form">
+    <label>{{ charts.search }} <input id="chart-search" type="search" maxlength="100"></label>
+    <button type="submit">{{ charts.find }}</button>
+  </form>
+  <p id="chart-library-status" role="status"></p>
+  <div id="chart-entries"></div>
+  <button id="chart-next" type="button" hidden>{{ charts.more }}</button>
+</section>
+<div id="chart-copy" hidden
+  {% for name in ('position', 'artist', 'title', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results') %}
+    data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
+  {% endfor %}></div>

@@ -10,6 +10,7 @@
   <title>HitRadar{% if beta %} beta{% endif %}</title>
   <script src="/static/theme.js"></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/charts.js" defer></script>
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}">
   <main>
@@ -27,6 +28,7 @@
       <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
       {% endfor %}
     </nav>
+    {% include "charts.html" %}
     <section>
       <h2>{{ messages.install }}</h2>
       <p>{{ messages.install_help }}</p>

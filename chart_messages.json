@@ -1,0 +1,80 @@
+{
+  "en": {
+    "import": "Import charts", "help": "Add up to 20 PDF, XLS or CSV files at once (4 MiB each). Check each preview before saving.",
+    "choose": "Drop files here or choose files", "chart": "Chart name", "year": "Year", "week": "Week (optional)",
+    "preview": "Preview", "save": "Import", "remove": "Remove", "library": "Chart editions", "edition": "Edition",
+    "search": "Artist or title", "find": "Search", "more": "Show more", "position": "Position", "artist": "Artist", "title": "Title",
+    "count": "{n} entries ready; preview shows up to 20.", "saved": "{n} entries imported.",
+    "empty": "No entries found.", "failure": "The request failed. Try again.", "format": "Select a PDF, XLS or CSV file.",
+    "size": "The file exceeds 4 MiB.", "header": "Expected columns for position, artist and title.",
+    "row": "Invalid entry in row {n}.", "duplicate": "Duplicate position in row {n}.", "edition_error": "Enter a chart name and a valid year and week.",
+    "too_many": "The file exceeds 10,000 entries.", "unreadable": "This file could not be read.",
+    "pdf_layout": "Use a text PDF with recognized column headings. Scanned PDFs are not supported.",
+    "queue_full": "At most 20 files can be queued.", "no_results": "No entries to display."
+  },
+  "nl": {
+    "import": "Hitlijsten importeren", "help": "Voeg tot 20 PDF-, XLS- of CSV-bestanden tegelijk toe (4 MiB per bestand). Controleer elk voorbeeld voor het opslaan.",
+    "choose": "Sleep bestanden hierheen of kies bestanden", "chart": "Naam hitlijst", "year": "Jaar", "week": "Week (optioneel)",
+    "preview": "Voorbeeld", "save": "Importeren", "remove": "Verwijderen", "library": "Hitlijst­edities", "edition": "Editie",
+    "search": "Artiest of titel", "find": "Zoeken", "more": "Meer tonen", "position": "Positie", "artist": "Artiest", "title": "Titel",
+    "count": "{n} noteringen klaar; het voorbeeld toont er maximaal 20.", "saved": "{n} noteringen geïmporteerd.",
+    "empty": "Geen noteringen gevonden.", "failure": "De aanvraag is mislukt. Probeer het opnieuw.", "format": "Kies een PDF-, XLS- of CSV-bestand.",
+    "size": "Het bestand is groter dan 4 MiB.", "header": "Kolommen voor positie, artiest en titel ontbreken.",
+    "row": "Ongeldige notering op rij {n}.", "duplicate": "Dubbele positie op rij {n}.", "edition_error": "Vul een hitlijstnaam en een geldig jaar en weeknummer in.",
+    "too_many": "Het bestand bevat meer dan 10.000 noteringen.", "unreadable": "Dit bestand kon niet worden gelezen.",
+    "pdf_layout": "Gebruik een tekst-PDF met herkenbare kolomkoppen. Gescande PDF’s worden niet ondersteund.",
+    "queue_full": "Er passen maximaal 20 bestanden in de wachtrij.", "no_results": "Geen noteringen om te tonen."
+  },
+  "it": {
+    "import": "Importa classifiche", "help": "Aggiungi fino a 20 file PDF, XLS o CSV (4 MiB ciascuno). Controlla ogni anteprima prima di salvare.",
+    "choose": "Trascina o seleziona i file", "chart": "Nome della classifica", "year": "Anno", "week": "Settimana (facoltativa)",
+    "preview": "Anteprima", "save": "Importa", "remove": "Rimuovi", "library": "Edizioni", "edition": "Edizione",
+    "search": "Artista o titolo", "find": "Cerca", "more": "Mostra altro", "position": "Posizione", "artist": "Artista", "title": "Titolo",
+    "count": "{n} voci pronte; l’anteprima ne mostra fino a 20.", "saved": "{n} voci importate.",
+    "empty": "Nessuna voce trovata.", "failure": "Richiesta non riuscita. Riprova.", "format": "Seleziona un file PDF, XLS o CSV.",
+    "size": "Il file supera 4 MiB.", "header": "Servono colonne per posizione, artista e titolo.",
+    "row": "Voce non valida alla riga {n}.", "duplicate": "Posizione duplicata alla riga {n}.", "edition_error": "Inserisci nome, anno e settimana validi.",
+    "too_many": "Il file supera 10.000 voci.", "unreadable": "Impossibile leggere il file.",
+    "pdf_layout": "Usa un PDF di testo con intestazioni riconoscibili. Le scansioni non sono supportate.",
+    "queue_full": "La coda può contenere al massimo 20 file.", "no_results": "Nessuna voce da mostrare."
+  },
+  "fr": {
+    "import": "Importer des classements", "help": "Ajoutez jusqu’à 20 fichiers PDF, XLS ou CSV (4 Mio chacun). Vérifiez chaque aperçu avant d’enregistrer.",
+    "choose": "Déposez ou sélectionnez vos fichiers", "chart": "Nom du classement", "year": "Année", "week": "Semaine (facultative)",
+    "preview": "Aperçu", "save": "Importer", "remove": "Retirer", "library": "Éditions", "edition": "Édition",
+    "search": "Artiste ou titre", "find": "Rechercher", "more": "Afficher plus", "position": "Position", "artist": "Artiste", "title": "Titre",
+    "count": "{n} entrées prêtes ; l’aperçu en affiche 20 au plus.", "saved": "{n} entrées importées.",
+    "empty": "Aucune entrée trouvée.", "failure": "La requête a échoué. Réessayez.", "format": "Sélectionnez un fichier PDF, XLS ou CSV.",
+    "size": "Le fichier dépasse 4 Mio.", "header": "Colonnes position, artiste et titre attendues.",
+    "row": "Entrée non valide à la ligne {n}.", "duplicate": "Position en double à la ligne {n}.", "edition_error": "Saisissez un nom, une année et une semaine valides.",
+    "too_many": "Le fichier dépasse 10 000 entrées.", "unreadable": "Impossible de lire ce fichier.",
+    "pdf_layout": "Utilisez un PDF texte avec des en-têtes reconnaissables. Les fichiers numérisés ne sont pas pris en charge.",
+    "queue_full": "La file est limitée à 20 fichiers.", "no_results": "Aucune entrée à afficher."
+  },
+  "de": {
+    "import": "Charts importieren", "help": "Füge bis zu 20 PDF-, XLS- oder CSV-Dateien hinzu (je 4 MiB). Prüfe jede Vorschau vor dem Speichern.",
+    "choose": "Dateien hier ablegen oder auswählen", "chart": "Name der Chartliste", "year": "Jahr", "week": "Woche (optional)",
+    "preview": "Vorschau", "save": "Importieren", "remove": "Entfernen", "library": "Chartausgaben", "edition": "Ausgabe",
+    "search": "Interpret oder Titel", "find": "Suchen", "more": "Mehr anzeigen", "position": "Platz", "artist": "Interpret", "title": "Titel",
+    "count": "{n} Einträge bereit; die Vorschau zeigt bis zu 20.", "saved": "{n} Einträge importiert.",
+    "empty": "Keine Einträge gefunden.", "failure": "Anfrage fehlgeschlagen. Versuche es erneut.", "format": "Wähle eine PDF-, XLS- oder CSV-Datei.",
+    "size": "Die Datei ist größer als 4 MiB.", "header": "Spalten für Platz, Interpret und Titel erwartet.",
+    "row": "Ungültiger Eintrag in Zeile {n}.", "duplicate": "Doppelter Platz in Zeile {n}.", "edition_error": "Gib einen Namen sowie ein gültiges Jahr und eine gültige Woche an.",
+    "too_many": "Die Datei enthält mehr als 10.000 Einträge.", "unreadable": "Die Datei konnte nicht gelesen werden.",
+    "pdf_layout": "Nutze eine Text-PDF mit erkennbaren Spaltenüberschriften. Scans werden nicht unterstützt.",
+    "queue_full": "Es können höchstens 20 Dateien vorgemerkt werden.", "no_results": "Keine Einträge zum Anzeigen."
+  },
+  "es": {
+    "import": "Importar listas", "help": "Añade hasta 20 archivos PDF, XLS o CSV (4 MiB por archivo). Revisa cada vista previa antes de guardar.",
+    "choose": "Suelta o selecciona archivos", "chart": "Nombre de la lista", "year": "Año", "week": "Semana (opcional)",
+    "preview": "Vista previa", "save": "Importar", "remove": "Quitar", "library": "Ediciones", "edition": "Edición",
+    "search": "Artista o título", "find": "Buscar", "more": "Mostrar más", "position": "Posición", "artist": "Artista", "title": "Título",
+    "count": "{n} entradas listas; se muestran hasta 20.", "saved": "{n} entradas importadas.",
+    "empty": "No se encontraron entradas.", "failure": "La solicitud falló. Inténtalo de nuevo.", "format": "Selecciona un archivo PDF, XLS o CSV.",
+    "size": "El archivo supera 4 MiB.", "header": "Se esperan columnas de posición, artista y título.",
+    "row": "Entrada no válida en la fila {n}.", "duplicate": "Posición duplicada en la fila {n}.", "edition_error": "Introduce un nombre, un año y una semana válidos.",
+    "too_many": "El archivo supera las 10.000 entradas.", "unreadable": "No se pudo leer este archivo.",
+    "pdf_layout": "Usa un PDF de texto con encabezados reconocibles. No se admiten documentos escaneados.",
+    "queue_full": "La cola admite hasta 20 archivos.", "no_results": "No hay entradas para mostrar."
+  }
+}
