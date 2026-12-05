@@ -56,7 +56,10 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **One library** – every track appears once, with all of its chart entries. Search by artist or title and filter by
   chart, years and weeks.
 - **Chart overview** – logos, edition counts, imported periods and countries on a separate Charts page.
-  Select a chart to view all its editions. Filter by country when charts from multiple countries are present.
+  Select a tile to filter tracks by that chart. **View editions** opens cards with the chart date or week/year
+  and the top five, with separate track and artist links.
+  Multi-year weekly charts have a year filter; pages contain up to 12 editions.
+  Filter by country when charts from multiple countries are present.
   The owner can edit display names, descriptions, countries and logos, or delete a chart with all its editions
   after an extra confirmation.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.

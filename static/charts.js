@@ -12,6 +12,7 @@
   let cursor = null;
   let revision = 0;
   let editions = [];
+  let initialFilters = true;
   let timer;
   const imports = new Map();
   const uploadFiles = new Map();
@@ -349,6 +350,19 @@
       chart.replaceChildren(chart.options[0], ...Array.from(options, ([id, name]) => new Option(name, id)));
       const requested = selected || new URLSearchParams(location.search).get("chart");
       if (options.has(requested)) chart.value = requested;
+    }
+    if (search && initialFilters) {
+      const requested = new URLSearchParams(location.search);
+      for (const [name, minimum, maximum] of [
+        ["year_from", 1900, 9999], ["year_to", 1900, 9999],
+        ["week_from", 1, 53], ["week_to", 1, 53],
+      ]) {
+        const value = requested.get(name);
+        if (/^\d{1,4}$/.test(value || "") && Number(value) >= minimum && Number(value) <= maximum) {
+          search.elements[name].value = value;
+        }
+      }
+      initialFilters = false;
     }
     el("chart-names")?.replaceChildren(
       ...Array.from(new Set(editions.map((row) => row.import_name)), (name) => new Option(name)),
