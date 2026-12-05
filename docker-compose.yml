@@ -43,5 +43,5 @@ services:
       HITRADAR_VAPID_PRIVATE_KEY: ${HITRADAR_VAPID_PRIVATE_KEY:-}
       HITRADAR_VAPID_SUBJECT: ${HITRADAR_VAPID_SUBJECT:-}
     ports:
-      - "127.0.0.1:${WEB_PORT:-7272}:7272"
+      - "0.0.0.0:${WEB_PORT:-7272}:7272"
     volumes: *hitradar-data
