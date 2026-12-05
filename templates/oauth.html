@@ -14,6 +14,7 @@
       <p role="alert">{{ mcp_copy.invalid }}</p>
       {% else %}
       <p><strong>{{ client_name }}</strong> — {{ mcp_copy.as_user }} <strong>{{ account.name }}</strong></p>
+      <p class="oauth-return">{{ mcp_copy.callback }} <strong>{{ redirect_uri }}</strong></p>
       <p>{{ mcp_copy.access }}</p>
       <p>{{ mcp_copy.limits }}</p>
       <p>{{ mcp_copy.revoke_help }}</p>

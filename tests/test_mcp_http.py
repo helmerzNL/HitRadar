@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
+from quart.testing import QuartClient
+from werkzeug.datastructures import Headers
 
 import app
 from auth import digest
@@ -26,12 +28,21 @@ VERIFIER = "a" * 43
 CHALLENGE = base64.urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).decode().rstrip("=")
 
 
+class MCPClient(QuartClient):
+    async def open(self, path, *, headers=None, **kwargs):
+        headers = Headers(headers)
+        headers.setdefault("Host", self.app.config["MCP_TEST_HOST"])
+        return await super().open(path, headers=headers, **kwargs)
+
+
 async def installation(monkeypatch, tmp_path, *, owner=True):
     monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("HITRADAR_ORIGIN", ORIGIN)
     monkeypatch.setenv("HITRADAR_MCP_ENABLED", "true")
-    monkeypatch.setenv("HITRADAR_MCP_ORIGINS", "http://127.0.0.1:6274")
+    monkeypatch.delenv("HITRADAR_MCP_ORIGINS", raising=False)
     instance = app.create_app()
+    instance.config["MCP_TEST_HOST"] = urlsplit(ORIGIN).netloc
+    instance.test_client_class = MCPClient
     await instance.startup()
     client = instance.test_client(use_cookies=False)
     cookies = {}
@@ -54,16 +65,17 @@ async def installation(monkeypatch, tmp_path, *, owner=True):
     return instance, client, cookies
 
 
-async def authorization(client):
+async def authorization(client, *, headers=None, redirect_uri="https://assistant.example/callback"):
     registered = await client.post(
         "/oauth/register",
-        json={"client_name": "Test <assistant>", "redirect_uris": ["https://assistant.example/callback"]},
+        json={"client_name": "Test <assistant>", "redirect_uris": [redirect_uri]},
+        headers=headers,
     )
     assert registered.status_code == 201
     client_id = (await registered.get_json())["client_id"]
     params = {
         "client_id": client_id,
-        "redirect_uri": "https://assistant.example/callback",
+        "redirect_uri": redirect_uri,
         "response_type": "code",
         "code_challenge_method": "S256",
         "code_challenge": CHALLENGE,
@@ -74,12 +86,13 @@ async def authorization(client):
     return client_id, params, "/oauth/authorize?" + urlencode(params)
 
 
-async def grant(client, cookies):
-    client_id, params, url = await authorization(client)
+async def grant(client, cookies, *, headers=None, registered=None):
+    client_id, params, url = registered or await authorization(client, headers=headers)
     page = await client.get(url, headers=cookies["member"])
     assert page.status_code == 200
     markup = await page.get_data(as_text=True)
     assert "Test &lt;assistant&gt;" in markup
+    assert html.escape(params["redirect_uri"]) in markup
     signed = html.unescape(re.search(r'name="consent" value="([^"]+)"', markup)[1])
     approved = await client.post(
         "/oauth/authorize", form={"consent": signed, "decision": "allow"}, headers=cookies["member"]
@@ -98,6 +111,7 @@ async def grant(client, cookies):
             "code_verifier": VERIFIER,
             "resource": params["resource"],
         },
+        headers=headers,
     )
     assert response.status_code == 200
     tokens = await response.get_json()
@@ -121,12 +135,12 @@ def test_discovery_auth_origin_cors_and_limits(monkeypatch, tmp_path):
         assert missing.status_code == 401
         assert 'resource_metadata="' + ORIGIN in missing.headers["WWW-Authenticate"]
         assert missing.headers["Cache-Control"] == "no-store"
-        allowed = {"Origin": "http://127.0.0.1:6274"}
+        allowed = {"Origin": "https://claude.ai"}
         preflight = await client.options("/mcp", headers=allowed)
         assert preflight.status_code == 204
         assert preflight.headers["Access-Control-Allow-Origin"] == allowed["Origin"]
         assert "Access-Control-Allow-Credentials" not in preflight.headers
-        assert (await client.options("/mcp", headers={"Origin": "https://evil.example"})).status_code == 403
+        assert (await client.options("/mcp", headers={"Origin": "http://evil.example"})).status_code == 403
         assert (
             "Access-Control-Allow-Origin" not in (await client.get("/api/version", headers=allowed)).headers
         )
@@ -156,6 +170,7 @@ def test_consent_login_return_integrity_and_user_binding(monkeypatch, tmp_path):
             (cookies["member"], signed[:-1] + ("a" if signed[-1] != "a" else "b"), 400),
             (cookies["owner"], signed, 400),
             ({**cookies["member"], "Origin": "https://evil.example"}, signed, 403),
+            ({key: value for key, value in cookies["member"].items() if key != "Origin"}, signed, 403),
             ({}, signed, 401),
         ):
             response = await client.post(
@@ -166,6 +181,221 @@ def test_consent_login_return_integrity_and_user_binding(monkeypatch, tmp_path):
             "/oauth/authorize", form={"consent": signed, "decision": "deny"}, headers=cookies["member"]
         )
         assert parse_qs(urlsplit(denied.headers["Location"]).query)["error"] == ["access_denied"]
+
+    asyncio.run(check())
+
+
+def test_remote_origins_host_pinning_and_cookie_separation(monkeypatch, tmp_path):
+    async def check():
+        _, client, cookies = await installation(monkeypatch, tmp_path)
+        for origin in ("https://claude.ai", "https://browser-assistant.example:8443"):
+            headers = {"Origin": origin}
+            for path in (
+                "/.well-known/oauth-protected-resource/mcp",
+                "/.well-known/oauth-authorization-server",
+            ):
+                response = await client.get(path, headers=headers)
+                assert response.status_code == 200
+                assert response.headers["Access-Control-Allow-Origin"] == origin
+            missing = await client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                headers={**cookies["member"], **headers},
+            )
+            assert missing.status_code == 401
+            assert 'scope="mcp.read"' in missing.headers["WWW-Authenticate"]
+            assert missing.headers["Access-Control-Allow-Origin"] == origin
+            assert "Access-Control-Allow-Credentials" not in missing.headers
+        for origin in (
+            "null",
+            "",
+            "http://evil.example",
+            "https://user@evil.example",
+            "https://evil.example/path",
+            "https://evil.example?query",
+            "https://evil.example:65536",
+            "https://evil.example\\path",
+        ):
+            response = await client.options("/mcp", headers={"Origin": origin})
+            assert response.status_code == 403
+            assert (await response.get_json())["error"] == "invalid_origin"
+            assert "Access-Control-Allow-Origin" not in response.headers
+        bearer, _, _ = await grant(client, cookies)
+        for host in ("evil.example", "hitradar.example.com.evil", "hitradar.example.com:444"):
+            headers = {
+                **bearer,
+                "Host": host,
+                "Origin": "https://claude.ai",
+                "Forwarded": "host=hitradar.example.com;proto=https",
+                "X-Forwarded-Host": "hitradar.example.com",
+                "X-Forwarded-Proto": "https",
+            }
+            for path in ("/mcp", "/oauth/token", "/oauth/authorize"):
+                response = await client.post(path, json={}, headers=headers)
+                assert response.status_code == 403
+                assert (await response.get_json())["error"] == "invalid_host"
+                assert "Access-Control-Allow-Origin" not in response.headers
+            for path in (
+                "/.well-known/oauth-protected-resource/mcp",
+                "/.well-known/oauth-authorization-server",
+            ):
+                for origin_headers in (
+                    headers,
+                    {key: value for key, value in headers.items() if key != "Origin"},
+                ):
+                    response = await client.get(path, headers=origin_headers)
+                    assert response.status_code == 403
+                    assert (await response.get_json())["error"] == "invalid_host"
+                    assert "Access-Control-Allow-Origin" not in response.headers
+        # Reverse proxies may use HTTP internally; Host is the configured public authority.
+        assert (
+            await client.post(
+                "/mcp",
+                json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+                headers={**bearer, "Host": "HITRADAR.EXAMPLE.COM:443"},
+            )
+        ).status_code == 200
+        for path in ("/api/auth/mcp", "/api/auth/mcp/settings"):
+            response = await client.post(
+                path,
+                json={},
+                headers={
+                    **cookies["owner"],
+                    "Origin": "https://claude.ai",
+                },
+            )
+            assert response.status_code == 403
+            assert "Access-Control-Allow-Origin" not in response.headers
+
+    asyncio.run(check())
+
+
+def test_local_deployment_keeps_explicit_browser_origins(monkeypatch, tmp_path):
+    async def check():
+        previous, _, _ = await installation(monkeypatch, tmp_path)
+        await previous.shutdown()
+        monkeypatch.setenv("HITRADAR_ORIGIN", "http://localhost:7272")
+        monkeypatch.setenv("HITRADAR_MCP_ORIGINS", "http://127.0.0.1:6274")
+        instance = app.create_app()
+        instance.config["MCP_TEST_HOST"] = "localhost:7272"
+        instance.test_client_class = MCPClient
+        await instance.startup()
+        client = instance.test_client(use_cookies=False)
+        for origin in ("http://localhost:7272", "http://127.0.0.1:6274"):
+            response = await client.options("/mcp", headers={"Origin": origin})
+            assert response.status_code == 204
+            assert response.headers["Access-Control-Allow-Origin"] == origin
+        for origin in ("https://evil.example", "http://127.0.0.1:9999", "http://evil.example"):
+            assert (await client.options("/mcp", headers={"Origin": origin})).status_code == 403
+        assert (await client.post("/mcp", json={})).status_code == 401
+        assert (await client.post("/mcp", json={}, headers={"Host": "evil.example:7272"})).status_code == 403
+
+    asyncio.run(check())
+
+
+def test_simultaneous_grants_refresh_and_individual_revocation(monkeypatch, tmp_path):
+    async def check():
+        _, client, cookies = await installation(monkeypatch, tmp_path)
+        remote = {"Origin": "https://claude.ai"}
+        hosted = await authorization(
+            client,
+            headers=remote,
+            redirect_uri="https://claude.ai/api/mcp/auth_callback",
+        )
+        native = await authorization(client, redirect_uri="http://localhost/callback")
+        client_id, params, _ = native
+        params["redirect_uri"] = "http://localhost:3118/callback"
+        native = (client_id, params, "/oauth/authorize?" + urlencode(params))
+        grants, families = [], []
+        for registration, headers in ((hosted, remote), (hosted, remote), (native, None)):
+            bearer, tokens, _ = await grant(client, cookies, headers=headers, registered=registration)
+            grants.append((bearer, tokens, registration[0]))
+            apps = (await (await client.get("/api/auth/mcp", headers=cookies["member"])).get_json())["apps"]
+            families.append(next(row["id"] for row in apps if row["id"] not in families))
+        assert len({tokens["access_token"] for _, tokens, _ in grants}) == 3
+        assert len({tokens["refresh_token"] for _, tokens, _ in grants}) == 3
+        message = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "Local compatibility check", "version": "1"},
+            },
+        }
+        responses = await asyncio.gather(
+            *(client.post("/mcp", json=message, headers={**bearer, **remote}) for bearer, _, _ in grants)
+        )
+        for response in responses:
+            assert response.status_code == 200
+            result = (await response.get_json())["result"]
+            assert result["protocolVersion"] == "2025-11-25"
+            assert result["capabilities"] == {"tools": {"listChanged": False}}
+        rotated = await client.post(
+            "/oauth/token",
+            form={
+                "grant_type": "refresh_token",
+                "client_id": grants[0][2],
+                "refresh_token": grants[0][1]["refresh_token"],
+                "resource": ORIGIN + "/mcp",
+            },
+            headers=remote,
+        )
+        assert rotated.status_code == 200
+        rotated_tokens = await rotated.get_json()
+        assert rotated_tokens["refresh_token"] != grants[0][1]["refresh_token"]
+        assert (
+            await client.post(f"/api/auth/mcp/apps/{families[1]}/remove", json={}, headers=cookies["owner"])
+        ).status_code == 404
+        assert (
+            await client.post(
+                f"/api/auth/mcp/apps/{families[1]}/remove", json={}, headers={**cookies["member"], **remote}
+            )
+        ).status_code == 403
+        assert (
+            await client.post(
+                "/oauth/revoke",
+                form={
+                    "token": rotated_tokens["refresh_token"],
+                    "client_id": grants[0][2],
+                },
+                headers=remote,
+            )
+        ).status_code == 200
+        for token in (grants[0][1]["access_token"], rotated_tokens["access_token"]):
+            assert (
+                await client.post(
+                    "/mcp",
+                    json=message,
+                    headers={
+                        "Authorization": "Bearer " + token,
+                        **remote,
+                    },
+                )
+            ).status_code == 401
+        assert (
+            await client.post(f"/api/auth/mcp/apps/{families[1]}/remove", json={}, headers=cookies["member"])
+        ).status_code == 200
+        assert (await client.post("/mcp", json=message, headers=grants[1][0])).status_code == 401
+        assert (await client.post("/mcp", json=message, headers=grants[2][0])).status_code == 200
+        for index in (0, 1):
+            denied = await client.post(
+                "/oauth/token",
+                form={
+                    "grant_type": "refresh_token",
+                    "client_id": grants[index][2],
+                    "refresh_token": rotated_tokens["refresh_token"]
+                    if index == 0
+                    else grants[index][1]["refresh_token"],
+                },
+                headers=remote,
+            )
+            assert denied.status_code == 400
+            assert (await denied.get_json())["error"] == "invalid_grant"
+        own = (await (await client.get("/api/auth/mcp", headers=cookies["member"])).get_json())["apps"]
+        assert [row["id"] for row in own] == [families[2]]
+        assert (await (await client.get("/api/auth/mcp", headers=cookies["owner"])).get_json())["apps"] == []
 
     asyncio.run(check())
 
@@ -319,7 +549,10 @@ async function check(owner) {
   fetch:async(path,options)=>{
     if (first) { first=false; await ready; }
     if (fail || (failRead && options?.method!=="POST")) return {ok:false,status:503};
-    if (path.endsWith("/remove")) { removals++; data.apps=[]; }
+    if (path.endsWith("/remove")) {
+      removals++;
+      data.apps=data.apps.filter(app=>path!==`/api/auth/mcp/apps/${encodeURIComponent(app.id)}/remove`);
+    }
     if (path.endsWith("/settings")) { settings++; data.enabled=JSON.parse(options.body).enabled; }
     return {ok:true,json:async()=>structuredClone(data)};
   }};
@@ -349,8 +582,11 @@ async function check(owner) {
     await ids["mcp-retry"].events.click(); visible(false);
     assert.equal(ids["mcp-status"].textContent,state.message);
   }
-  Object.assign(data,{enabled:true,available:true,apps:[{id:"abc/def",name:"<Assistant>"}]});
+  Object.assign(data,{enabled:true,available:true,apps:[
+    {id:"abc/def",name:"<Assistant>"},{id:"second",name:"<Assistant>"}
+  ]});
   await ids["mcp-retry"].events.click(); visible(true);
+  assert.equal(ids["mcp-connections"].children.length,2);
   let revoke=ids["mcp-connections"].children[0].children[1].children[0];
   await revoke.events.click(); assert.equal(removals,0);
   confirm=true; fail=true;
@@ -359,6 +595,10 @@ async function check(owner) {
   assert.equal(revoke.disabled,false);
   fail=false;
   await revoke.events.click(); assert.equal(removals,1);
+  assert.equal(ids["mcp-connections"].children.length,1);
+  assert.equal(data.apps[0].id,"second");
+  revoke=ids["mcp-connections"].children[0].children[1].children[0];
+  await revoke.events.click(); assert.equal(removals,2);
   assert.equal(ids["mcp-connections"].children[0].textContent,"Empty");
   assert.equal(ids["mcp-connections-status"].textContent,"Revoked");
   fail=true; await ids["mcp-retry"].events.click(); visible(false);

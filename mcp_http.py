@@ -11,7 +11,7 @@ from quart import Response, abort, jsonify, redirect, render_template, request
 
 from backups import finish_thread
 from mcp import PROTOCOL_VERSIONS, TOOLS, dispatch
-from oauth import OAuth, OAuthError
+from oauth import OAuth, OAuthError, valid_redirect_uri
 
 MESSAGES = json.loads(Path(__file__).with_name("mcp_messages.json").read_text(encoding="utf-8"))
 BODY_LIMIT = 64 * 1024
@@ -24,6 +24,18 @@ PUBLIC_PATHS = {
     "/.well-known/oauth-protected-resource/mcp",
     "/.well-known/oauth-authorization-server",
 }
+
+
+def valid_origin(origin):
+    if not valid_redirect_uri(origin):
+        return False
+    parsed = urlsplit(origin)
+    return parsed.scheme in {"https", "http"} and not (parsed.path or parsed.query or parsed.fragment)
+
+
+def authority(origin):
+    parsed = urlsplit(origin)
+    return parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80)
 
 
 def locale():
@@ -64,21 +76,16 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         origin = origin.strip().rstrip("/")
         if not origin:
             continue
-        parsed = urlsplit(origin)
-        if (
-            not parsed.hostname
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.path
-            or parsed.query
-            or parsed.fragment
-            or not (
-                parsed.scheme == "https"
-                or (parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1", "::1"})
-            )
-        ):
+        if not valid_origin(origin):
             raise RuntimeError("HITRADAR_MCP_ORIGINS must contain HTTPS origins or HTTP loopback origins.")
         allowed_origins.add(origin)
+
+    def origin_allowed(origin):
+        # Public HTTPS clients use their own bearer grants, never ambient web cookies.
+        # Local installations keep an exact allowlist instead of opening LAN access.
+        return origin in allowed_origins or (
+            auth.secure and valid_origin(origin) and urlsplit(origin).scheme == "https"
+        )
 
     @app.before_request
     async def mcp_guard():
@@ -86,10 +93,18 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
             return
         if not await finish_thread(auth.owner) or not (await finish_thread(store.status))["enabled"]:
             return jsonify(error="mcp_disabled"), 404
+        # Pin the destination authority as well as checking Origin. Never derive it
+        # from Forwarded headers: a rebinding hostname must not reach this service.
+        target = f"{urlsplit(auth.origin).scheme}://{request.host}"
+        if not valid_origin(target) or authority(target) != authority(auth.origin):
+            return jsonify(error="invalid_host", error_description="Use the configured HitRadar host."), 403
         if request.path in PUBLIC_PATHS:
             origin = request.headers.get("Origin")
-            if origin is not None and origin not in allowed_origins:
-                abort(403)
+            if origin is not None and not origin_allowed(origin):
+                return jsonify(
+                    error="invalid_origin",
+                    error_description="Use an HTTPS client origin or a configured local browser origin.",
+                ), 403
         if request.method == "POST" and (
             (request.content_length or 0) > BODY_LIMIT or len(await request.get_data()) > BODY_LIMIT
         ):
@@ -105,7 +120,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         if request.path in PUBLIC_PATHS:
             origin = request.headers.get("Origin")
             response.headers.add("Vary", "Origin")
-            if origin in allowed_origins:
+            if response.status_code != 403 and origin is not None and origin_allowed(origin):
                 response.headers["Access-Control-Allow-Origin"] = origin
                 response.headers["Access-Control-Allow-Headers"] = (
                     "Authorization, Content-Type, MCP-Protocol-Version, MCP-Session-Id"
@@ -190,12 +205,13 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
                 mcp_copy=copy,
                 account=account,
                 client_name=params["client_name"],
+                redirect_uri=params["redirect_uri"],
                 consent=consent,
                 asset_version=asset_version,
             )
         if not account:
             abort(401)
-        if request.headers.get("Origin") not in {None, auth.origin}:
+        if request.headers.get("Origin") != auth.origin:
             abort(403)
         form = await request.form
         if any(len(form.getlist(key)) != 1 for key in form):
@@ -242,6 +258,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
             response.status_code = 401
             response.headers["WWW-Authenticate"] = (
                 f'Bearer resource_metadata="{auth.origin}/.well-known/oauth-protected-resource/mcp"'
+                + ', scope="mcp.read"'
                 + (', error="invalid_token"' if authorization else "")
             )
             return response
