@@ -1,0 +1,438 @@
+import csv
+import io
+import json
+import re
+import sqlite3
+import unicodedata
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+from uuid import uuid4
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile, ZipFile
+
+import xlrd
+from defusedxml.common import DefusedXmlException
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
+
+FILE_LIMIT = 4 * 1024 * 1024
+ROW_LIMIT = 10_000
+PAGE_SIZE = 50
+ALIASES = (
+    {"position", "positie", "notering", "rank", "pos", "plaats", "posizione", "rang", "platz", "posición"},
+    {
+        "artist",
+        "artiest",
+        "artiesten",
+        "artiestnaam",
+        "uitvoerende",
+        "performer",
+        "artista",
+        "artiste",
+        "interpret",
+    },
+    {"title", "titel", "track", "nummer", "song", "titolo", "titre", "título"},
+)
+
+
+class ImportProblem(ValueError):
+    def __init__(self, code, row=None):
+        super().__init__(code)
+        self.row = row
+
+
+def key(text):
+    return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def spreadsheet(data, suffix):
+    if suffix == ".xlsx":
+        stream = io.BytesIO(data)
+        with ZipFile(stream) as archive:
+            parts = archive.infolist()
+            if len(parts) > 1024 or sum(part.file_size for part in parts) > 64 * 1024 * 1024:
+                raise ImportProblem("size")
+        stream.seek(0)
+        book = load_workbook(stream, read_only=True, data_only=True, keep_links=False)
+        try:
+            if not book.worksheets:
+                raise ImportProblem("empty")
+            sheet = book.worksheets[0]
+            sheet.reset_dimensions()
+            for index, row in enumerate(sheet.iter_rows(max_col=128, values_only=True)):
+                if index > ROW_LIMIT:
+                    raise ImportProblem("too_many")
+                yield ["" if value is None else value for value in row]
+        finally:
+            book.close()
+        return
+    if suffix == ".xls":
+        book = xlrd.open_workbook(file_contents=data, on_demand=True)
+        try:
+            sheet = book.sheet_by_index(0)
+            for index in range(sheet.nrows):
+                yield sheet.row_values(index)
+        finally:
+            book.release_resources()
+        return
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1252")
+    first = next((line for line in text.splitlines() if line.strip()), "")
+    separator = max((",", ";", "\t"), key=first.count)
+    yield from csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
+
+
+def pdf_rows(data):
+    pdf = PdfReader(io.BytesIO(data))
+    if pdf.is_encrypted or len(pdf.pages) > 250:
+        raise ImportProblem("pdf_layout")
+    found_header = False
+    for page in pdf.pages:
+        contents = page.get_contents()
+        if contents and len(contents.get_data()) > 2 * FILE_LIMIT:
+            raise ImportProblem("pdf_layout")
+        for line in page.extract_text(extraction_mode="layout").splitlines():
+            cells = re.split(r"\s{2,}", line.strip())
+            if not found_header and all(any(key(cell) in aliases for cell in cells) for aliases in ALIASES):
+                found_header = True
+                yield cells
+            elif found_header and re.match(r"^\d+(?:\s|$)", line.strip()):
+                yield cells
+    if not found_header:
+        raise ImportProblem("pdf_layout")
+
+
+def parse_file(filename, data):
+    suffix = Path(filename).suffix.lower()
+    if suffix not in {".csv", ".xls", ".xlsx", ".pdf"}:
+        raise ImportProblem("format")
+    if len(data) > FILE_LIMIT:
+        raise ImportProblem("size")
+    rows = pdf_rows(data) if suffix == ".pdf" else spreadsheet(data, suffix)
+    result, seen = [], set()
+    try:
+        header = next((row for row in rows if any(str(value).strip() for value in row)), [])
+        indices = [
+            next((i for i, value in enumerate(header) if key(str(value)) in names), -1) for names in ALIASES
+        ]
+        if -1 in indices:
+            raise ImportProblem("header")
+        for line, row in enumerate(rows, start=2):
+            if not any(str(value).strip() for value in row):
+                continue
+            if len(result) >= ROW_LIMIT:
+                raise ImportProblem("too_many")
+            if len(row) <= max(indices):
+                raise ImportProblem("row", line)
+            rank, artist, title = (row[i] for i in indices)
+            if isinstance(rank, float) and rank.is_integer():
+                rank = int(rank)
+            rank = str(rank).strip()
+            artist, title = str(artist).strip(), str(title).strip()
+            if (
+                not re.fullmatch(r"[0-9]{1,6}", rank)
+                or not int(rank)
+                or not all(
+                    0 < len(value) <= 300 and all(char.isprintable() for char in value)
+                    for value in (artist, title)
+                )
+            ):
+                raise ImportProblem("row", line)
+            position = int(rank)
+            if position in seen:
+                raise ImportProblem("duplicate", line)
+            seen.add(position)
+            result.append({"position": position, "artist": artist, "title": title})
+    except (
+        csv.Error,
+        UnicodeError,
+        xlrd.XLRDError,
+        PyPdfError,
+        IndexError,
+        EOFError,
+        BadZipFile,
+        InvalidFileException,
+        DefusedXmlException,
+        ParseError,
+        KeyError,
+    ) as error:
+        raise ImportProblem("unreadable") from error
+    if not result:
+        raise ImportProblem("empty")
+    return sorted(result, key=lambda row: row["position"])
+
+
+def edition_fields(form):
+    chart = form.get("chart", "").strip()
+    year, week = form.get("year", ""), form.get("week", "")
+    if not 1 <= len(chart) <= 100 or not chart.isprintable() or not re.fullmatch(r"[0-9]{4}", year):
+        raise ImportProblem("edition")
+    year = int(year)
+    if year < 1900 or (week and not re.fullmatch(r"[0-9]{1,2}", week)):
+        raise ImportProblem("edition")
+    try:
+        if week:
+            date.fromisocalendar(year, int(week), 1)
+    except ValueError as error:
+        raise ImportProblem("edition") from error
+    return chart, year, int(week or 0)
+
+
+class Charts:
+    def __init__(self, path):
+        self.path = path
+
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    def initialize(self):
+        with closing(self.connect()) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS charts (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS editions (
+                    id TEXT PRIMARY KEY, chart_id TEXT NOT NULL REFERENCES charts(id),
+                    year INTEGER NOT NULL, week INTEGER NOT NULL, UNIQUE(chart_id, year, week)
+                );
+                CREATE TABLE IF NOT EXISTS tracks (
+                    id TEXT PRIMARY KEY, artist TEXT NOT NULL, title TEXT NOT NULL,
+                    artist_key TEXT NOT NULL, title_key TEXT NOT NULL, UNIQUE(artist_key, title_key)
+                );
+                CREATE TABLE IF NOT EXISTS entries (
+                    id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id),
+                    position INTEGER NOT NULL, track_id TEXT NOT NULL REFERENCES tracks(id),
+                    UNIQUE(edition_id, position)
+                );
+                CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
+            """)
+
+    def save(self, chart, year, week, rows):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT INTO charts VALUES (?, ?, ?) ON CONFLICT(name_key) DO NOTHING",
+                (uuid4().hex, chart, key(chart)),
+            )
+            chart_id = db.execute("SELECT id FROM charts WHERE name_key = ?", (key(chart),)).fetchone()[0]
+            db.execute(
+                "INSERT INTO editions VALUES (?, ?, ?, ?) ON CONFLICT(chart_id, year, week) DO NOTHING",
+                (uuid4().hex, chart_id, year, week),
+            )
+            edition_id = db.execute(
+                "SELECT id FROM editions WHERE chart_id = ? AND year = ? AND week = ?", (chart_id, year, week)
+            ).fetchone()[0]
+            batch = [
+                (uuid4().hex, row["artist"], row["title"], key(row["artist"]), key(row["title"]))
+                for row in rows
+            ]
+            db.executemany(
+                "INSERT INTO tracks VALUES (?, ?, ?, ?, ?) ON CONFLICT(artist_key, title_key) DO NOTHING",
+                batch,
+            )
+            db.executemany(
+                """
+                INSERT INTO entries
+                SELECT ?, ?, ?, id FROM tracks WHERE artist_key = ? AND title_key = ?
+                ON CONFLICT(edition_id, position) DO UPDATE SET track_id = excluded.track_id
+                """,
+                [
+                    (uuid4().hex, edition_id, row["position"], item[3], item[4])
+                    for row, item in zip(rows, batch, strict=True)
+                ],
+            )
+        return edition_id
+
+    def editions(self):
+        with closing(self.connect()) as db:
+            return [
+                dict(row)
+                for row in db.execute("""
+                SELECT editions.id, charts.id AS chart_id, name, year, week FROM editions JOIN charts ON charts.id = editions.chart_id
+                ORDER BY charts.name_key, year DESC, week DESC
+            """)
+            ]
+
+    def summary(self):
+        with closing(self.connect()) as db:
+            per_chart = [
+                dict(row)
+                for row in db.execute("""
+                SELECT charts.name, COUNT(DISTINCT editions.id) AS editions, COUNT(entries.id) AS entries,
+                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year
+                FROM charts
+                LEFT JOIN editions ON editions.chart_id = charts.id
+                LEFT JOIN entries ON entries.edition_id = editions.id
+                GROUP BY charts.id ORDER BY charts.name_key
+            """)
+            ]
+            tracks = db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
+        return {
+            "charts": per_chart,
+            "tracks": tracks,
+            "editions": sum(row["editions"] for row in per_chart),
+            "entries": sum(row["entries"] for row in per_chart),
+        }
+
+    def artist_tracks(self, name):
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                """
+                SELECT tracks.id AS track_id, tracks.artist, tracks.title,
+                    COUNT(entries.id) AS entries, MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
+                    MIN(entries.position) AS best
+                FROM tracks
+                LEFT JOIN entries ON entries.track_id = tracks.id
+                LEFT JOIN editions ON editions.id = entries.edition_id
+                WHERE tracks.artist_key = ?
+                GROUP BY tracks.id ORDER BY entries DESC, tracks.title_key LIMIT 200
+                """,
+                (key(name),),
+            ).fetchall()
+            tracks = [dict(row) for row in rows]
+            places = db.execute(
+                """
+                SELECT entries.track_id, charts.name AS chart, editions.year, editions.week, entries.position
+                FROM entries
+                JOIN editions ON editions.id = entries.edition_id
+                JOIN charts ON charts.id = editions.chart_id
+                JOIN tracks ON tracks.id = entries.track_id
+                WHERE tracks.artist_key = ?
+                ORDER BY charts.name_key, editions.year, editions.week
+                """,
+                (key(name),),
+            ).fetchall()
+        by_track = {}
+        for place in places:
+            by_track.setdefault(place["track_id"], []).append(
+                {k: place[k] for k in ("chart", "year", "week", "position")}
+            )
+        for track in tracks:
+            track["appearances"] = by_track.get(track["track_id"], [])
+        return tracks
+
+    def track_stats(self, track_id):
+        with closing(self.connect()) as db:
+            track = db.execute(
+                "SELECT id AS track_id, artist, title FROM tracks WHERE id = ?", (track_id,)
+            ).fetchone()
+            if not track:
+                return None
+            places = db.execute(
+                """
+                SELECT charts.name AS chart, editions.year, editions.week, entries.position
+                FROM entries
+                JOIN editions ON editions.id = entries.edition_id
+                JOIN charts ON charts.id = editions.chart_id
+                WHERE entries.track_id = ?
+                ORDER BY charts.name_key, editions.year, editions.week
+                """,
+                (track_id,),
+            ).fetchall()
+        appearances = [dict(place) for place in places]
+        per_chart = {}
+        for place in appearances:
+            per_chart.setdefault(place["chart"], []).append(place)
+        charts_summary = [
+            {
+                "chart": name,
+                "editions": len(rows),
+                "best": min(row["position"] for row in rows),
+                "average": round(sum(row["position"] for row in rows) / len(rows), 1),
+                "first_year": min(row["year"] for row in rows),
+                "last_year": max(row["year"] for row in rows),
+            }
+            for name, rows in per_chart.items()
+        ]
+        years = [row["year"] for row in appearances]
+        return {
+            **dict(track),
+            "editions": len(appearances),
+            "best": min((row["position"] for row in appearances), default=None),
+            "first_year": min(years, default=None),
+            "last_year": max(years, default=None),
+            "charts": charts_summary,
+            "appearances": appearances,
+        }
+
+    def track(self, track_id):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT artist, title FROM tracks WHERE id = ?", (track_id,)).fetchone()
+        return dict(row) if row else None
+
+    def entries(self, edition, query, after):
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                """
+                SELECT entries.id, tracks.id AS track_id, position, artist, title
+                FROM entries JOIN tracks ON tracks.id = entries.track_id
+                WHERE edition_id = ? AND position > ?
+                AND (? = '' OR instr(artist_key, ?) > 0 OR instr(title_key, ?) > 0)
+                ORDER BY position LIMIT ?
+            """,
+                (edition, after, key(query), key(query), key(query), PAGE_SIZE + 1),
+            ).fetchall()
+        return {
+            "rows": [dict(row) for row in rows[:PAGE_SIZE]],
+            "next": rows[PAGE_SIZE - 1]["position"] if len(rows) > PAGE_SIZE else None,
+        }
+
+    def library(self, filters, sort, descending, offset):
+        order = {
+            "title": "tracks.title_key",
+            "artist": "tracks.artist_key",
+            "editions": "COUNT(DISTINCT editions.id)",
+            "year": "MAX(editions.year)",
+            "position": "MIN(entries.position)",
+        }[sort]
+        clauses, params = [], []
+        for field, column, comparator in (
+            ("chart", "editions.chart_id", "="),
+            ("year_from", "editions.year", ">="),
+            ("year_to", "editions.year", "<="),
+            ("week_from", "editions.week", ">="),
+            ("week_to", "editions.week", "<="),
+        ):
+            if field in filters:
+                clauses.append(f"{column} {comparator} ?")
+                params.append(filters[field])
+        if "week_from" in filters or "week_to" in filters:
+            clauses.append("editions.week > 0")
+        for word in key(filters.get("q", "")).split():
+            clauses.append("(instr(tracks.artist_key, ?) > 0 OR instr(tracks.title_key, ?) > 0)")
+            params.extend((word, word))
+        where = " AND ".join(clauses) if clauses else "1"
+        direction = "DESC" if descending else "ASC"
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                f"""
+                SELECT tracks.id AS track_id, artist, title,
+                    COUNT(DISTINCT editions.id) AS editions, MIN(entries.position) AS best,
+                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
+                    json_group_array(DISTINCT charts.name) AS charts
+                FROM entries
+                JOIN tracks ON tracks.id = entries.track_id
+                JOIN editions ON editions.id = entries.edition_id
+                JOIN charts ON charts.id = editions.chart_id
+                WHERE {where}
+                GROUP BY tracks.id
+                ORDER BY {order} {direction}, tracks.artist_key, tracks.title_key
+                LIMIT ? OFFSET ?
+                """,
+                (*params, PAGE_SIZE + 1, offset),
+            ).fetchall()
+        return {
+            "rows": [
+                {**row, "charts": sorted(json.loads(row["charts"]))} for row in map(dict, rows[:PAGE_SIZE])
+            ],
+            "next": offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
+        }

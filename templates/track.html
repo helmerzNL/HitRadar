@@ -1,0 +1,32 @@
+<section class="artist-page" id="track-page" data-id="{{ track.id }}" aria-labelledby="track-title">
+  <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
+  <div class="box track-hero">
+    <div class="player">
+      <div class="cover" id="track-cover">
+        <span class="cover__fallback">♪</span>
+        <button type="button" class="play-button" id="track-play" disabled aria-label="{{ charts.play }}"></button>
+      </div>
+      <div class="player__meta">
+        <h1 id="track-title">{{ track.title }}</h1>
+        <a class="artist-link" href="/artist?name={{ track.artist | urlencode }}">{{ track.artist }}</a>
+        <div class="progress" id="track-progress"><span></span></div>
+        <small class="player__label muted">{{ charts.now_playing }}</small>
+        <div class="artist-track__links" id="track-links"></div>
+      </div>
+    </div>
+  </div>
+  <div id="track-summary"></div>
+  <section>
+    <h2>{{ charts.per_chart }}</h2>
+    <div class="table-wrap" id="track-charts"><p class="muted">{{ charts.loading }}</p></div>
+  </section>
+  <section>
+    <h2>{{ charts.all_appearances }}</h2>
+    <div class="table-wrap" id="track-appearances"></div>
+  </section>
+  <audio id="track-audio" preload="none"></audio>
+</section>
+<div id="chart-copy" hidden
+  {% for name in ('chart', 'year', 'week', 'position', 'stat_editions', 'stat_charts', 'best', 'average', 'artist_unavailable', 'no_preview') %}
+    data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
+  {% endfor %}></div>

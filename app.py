@@ -1,0 +1,484 @@
+import asyncio
+import base64
+import binascii
+import json
+import os
+import re
+import sqlite3
+import time
+from contextlib import closing
+from hashlib import sha256
+from ipaddress import ip_address
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import requests
+from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, EllipticCurvePublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from py_vapid import Vapid
+from pywebpush import WebPushException, webpush
+from quart import Quart, abort, jsonify, render_template, request, send_from_directory
+
+from artists import Lookup
+from auth import AVATAR_LIMIT, Auth
+from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, parse_file
+from updates import ReleaseCheck
+
+ROOT = Path(__file__).resolve().parent
+VERSION = (ROOT / "VERSION").read_text().strip()
+MESSAGES = json.loads((ROOT / "messages.json").read_text(encoding="utf-8"))
+CHART_MESSAGES = json.loads((ROOT / "chart_messages.json").read_text(encoding="utf-8"))
+ACCOUNT_MESSAGES = json.loads((ROOT / "account_messages.json").read_text(encoding="utf-8"))
+PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
+WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
+
+
+class NoRedirectSession(requests.Session):
+    def post(self, url, **kwargs):
+        return super().post(url, **{**kwargs, "allow_redirects": False})
+
+
+def decode_key(value, length):
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]+={0,2}", value):
+        raise ValueError("Invalid Web Push key")
+    decoded = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+    if len(decoded) != length:
+        raise ValueError("Invalid Web Push key length")
+    return decoded
+
+
+def validate_subscription(subscription):
+    if not isinstance(subscription, dict):
+        raise TypeError("Missing Web Push subscription")
+    endpoint = subscription.get("endpoint")
+    if (
+        not isinstance(endpoint, str)
+        or not endpoint.isascii()
+        or not 1 <= len(endpoint) <= 2048
+        or any(ord(char) <= 32 or ord(char) == 127 for char in endpoint)
+        or "\\" in endpoint
+    ):
+        raise ValueError("Invalid Web Push endpoint")
+    parsed = urlsplit(endpoint)
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc not in PUSH_HOSTS
+        or not parsed.path.startswith("/")
+        or parsed.fragment
+    ):
+        raise ValueError("Unsupported Web Push service")
+    keys = subscription.get("keys")
+    if not isinstance(keys, dict):
+        raise TypeError("Invalid Web Push public key")
+    EllipticCurvePublicKey.from_encoded_point(SECP256R1(), decode_key(keys.get("p256dh"), 65))
+    decode_key(keys.get("auth"), 16)
+    return {"endpoint": endpoint, "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]}}
+
+
+def reserve_test(database):
+    now = int(time.time())
+    with closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute("CREATE TABLE IF NOT EXISTS push_tests (sent_at INTEGER NOT NULL)")
+        connection.execute("DELETE FROM push_tests WHERE sent_at <= ?", (now - 60,))
+        if connection.execute("SELECT COUNT(*) FROM push_tests").fetchone()[0] >= 5:
+            return False
+        connection.execute("INSERT INTO push_tests (sent_at) VALUES (?)", (now,))
+        return True
+
+
+def deliver_test(subscription, private_key, subject, text):
+    with NoRedirectSession() as session:
+        response = webpush(
+            subscription,
+            data=json.dumps({"title": "HitRadar", "body": text}),
+            vapid_private_key=private_key,
+            vapid_claims={"sub": subject},
+            content_encoding="aes128gcm",
+            ttl=WEB_PUSH_TTL,
+            headers={"Urgency": "normal", "Topic": "hitradar-test"},
+            timeout=5,
+            requests_session=session,
+        )
+    return response.status_code
+
+
+def create_app():
+    app = Quart(__name__)
+    app.config.update(MAX_CONTENT_LENGTH=FILE_LIMIT + 16 * 1024, MAX_FORM_PARTS=5)
+    asset_version = sha256(
+        b"".join(
+            path.read_bytes()
+            for path in sorted((ROOT / "static").iterdir())
+            if path.suffix in {".css", ".js"}
+        )
+    ).hexdigest()
+
+    @app.context_processor
+    def asset_context():
+        return {"asset_version": asset_version}
+
+    origin = os.environ.get("HITRADAR_ORIGIN", "http://localhost:7272").rstrip("/")
+    parsed_origin = urlsplit(origin)
+    if parsed_origin.hostname:
+        try:
+            ip_address(parsed_origin.hostname)
+        except ValueError:
+            pass
+        else:
+            raise RuntimeError(
+                "Passkeys require a hostname: set HITRADAR_ORIGIN to HTTPS or local http://localhost."
+            )
+    if (
+        parsed_origin.path
+        or parsed_origin.query
+        or parsed_origin.fragment
+        or parsed_origin.username is not None
+        or not (
+            (parsed_origin.scheme == "https" and parsed_origin.hostname)
+            or (parsed_origin.scheme == "http" and parsed_origin.hostname == "localhost")
+        )
+    ):
+        raise RuntimeError("Set HITRADAR_ORIGIN to the public HTTPS origin (HTTP only for localhost).")
+    data = Path(os.environ.get("HITRADAR_DATA_DIR", str(ROOT / "data")))
+    auth = Auth(
+        data / "auth.sqlite3", origin, parsed_origin.hostname, os.environ.get("HITRADAR_SETUP_CODE", "")
+    )
+    auth.register_routes(app)
+    charts = Charts(data / "charts.sqlite3")
+    lookup = Lookup(
+        charts,
+        VERSION,
+        os.environ.get("HITRADAR_ARTIST_LOOKUP", "true").lower() not in {"false", "off", "no", "0"},
+    )
+    import_lock = asyncio.Semaphore(1)
+    host_data = os.environ.get("DATA_PATH")
+    if host_data is not None and not host_data.startswith("/"):
+        raise RuntimeError("Set DATA_PATH to an absolute folder on the Linux Docker host.")
+    private_key = os.environ.get("HITRADAR_VAPID_PRIVATE_KEY", "")
+    subject = os.environ.get("HITRADAR_VAPID_SUBJECT", "")
+    beta = "beta" in os.environ.get("HITRADAR_TAG", "")
+    build = os.environ.get("HITRADAR_COMMIT") or VERSION
+    release_check = ReleaseCheck(
+        VERSION,
+        not beta
+        and os.environ.get("HITRADAR_UPDATE_CHECK", "true").lower() not in {"false", "off", "no", "0"},
+        app.logger,
+    )
+    public_key = ""
+    if private_key or subject:
+        if not private_key or not subject.startswith(("mailto:", "https://")):
+            raise RuntimeError("Set both HITRADAR_VAPID_PRIVATE_KEY and HITRADAR_VAPID_SUBJECT.")
+        key_bytes = Vapid.from_string(private_key).public_key.public_bytes(
+            Encoding.X962, PublicFormat.UncompressedPoint
+        )
+        public_key = base64.urlsafe_b64encode(key_bytes).decode().rstrip("=")
+
+    @app.before_serving
+    async def create_data_folder():
+        await asyncio.to_thread(data.mkdir, parents=True, exist_ok=True)
+        if not os.access(data, os.W_OK | os.X_OK):
+            raise RuntimeError(
+                f"Data directory {data} is not writable by HitRadar. Check ownership on the Docker host."
+            )
+        await asyncio.to_thread(auth.initialize)
+        await asyncio.to_thread(charts.initialize)
+        await asyncio.to_thread(lookup.initialize)
+
+    @app.before_request
+    async def limit_small_posts():
+        if request.method == "POST" and request.path.startswith(("/api/auth/", "/api/push/")):
+            limit = AVATAR_LIMIT if request.path == "/api/auth/avatar" else 8192
+            if (request.content_length or 0) > limit or len(await request.get_data()) > limit:
+                abort(413)
+
+    @app.after_request
+    async def prevent_app_cache(response):
+        if request.path in {
+            "/",
+            "/artist",
+            "/track",
+            "/import",
+            "/profile",
+            "/settings",
+            "/sw.js",
+            "/manifest.webmanifest",
+        } or request.path.startswith(("/api/charts", "/static/")):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.after_request
+    async def security_headers(response):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+            "object-src 'none'; form-action 'self'; "
+            "img-src 'self' data: blob: https://*.mzstatic.com https://*.dzcdn.net; "
+            "media-src 'self' https://*.itunes.apple.com https://*.mzstatic.com"
+        )
+        return response
+
+    @app.get("/")
+    async def index():
+        return await home()
+
+    @app.get("/artist")
+    async def artist_page():
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(404)
+        return await home(name)
+
+    @app.get("/import")
+    async def import_page():
+        await auth.require_account(owner=True)
+        return await home(page="import")
+
+    @app.get("/profile")
+    async def profile_page():
+        return await home(page="profile")
+
+    @app.get("/settings")
+    async def settings_page():
+        return await home(page="settings")
+
+    @app.get("/track")
+    async def track_page():
+        track_id = request.args.get("id", "")
+        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(charts.track, track_id)
+        if not track:
+            abort(404)
+        return await home(track={**track, "id": track_id})
+
+    async def home(artist=None, track=None, page=None):
+        locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
+        if locale not in MESSAGES:
+            locale = "en"
+        account = await auth.account()
+        joining = request.args.get("join") == "1"
+        if not account or joining:
+            owner = await asyncio.to_thread(auth.owner)
+            return await render_template(
+                "login.html",
+                locale=locale,
+                messages=MESSAGES[locale],
+                account_copy=ACCOUNT_MESSAGES[locale],
+                mode="invite"
+                if joining
+                else "login"
+                if owner
+                else "setup"
+                if auth.setup_hash
+                else "unconfigured",
+                beta=beta,
+            )
+        return await render_template(
+            "index.html",
+            locale=locale,
+            messages=MESSAGES[locale],
+            public_key=public_key,
+            charts=CHART_MESSAGES[locale],
+            account=account,
+            account_copy=ACCOUNT_MESSAGES[locale],
+            version=VERSION,
+            beta=beta,
+            build=build,
+            artist=artist,
+            track=track,
+            page=page,
+        )
+
+    @app.get("/api/charts")
+    async def chart_editions():
+        if not await auth.signed_in():
+            abort(401)
+        return jsonify(await asyncio.to_thread(charts.editions))
+
+    @app.get("/api/charts/summary")
+    async def chart_summary():
+        if not await auth.signed_in():
+            abort(401)
+        return jsonify(await asyncio.to_thread(charts.summary))
+
+    @app.get("/api/charts/<edition>/entries")
+    async def chart_entries(edition):
+        if not await auth.signed_in():
+            abort(401)
+        after = request.args.get("after", "0")
+        query = request.args.get("q", "")
+        if (
+            not re.fullmatch(r"[a-f0-9]{32}", edition)
+            or not re.fullmatch(r"[0-9]{1,6}", after)
+            or len(query) > 100
+        ):
+            abort(400)
+        return jsonify(await asyncio.to_thread(charts.entries, edition, query, int(after)))
+
+    @app.get("/api/charts/library")
+    async def library():
+        await auth.require_account()
+        filters = {}
+        chart, query = request.args.get("chart", ""), request.args.get("q", "")
+        sort, direction = request.args.get("sort", "year"), request.args.get("direction", "desc")
+        offset = request.args.get("offset", "0")
+        if (
+            len(query) > 100
+            or (chart and not re.fullmatch(r"[a-f0-9]{32}", chart))
+            or sort not in {"title", "artist", "editions", "year", "position"}
+            or direction not in {"asc", "desc"}
+            or not re.fullmatch(r"[0-9]{1,9}", offset)
+        ):
+            abort(400)
+        if chart:
+            filters["chart"] = chart
+        filters["q"] = query
+        for part, minimum, maximum in (("year", 1900, 9999), ("week", 1, 53)):
+            for bound in ("from", "to"):
+                name = f"{part}_{bound}"
+                raw = request.args.get(name, "")
+                if raw:
+                    if not re.fullmatch(r"[0-9]{1,4}", raw) or not minimum <= int(raw) <= maximum:
+                        abort(400)
+                    filters[name] = int(raw)
+            if filters.get(f"{part}_from", minimum) > filters.get(f"{part}_to", maximum):
+                abort(400)
+        return jsonify(
+            await asyncio.to_thread(charts.library, filters, sort, direction == "desc", int(offset))
+        )
+
+    @app.post("/api/charts/import/<any(preview,save):action>")
+    async def chart_import(action):
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        await auth.require_account(owner=True)
+        files = await request.files
+        upload = files.get("file")
+        if not upload or not upload.filename or len(files.getlist("file")) != 1:
+            return jsonify(error="format"), 400
+        try:
+            fields = edition_fields(await request.form)
+            async with import_lock:
+                content = await asyncio.to_thread(upload.read, FILE_LIMIT + 1)
+                rows = await asyncio.to_thread(parse_file, upload.filename, content)
+            if action == "save":
+                edition = await asyncio.to_thread(charts.save, *fields, rows)
+                return jsonify(edition=edition, count=len(rows))
+        except ImportProblem as error:
+            return jsonify(error=str(error), row=error.row), 400
+        chart, year, week = fields
+        return jsonify(
+            rows=[{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]], count=len(rows)
+        )
+
+    @app.get("/api/artists/tracks")
+    async def artist_tracks():
+        await auth.require_account()
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(400)
+        return jsonify(await asyncio.to_thread(charts.artist_tracks, name))
+
+    @app.get("/api/artists/info")
+    async def artist_info():
+        await auth.require_account()
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(400)
+        return jsonify(await asyncio.to_thread(lookup.artist, name))
+
+    @app.get("/api/artists/image")
+    async def artist_image():
+        await auth.require_account()
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(400)
+        return jsonify(await asyncio.to_thread(lookup.image, name))
+
+    @app.get("/api/tracks/<track_id>/stats")
+    async def track_stats(track_id):
+        await auth.require_account()
+        stats = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(
+            charts.track_stats, track_id
+        )
+        if not stats:
+            abort(404)
+        return jsonify(stats)
+
+    @app.get("/api/tracks/<track_id>/listen")
+    async def track_listen(track_id):
+        await auth.require_account()
+        track = re.fullmatch(r"[a-f0-9]{32}", track_id) and await asyncio.to_thread(charts.track, track_id)
+        if not track:
+            abort(404)
+        return jsonify(await asyncio.to_thread(lookup.listen, track_id, track["artist"], track["title"]))
+
+    @app.get("/healthz")
+    async def health():
+        return {"status": "ok"}
+
+    @app.get("/api/version")
+    async def version():
+        response = jsonify(version=VERSION, build=build, channel="beta" if beta else "stable")
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/api/update")
+    async def update_status():
+        await auth.require_account(owner=True)
+        response = jsonify(await asyncio.to_thread(release_check.status))
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/sw.js")
+    async def service_worker():
+        response = await app.make_response(await render_template("sw.js", build=build))
+        response.content_type = "text/javascript"
+        return response
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        if beta:
+            manifest_data = json.loads((ROOT / "static" / "manifest.webmanifest").read_text(encoding="utf-8"))
+            response = jsonify({**manifest_data, "name": "HitRadar beta", "short_name": "HitRadar beta"})
+            response.content_type = "application/manifest+json"
+            return response
+        return await send_from_directory(
+            app.static_folder, "manifest.webmanifest", mimetype="application/manifest+json"
+        )
+
+    @app.post("/api/push/test")
+    async def test_push():
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        if not await auth.signed_in():
+            abort(401)
+        if not public_key:
+            return jsonify(error="push_not_configured"), 503
+        payload = await request.get_json()
+        try:
+            subscription = validate_subscription(
+                payload.get("subscription") if isinstance(payload, dict) else None
+            )
+            locale = payload.get("locale")
+            text = MESSAGES[locale if isinstance(locale, str) and locale in MESSAGES else "en"]["test_body"]
+        except ValueError, TypeError, binascii.Error:
+            return jsonify(error="invalid_subscription"), 400
+        if not await asyncio.to_thread(reserve_test, data / "push.sqlite3"):
+            return jsonify(error="try_again_later"), 429
+        try:
+            status = await asyncio.to_thread(deliver_test, subscription, private_key, subject, text)
+        except WebPushException as error:
+            status = error.response.status_code if error.response is not None else None
+        except requests.RequestException:
+            status = None
+        if status in {404, 410}:
+            return jsonify(error="subscription_expired"), 410
+        if status is None or not 200 <= status < 300:
+            app.logger.warning("Web Push provider did not accept the test notification (status %s)", status)
+            return jsonify(error="delivery_failed"), 502
+        return "", 204
+
+    return app
+
+
+app = create_app()

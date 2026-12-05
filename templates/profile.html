@@ -1,0 +1,13 @@
+<section class="account-page" aria-labelledby="profile-title">
+  <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
+  <h1 id="profile-title">{{ account_copy.profile }}</h1>
+  <form class="stack box" id="profile-form">
+  {% if account.avatar %}<img class="avatar avatar--lg" src="/api/auth/avatar" alt="">{% else %}
+  <span class="avatar avatar--lg" aria-hidden="true">{{ account.name[:1] | upper }}</span>{% endif %}
+  <label>{{ account_copy.display }} <input name="name" required maxlength="60" value="{{ account.name }}"></label>
+  <label>{{ account_copy.photo }} <input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+  {% if account.avatar %}<label class="check"><input name="removePhoto" type="checkbox"> {{ account_copy.remove_photo }}</label>{% endif %}
+  <div><button type="submit">{{ account_copy.save }}</button></div>
+  <p id="profile-status" role="status"></p>
+  </form>
+</section>

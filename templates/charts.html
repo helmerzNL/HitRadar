@@ -1,0 +1,38 @@
+<section class="box" id="chart-library" aria-labelledby="chart-library-title">
+  <div class="page-head">
+    <div>
+      <h1 id="chart-library-title">{{ account_copy.tracks }}</h1>
+      <p>{{ account_copy.explore }}</p>
+    </div>
+  </div>
+  <div id="chart-stats" class="stats" aria-label="{{ charts.contents }}"></div>
+  <details id="chart-contents" class="contents" hidden>
+    <summary>{{ charts.contents }}</summary>
+    <div id="chart-contents-table" class="table-wrap"></div>
+  </details>
+  <form id="chart-search-form">
+    <label class="search-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="chart-search" name="q" type="search" maxlength="100" placeholder="{{ charts.search }}" aria-label="{{ charts.search }}">
+    </label>
+    <div class="catalog-filters">
+      <label>{{ charts.chart }} <select id="chart-filter" name="chart"><option value="">{{ account_copy.all_charts }}</option></select></label>
+      <label>{{ account_copy.year_from }} <input name="year_from" type="number" min="1900" max="9999"></label>
+      <label>{{ account_copy.year_to }} <input name="year_to" type="number" min="1900" max="9999"></label>
+      <label class="week-filter" hidden>{{ account_copy.week_from }} <input name="week_from" type="number" min="1" max="53"></label>
+      <label class="week-filter" hidden>{{ account_copy.week_to }} <input name="week_to" type="number" min="1" max="53"></label>
+      <label>{{ account_copy.sort }} <select name="sort">
+        <option value="year">{{ charts.year }}</option>
+        <option value="editions">{{ charts.stat_editions }}</option>
+        <option value="position">{{ charts.best }}</option>
+        <option value="title">{{ charts.title }}</option>
+        <option value="artist">{{ charts.artist }}</option>
+      </select></label>
+      <label class="check"><input name="descending" type="checkbox" checked> {{ account_copy.descending }}</label>
+    </div>
+  </form>
+  <p id="chart-library-status" role="status"></p>
+  <div id="chart-entries" class="table-wrap" tabindex="0" role="region" aria-label="{{ account_copy.tracks }}"></div>
+  <div class="load-more"><button id="chart-next" type="button" class="secondary" hidden>{{ charts.more }}</button></div>
+</section>
+{% include "chart_copy.html" %}

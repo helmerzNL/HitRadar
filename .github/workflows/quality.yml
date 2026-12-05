@@ -1,0 +1,66 @@
+name: Quality
+on:
+  pull_request:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.13"
+      - run: uv sync --locked
+      - run: uv run --locked ruff check . && uv run --locked ruff format --check .
+      - run: uv run --locked python -m pytest -q
+      - if: github.event_name == 'pull_request'
+        run: uv run --locked python scripts/version.py --base "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - if: github.event_name == 'push' && github.ref_name == 'beta' && github.event.before != '0000000000000000000000000000000000000000'
+        run: uv run --locked python scripts/version.py --base "$BEFORE"
+        env:
+          BEFORE: ${{ github.event.before }}
+      - run: sh -n scripts/update.sh
+  image:
+    name: image (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-buildx-action@v4.4.1
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          build-args: GIT_COMMIT=${{ github.sha }}
+          load: true
+          tags: ghcr.io/helmerznl/hitradar:ci
+      - name: Start Compose with a missing data directory
+        env:
+          HITRADAR_TAG: ci
+          HITRADAR_ORIGIN: http://localhost:7272
+          DATA_PATH: ${{ runner.temp }}/hitradar-compose-data
+        run: |
+          test ! -e "$DATA_PATH"
+          if ! docker compose up -d --wait --wait-timeout 60; then
+            docker compose logs
+            exit 1
+          fi
+          curl --fail --silent --show-error http://127.0.0.1:7272/healthz
+          docker compose exec -T app sh -ec 'test "$(id -u)" = 10001; echo persistent > /data/smoke'
+          docker compose run --rm --no-deps data-init
+          test "$(cat "$DATA_PATH/smoke")" = persistent
+          test "$(stat -c '%u:%g' "$DATA_PATH")" = 10001:10001
