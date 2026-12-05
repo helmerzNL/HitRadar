@@ -64,7 +64,7 @@ authoritative public address for passkeys and OAuth; it is deliberately not gues
 Changing that address invalidates existing assistant tokens. Remote connectors require publicly reachable HTTPS;
 local development can use `http://localhost:7272`.
 
-In **Profile → AI apps** (also available in Settings), copy the MCP address and add it as a custom HTTP connector
+In **Profile → AI apps** at `/profile/ai?lang=en` (Settings links to this tab), copy the MCP address and add it as a custom HTTP connector
 in your assistant. Sign in with your HitRadar passkey and explicitly approve read access. First-time sign-in
 returns to the consent page. Claude Code can use:
 
@@ -100,6 +100,13 @@ The owner can disable MCP in **AI apps**. This stored switch overrides the initi
 default; turning it off makes MCP, OAuth and discovery endpoints return `404` without deleting grants.
 The server is unavailable until the first owner registers. Unauthenticated requests to an enabled `/mcp` get
 `401` with a `WWW-Authenticate` OAuth-discovery challenge.
+The owner-only configuration card comes first, followed by separate cards for connection guides, translated
+read-only tools and the current user's connected apps. General profile details stay on `/profile`; both tabs
+preserve the `lang` query. When MCP is off, connection content and the tools/apps cards are hidden, while the
+owner can still enable the stored switch. Loading, unavailable, failure and empty states are shown explicitly.
+The public origin is displayed read-only from deployment configuration. Unlike MealieShopper, HitRadar has no
+UI public-origin override, automatic URL mode, per-tool toggles or last-used timestamps; creation time is not
+presented as usage time. This is layout alignment, not new runtime functionality.
 
 For browser clients such as MCP Inspector, explicitly set their exact trusted origin in
 `HITRADAR_MCP_ORIGINS` (comma-separated HTTPS origins or HTTP loopback origins), for example

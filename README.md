@@ -104,7 +104,7 @@ MCP geeft een AI-assistent alleen-lezen-toegang tot je bibliotheek: hitlijsten e
 noteringen en statistieken bekijken, en artiestinformatie en luisterlinks ophalen. Het is geen import- of
 beheerinterface.
 
-1. Open **Profiel → AI-apps** (ook bereikbaar via Instellingen) en kopieer het MCP-adres.
+1. Open **Profiel → AI-apps** op `/profile/ai` (Instellingen verwijst daarheen) en kopieer het MCP-adres.
 2. Voeg dat adres als eigen HTTP-connector toe aan je assistent, bijvoorbeeld `https://hitradar.example.com/mcp`.
 3. Log in met je HitRadar-passkey en geef expliciet toestemming via OAuth.
 
@@ -123,6 +123,11 @@ Voor VS Code, in `.vscode/mcp.json`:
 Vervang het voorbeeldadres door je eigen `HITRADAR_ORIGIN`. De beschikbaarheid van connectors in Claude,
 ChatGPT en andere clients hangt af van de client en je account. Via **AI-apps** bekijkt en verwijdert iedere
 gebruiker zijn eigen verbindingen; de eigenaar kan MCP voor de hele installatie uitschakelen.
+De tab heeft aparte kaarten voor eigenaarconfiguratie, assistenten verbinden, alleen-lezen-tools en verbonden apps.
+Vier uitklapbare handleidingen behandelen Claude, Claude Code, ChatGPT en GitHub Copilot / VS Code in alle zes talen.
+De eigenaar ziet de publieke origin alleen-lezen: wijzig `HITRADAR_ORIGIN` in de deploymentconfiguratie.
+Als MCP uitstaat, zijn verbindingsinstructies, tools en apps verborgen; de eigenaarbediening blijft bereikbaar.
+Deze UI heeft geen publieke-adresoverride, automatische URL-detectie, schakelaars per tool of registratie van het laatste gebruik.
 
 MCP draait op **`/mcp` via dezelfde webpoort 7272**: geen aparte container of poort 7273. Laat je HTTPS-proxy ook
 `/oauth/*` en `/.well-known/oauth-*` doorgeven, behoud `Authorization`, `Origin` en `MCP-Protocol-Version` en cache

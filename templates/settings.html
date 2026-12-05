@@ -47,6 +47,9 @@
           <button id="test-push" type="button" class="secondary" hidden>{{ messages.test }}</button>
         </div>
       </section>
-      {% include "mcp.html" %}
+      <section class="box stack">
+        <h3>{{ mcp_copy.title }}</h3>
+        <a href="/profile/ai?lang={{ locale }}">{{ mcp_copy.connect }}</a>
+      </section>
   </div>
 </section>

@@ -17,6 +17,7 @@ import pytest
 
 import app
 from auth import digest
+from mcp import TOOLS
 from mcp_http import BODY_LIMIT, MESSAGES
 
 ORIGIN = "https://hitradar.example.com"
@@ -230,18 +231,156 @@ def test_profile_and_consent_are_available_in_all_languages(monkeypatch, tmp_pat
         _, _, url = await authorization(client)
         for language, copy in MESSAGES.items():
             assert copy.keys() == MESSAGES["en"].keys()
-            profile = await client.get(f"/profile?lang={language}", headers=cookies["member"])
+            profile = await client.get(f"/profile/ai?lang={language}", headers=cookies["member"])
             markup = await profile.get_data(as_text=True)
             assert profile.status_code == 200
+            assert profile.headers["Cache-Control"] == "no-store"
             assert 'id="mcp-apps"' in markup
             assert 'id="mcp-settings"' not in markup
             assert html.escape(copy["title"]) in markup
             assert copy["copy"] in html.unescape(markup)
             assert "built-in method" not in markup
+            assert f'href="/profile?lang={language}"' in markup
+            assert f'href="/profile/ai?lang={language}" aria-current="page"' in markup
+            assert markup.count('class="mcp-guide"') == 4
+            assert '<pre class="mcp-code"><code id="mcp-cli">' in markup
+            assert '<pre class="mcp-code"><code id="mcp-vscode">' in markup
+            assert copy["tool_titles"].keys() == {tool["name"] for tool in TOOLS}
+            assert all(title and title != name for name, title in copy["tool_titles"].items())
+            if language != "en":
+                assert all(
+                    title != MESSAGES["en"]["tool_titles"][name]
+                    for name, title in copy["tool_titles"].items()
+                )
+                assert copy["read_only"] != MESSAGES["en"]["read_only"]
+            owner = await client.get(f"/profile/ai?lang={language}", headers=cookies["owner"])
+            owner_markup = await owner.get_data(as_text=True)
+            cards = ["mcp-owner", "mcp-connect", "mcp-tools-card", "mcp-connections-card"]
+            offsets = [owner_markup.index(f'id="{card}"') for card in cards]
+            assert offsets == sorted(offsets)
+            assert 'id="mcp-settings"' in owner_markup
+            assert 'id="mcp-origin" readonly' in owner_markup
+            assert "HITRADAR_ORIGIN" in owner_markup
+            for path in ("/profile", "/settings"):
+                general = await client.get(f"{path}?lang={language}", headers=cookies["owner"])
+                general_markup = await general.get_data(as_text=True)
+                assert 'id="mcp-apps"' not in general_markup
+                assert "/static/mcp.js" not in general_markup
+                assert f'href="/profile/ai?lang={language}"' in general_markup
             consent = await client.get(url + "&lang=" + language, headers=cookies["member"])
             assert f'<html lang="{language}">' in await consent.get_data(as_text=True)
 
     asyncio.run(check())
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is needed to exercise the MCP UI")
+def test_mcp_ui_states_examples_copy_and_revoke():
+    source = (Path(__file__).resolve().parents[1] / "static" / "mcp.js").read_text(encoding="utf-8")
+    harness = r"""
+const vm = require("node:vm");
+const assert = require("node:assert/strict");
+class Element {
+  constructor() { this.children=[]; this.hidden=false; this.disabled=false; this.textContent=""; this.isConnected=true; this.events={}; }
+  append(...children) { this.children.push(...children); children.forEach(child=>child.parent=this); }
+  replaceChildren(...children) { this.children.forEach(child=>child.isConnected=false); this.children=[]; this.append(...children); }
+  remove() { this.parent.children=this.parent.children.filter(child=>child!==this); this.isConnected=false; }
+  setAttribute(key,value) { this[key]=value; }
+  addEventListener(key,fn) { this.events[key]=fn; }
+  querySelectorAll(selector) {
+    const children=this.children.flatMap(child=>[child,...child.querySelectorAll(selector)]);
+    return children.filter(child=>selector==="button" ? child.tag==="button" : child.tag==="button" || child.type==="checkbox");
+  }
+  select() { this.selected=true; }
+}
+async function check(owner) {
+  const ids={};
+  for (const id of ["mcp-apps","mcp-status","mcp-settings","mcp-origin","mcp-connect-body","mcp-tools-card",
+    "mcp-connections-card","mcp-url","mcp-warning","mcp-cli","mcp-vscode","mcp-tools","mcp-connections",
+    "mcp-connections-status","mcp-settings-status","mcp-copy","mcp-copy-status","mcp-retry","mcp-retry-action"])
+    ids[id]=new Element();
+  const copy={failed:"Failed",confirm:"Confirm",revoke:"Revoke",empty:"Empty",saved:"Saved",disabled:"Disabled",
+    noOwner:"No owner",loading:"Loading",copied:"Copied",revoked:"Revoked",readOnly:"Read only",
+    toolTitles:JSON.stringify({search_tracks:"Search tracks"})};
+  ids["mcp-apps"].dataset=copy;
+  const checkbox=new Element(); checkbox.type="checkbox";
+  const save=new Element(); save.tag="button";
+  ids["mcp-settings"].elements={enabled:checkbox};
+  ids["mcp-settings"].append(checkbox,save);
+  if (!owner) delete ids["mcp-settings"];
+  ids["mcp-apps"].append(ids["mcp-connections"],...(owner?[ids["mcp-settings"]]:[]));
+  let data={enabled:true,available:true,url:"https://hitradar.example.com/mcp",
+    tools:[{name:"search_tracks",description:"RAW PROTOCOL DESCRIPTION"}],apps:[]};
+  let fail=false, failRead=false, copied, confirm=false, removals=0, settings=0, release;
+  const ready=new Promise(resolve=>release=resolve);
+  let first=true;
+  const context={URL,JSON,console,document:{getElementById:id=>ids[id]||null,createElement:tag=>{
+    const item=new Element(); item.tag=tag; return item;
+  }},navigator:{clipboard:{writeText:async value=>{copied=value;}}},window:{confirm:()=>confirm},
+  fetch:async(path,options)=>{
+    if (first) { first=false; await ready; }
+    if (fail || (failRead && options?.method!=="POST")) return {ok:false,status:503};
+    if (path.endsWith("/remove")) { removals++; data.apps=[]; }
+    if (path.endsWith("/settings")) { settings++; data.enabled=JSON.parse(options.body).enabled; }
+    return {ok:true,json:async()=>structuredClone(data)};
+  }};
+  const settle=async()=>{for(let i=0;i<12;i++) await new Promise(resolve=>setImmediate(resolve));};
+  vm.runInNewContext(SOURCE,context);
+  assert.equal(ids["mcp-status"].textContent,"Loading");
+  if(owner) assert.equal(save.disabled,true);
+  release(); await settle();
+  const visible=expected=>{for(const id of ["mcp-connect-body","mcp-tools-card","mcp-connections-card"])
+    assert.equal(ids[id].hidden,!expected);};
+  visible(true);
+  assert.equal(ids["mcp-connections"].children[0].textContent,"Empty");
+  assert.equal(ids["mcp-tools"].children[0].children[0].textContent,"Search tracks");
+  assert.equal(ids["mcp-tools"].children[0].children[1].textContent,"Read only");
+  const json=ids["mcp-vscode"].textContent;
+  assert.ok(json.includes("\n  "));
+  assert.equal(JSON.parse(json).servers.hitradar.url,data.url);
+  assert.equal(ids["mcp-cli"].textContent.replace(/\\\n\s*/g,""),"claude mcp add --transport http hitradar '"+data.url+"'");
+  await ids["mcp-copy"].events.click();
+  assert.equal(copied,data.url);
+  assert.equal(ids["mcp-copy-status"].textContent,"Copied");
+  context.navigator.clipboard.writeText=async()=>{throw Error("clipboard");};
+  await ids["mcp-copy"].events.click();
+  assert.equal(ids["mcp-copy-status"].textContent,"Failed");
+  for(const state of [{enabled:false,available:true,message:"Disabled"},{enabled:true,available:false,message:"No owner"}]) {
+    Object.assign(data,state);
+    await ids["mcp-retry"].events.click(); visible(false);
+    assert.equal(ids["mcp-status"].textContent,state.message);
+  }
+  Object.assign(data,{enabled:true,available:true,apps:[{id:"abc/def",name:"<Assistant>"}]});
+  await ids["mcp-retry"].events.click(); visible(true);
+  let revoke=ids["mcp-connections"].children[0].children[1].children[0];
+  await revoke.events.click(); assert.equal(removals,0);
+  confirm=true; fail=true;
+  await revoke.events.click(); assert.equal(removals,0);
+  assert.equal(ids["mcp-connections"].children[0].children[1].children[1].textContent,"Failed");
+  assert.equal(revoke.disabled,false);
+  fail=false;
+  await revoke.events.click(); assert.equal(removals,1);
+  assert.equal(ids["mcp-connections"].children[0].textContent,"Empty");
+  assert.equal(ids["mcp-connections-status"].textContent,"Revoked");
+  fail=true; await ids["mcp-retry"].events.click(); visible(false);
+  assert.equal(ids["mcp-status"].textContent,"Failed");
+  assert.equal(ids["mcp-retry-action"].hidden,false);
+  fail=false; await ids["mcp-retry"].events.click(); visible(true);
+  assert.equal(ids["mcp-retry-action"].hidden,true);
+  if(owner) {
+    assert.equal(ids["mcp-origin"].value,"https://hitradar.example.com");
+    checkbox.checked=false;
+    await ids["mcp-settings"].events.submit({preventDefault(){}});
+    assert.equal(settings,1); visible(false);
+    assert.equal(ids["mcp-settings-status"].textContent,"Saved");
+    checkbox.checked=true; failRead=true;
+    await ids["mcp-settings"].events.submit({preventDefault(){}});
+    visible(false); assert.equal(ids["mcp-settings-status"].textContent,"Failed");
+    failRead=false; await ids["mcp-retry"].events.click(); visible(true);
+  }
+}
+(async()=>{await check(true);await check(false);})().catch(error=>{console.error(error);process.exit(1)});
+"""
+    subprocess.run(["node", "-e", "const SOURCE=" + json.dumps(source) + ";" + harness], check=True)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node.js is needed to exercise the real login handler")

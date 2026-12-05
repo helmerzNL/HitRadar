@@ -12,7 +12,7 @@
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
   {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
-  {% if page in ["profile", "settings"] %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
+  {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
   <header class="topbar">
@@ -69,7 +69,7 @@
     {% endif %}
   </nav>
   <main class="page">
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page == "profile" %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <section class="box" id="reload" hidden>
       <h2>{{ messages.reload_title }}</h2>
       <button id="reload-now" type="button">{{ messages.reload }}</button>

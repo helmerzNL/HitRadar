@@ -102,7 +102,7 @@ MCP gives an AI assistant read-only access to your library: retrieve charts and 
 entries and statistics, and look up artist information and listening links. It is not an import or administration
 interface.
 
-1. Open **Profile → AI apps** (also available in Settings) and copy the MCP address.
+1. Open **Profile → AI apps** at `/profile/ai` (Settings links there) and copy the MCP address.
 2. Add that address as a custom HTTP connector in your assistant, for example `https://hitradar.example.com/mcp`.
 3. Sign in with your HitRadar passkey and explicitly approve access through OAuth.
 
@@ -121,6 +121,11 @@ For VS Code, in `.vscode/mcp.json`:
 Replace the example address with your own `HITRADAR_ORIGIN`. Connector availability in Claude, ChatGPT and other
 clients depends on the client and your account. In **AI apps**, each user can view and revoke their own
 connections; the owner can disable MCP for the entire installation.
+The tab has separate cards for owner configuration, connecting assistants, read-only tools and connected apps.
+Four expandable guides cover Claude, Claude Code, ChatGPT and GitHub Copilot / VS Code in all six languages.
+The owner sees the public origin read-only: change `HITRADAR_ORIGIN` in deployment configuration to change it.
+When MCP is off, connection instructions, tools and apps are hidden; the owner control remains accessible.
+There is no public-origin override, automatic URL detection, per-tool switch or last-used tracking in this UI.
 
 MCP runs at **`/mcp` on the same web port 7272**: no separate container or port 7273. Forward `/oauth/*` and
 `/.well-known/oauth-*` through your HTTPS proxy too, preserve `Authorization`, `Origin` and `MCP-Protocol-Version`,
