@@ -8,7 +8,16 @@
     "connect":"Connect an assistant","connect_help":"In Claude or ChatGPT, add a custom MCP connector with this address. Sign in to HitRadar with your passkey and approve read access. In VS Code, save the JSON below as .vscode/mcp.json; it handles OAuth sign-in.",
     "origins":"Browser clients such as MCP Inspector also require their exact origin in HITRADAR_MCP_ORIGINS. See the operations guide.",
     "tools":"Read-only tools","connected":"Your connected apps","empty":"No connected apps yet.","revoke":"Revoke",
-    "confirm":"Revoke this assistant's access?","enabled":"Enable the MCP server","disabled":"MCP is disabled or no owner has signed up yet."
+    "confirm":"Revoke this assistant's access?","enabled":"Enable the MCP server","disabled":"MCP is disabled. The owner can enable it in the configuration card.",
+    "general":"General","owner_config":"Owner configuration","public_origin":"Public HitRadar origin",
+    "origin_help":"This read-only address comes from HITRADAR_ORIGIN in the deployment configuration. Change it there, not in this page.",
+    "no_owner":"No owner has signed up yet. An owner must finish setup before assistants can connect.",
+    "loading":"Loading…","copied":"Address copied.","revoked":"Access revoked.","read_only":"Read only","retry":"Retry",
+    "claude_help":"In Claude, open Settings → Connectors and add a custom connector with the MCP address above. Sign in to HitRadar with your passkey and approve read access. Custom connectors depend on your Claude plan.",
+    "cli_help":"Run this command in Bash or Zsh, then use /mcp in Claude Code to sign in to HitRadar with your passkey and approve read access.",
+    "chatgpt_help":"In ChatGPT, open Settings → Apps and add a custom MCP app with the address above. Developer mode or plan support may be required. Sign in to HitRadar with your passkey and approve read access.",
+    "vscode_help":"Save this JSON as .vscode/mcp.json in your workspace. Start the HitRadar server from VS Code's MCP controls and complete the OAuth sign-in with your passkey. Enable its tools for GitHub Copilot.",
+    "tool_titles":{"list_chart_editions":"Browse chart editions","get_chart_summary":"View library summary","get_chart_entries":"Read chart entries","search_tracks":"Search tracks","get_track_stats":"View track statistics","get_artist_tracks":"Browse an artist's tracks","get_artist_info":"Look up artist information","get_track_listen":"Find listening links and previews"}
   },
   "nl": {
     "title":"AI-apps","as_user":"Ingelogd als","access":"Geef deze assistent leestoegang tot je hitlijsten, tracks, artiesten en statistieken.",
@@ -19,7 +28,16 @@
     "connect":"Een assistent verbinden","connect_help":"Voeg in Claude of ChatGPT een eigen MCP-connector toe met dit adres. Log met je passkey in bij HitRadar en geef leestoestemming. Sla in VS Code onderstaande JSON op als .vscode/mcp.json; VS Code regelt de OAuth-login.",
     "origins":"Browserclients zoals MCP Inspector vereisen ook hun exacte origin in HITRADAR_MCP_ORIGINS. Zie de beheerhandleiding.",
     "tools":"Alleen-lezen-tools","connected":"Jouw verbonden apps","empty":"Nog geen verbonden apps.","revoke":"Intrekken",
-    "confirm":"De toegang van deze assistent intrekken?","enabled":"MCP-server inschakelen","disabled":"MCP staat uit of er is nog geen eigenaar geregistreerd."
+    "confirm":"De toegang van deze assistent intrekken?","enabled":"MCP-server inschakelen","disabled":"MCP staat uit. De eigenaar kan de server inschakelen in de configuratiekaart.",
+    "general":"Algemeen","owner_config":"Configuratie voor de eigenaar","public_origin":"Publieke origin van HitRadar",
+    "origin_help":"Dit alleen-lezen-adres komt uit HITRADAR_ORIGIN in de deploymentconfiguratie. Wijzig het daar, niet op deze pagina.",
+    "no_owner":"Er is nog geen eigenaar geregistreerd. Een eigenaar moet de installatie afronden voordat assistenten kunnen verbinden.",
+    "loading":"Laden…","copied":"Adres gekopieerd.","revoked":"Toegang ingetrokken.","read_only":"Alleen lezen","retry":"Opnieuw proberen",
+    "claude_help":"Open in Claude Instellingen → Connectors en voeg een eigen connector toe met het MCP-adres hierboven. Log met je passkey in bij HitRadar en geef leestoestemming. Eigen connectors zijn afhankelijk van je Claude-abonnement.",
+    "cli_help":"Voer dit commando uit in Bash of Zsh. Gebruik daarna /mcp in Claude Code om met je passkey in te loggen bij HitRadar en leestoestemming te geven.",
+    "chatgpt_help":"Open in ChatGPT Instellingen → Apps en voeg een eigen MCP-app toe met het adres hierboven. Mogelijk zijn ontwikkelaarsmodus of een geschikt abonnement nodig. Log met je passkey in bij HitRadar en geef leestoestemming.",
+    "vscode_help":"Sla deze JSON op als .vscode/mcp.json in je werkruimte. Start de HitRadar-server via de MCP-bediening van VS Code en rond de OAuth-login af met je passkey. Schakel de tools in voor GitHub Copilot.",
+    "tool_titles":{"list_chart_editions":"Hitlijst-edities bekijken","get_chart_summary":"Bibliotheekoverzicht bekijken","get_chart_entries":"Hitlijstnoteringen lezen","search_tracks":"Tracks zoeken","get_track_stats":"Trackstatistieken bekijken","get_artist_tracks":"Tracks van een artiest bekijken","get_artist_info":"Artiestinformatie opzoeken","get_track_listen":"Luisterlinks en previews vinden"}
   },
   "it": {
     "title":"App IA","as_user":"Accesso come","access":"Consenti a questo assistente di leggere classifiche, brani, artisti e statistiche.",
@@ -30,7 +48,16 @@
     "connect":"Collega un assistente","connect_help":"In Claude o ChatGPT aggiungi un connettore MCP con questo indirizzo. Accedi a HitRadar con la passkey e autorizza la lettura. In VS Code salva il JSON seguente in .vscode/mcp.json per l'accesso OAuth.",
     "origins":"I client browser come MCP Inspector richiedono anche l'origine esatta in HITRADAR_MCP_ORIGINS. Consulta la guida operativa.",
     "tools":"Strumenti di sola lettura","connected":"Le tue app collegate","empty":"Nessuna app collegata.","revoke":"Revoca",
-    "confirm":"Revocare l'accesso di questo assistente?","enabled":"Abilita il server MCP","disabled":"MCP è disabilitato o nessun proprietario è registrato."
+    "confirm":"Revocare l'accesso di questo assistente?","enabled":"Abilita il server MCP","disabled":"MCP è disabilitato. Il proprietario può abilitarlo nella scheda di configurazione.",
+    "general":"Generale","owner_config":"Configurazione del proprietario","public_origin":"Origine pubblica di HitRadar",
+    "origin_help":"Questo indirizzo di sola lettura proviene da HITRADAR_ORIGIN nella configurazione di distribuzione. Modificalo lì, non in questa pagina.",
+    "no_owner":"Nessun proprietario è registrato. Un proprietario deve completare la configurazione prima di collegare gli assistenti.",
+    "loading":"Caricamento…","copied":"Indirizzo copiato.","revoked":"Accesso revocato.","read_only":"Sola lettura","retry":"Riprova",
+    "claude_help":"In Claude, apri Impostazioni → Connettori e aggiungi un connettore personalizzato con l'indirizzo MCP sopra. Accedi a HitRadar con la passkey e autorizza la lettura. I connettori personalizzati dipendono dal piano Claude.",
+    "cli_help":"Esegui questo comando in Bash o Zsh, poi usa /mcp in Claude Code per accedere a HitRadar con la passkey e autorizzare la lettura.",
+    "chatgpt_help":"In ChatGPT, apri Impostazioni → App e aggiungi un'app MCP personalizzata con l'indirizzo sopra. Potrebbero servire la modalità sviluppatore o un piano compatibile. Accedi a HitRadar con la passkey e autorizza la lettura.",
+    "vscode_help":"Salva questo JSON come .vscode/mcp.json nell'area di lavoro. Avvia il server HitRadar dai controlli MCP di VS Code e completa l'accesso OAuth con la passkey. Abilita gli strumenti per GitHub Copilot.",
+    "tool_titles":{"list_chart_editions":"Sfoglia le edizioni delle classifiche","get_chart_summary":"Visualizza il riepilogo della libreria","get_chart_entries":"Leggi le posizioni in classifica","search_tracks":"Cerca brani","get_track_stats":"Visualizza le statistiche dei brani","get_artist_tracks":"Sfoglia i brani di un artista","get_artist_info":"Cerca informazioni sugli artisti","get_track_listen":"Trova link di ascolto e anteprime"}
   },
   "fr": {
     "title":"Applications IA","as_user":"Connecté en tant que","access":"Autorisez cet assistant à lire vos classements, titres, artistes et statistiques.",
@@ -41,7 +68,16 @@
     "connect":"Connecter un assistant","connect_help":"Dans Claude ou ChatGPT, ajoutez un connecteur MCP avec cette adresse. Connectez-vous à HitRadar avec votre clé d'accès et autorisez la lecture. Dans VS Code, enregistrez le JSON ci-dessous dans .vscode/mcp.json pour la connexion OAuth.",
     "origins":"Les clients navigateur comme MCP Inspector nécessitent aussi leur origine exacte dans HITRADAR_MCP_ORIGINS. Consultez le guide d'exploitation.",
     "tools":"Outils en lecture seule","connected":"Vos applications connectées","empty":"Aucune application connectée.","revoke":"Révoquer",
-    "confirm":"Révoquer l'accès de cet assistant ?","enabled":"Activer le serveur MCP","disabled":"MCP est désactivé ou aucun propriétaire n'est inscrit."
+    "confirm":"Révoquer l'accès de cet assistant ?","enabled":"Activer le serveur MCP","disabled":"MCP est désactivé. Le propriétaire peut l'activer dans la carte de configuration.",
+    "general":"Général","owner_config":"Configuration du propriétaire","public_origin":"Origine publique de HitRadar",
+    "origin_help":"Cette adresse en lecture seule provient de HITRADAR_ORIGIN dans la configuration de déploiement. Modifiez-la là-bas, pas sur cette page.",
+    "no_owner":"Aucun propriétaire n'est inscrit. Un propriétaire doit terminer la configuration avant de connecter des assistants.",
+    "loading":"Chargement…","copied":"Adresse copiée.","revoked":"Accès révoqué.","read_only":"Lecture seule","retry":"Réessayer",
+    "claude_help":"Dans Claude, ouvrez Paramètres → Connecteurs et ajoutez un connecteur personnalisé avec l'adresse MCP ci-dessus. Connectez-vous à HitRadar avec votre clé d'accès et autorisez la lecture. Les connecteurs personnalisés dépendent de votre abonnement Claude.",
+    "cli_help":"Exécutez cette commande dans Bash ou Zsh, puis utilisez /mcp dans Claude Code pour vous connecter à HitRadar avec votre clé d'accès et autoriser la lecture.",
+    "chatgpt_help":"Dans ChatGPT, ouvrez Paramètres → Applications et ajoutez une application MCP personnalisée avec l'adresse ci-dessus. Le mode développeur ou un abonnement compatible peut être nécessaire. Connectez-vous à HitRadar avec votre clé d'accès et autorisez la lecture.",
+    "vscode_help":"Enregistrez ce JSON dans .vscode/mcp.json dans votre espace de travail. Démarrez le serveur HitRadar depuis les commandes MCP de VS Code et terminez la connexion OAuth avec votre clé d'accès. Activez ses outils pour GitHub Copilot.",
+    "tool_titles":{"list_chart_editions":"Parcourir les éditions des classements","get_chart_summary":"Consulter le résumé de la bibliothèque","get_chart_entries":"Lire les positions du classement","search_tracks":"Rechercher des titres","get_track_stats":"Consulter les statistiques des titres","get_artist_tracks":"Parcourir les titres d'un artiste","get_artist_info":"Rechercher des informations sur les artistes","get_track_listen":"Trouver des liens d'écoute et des extraits"}
   },
   "de": {
     "title":"KI-Apps","as_user":"Angemeldet als","access":"Erlaube diesem Assistenten, deine Charts, Titel, Künstler und Statistiken zu lesen.",
@@ -52,7 +88,16 @@
     "connect":"Assistenten verbinden","connect_help":"Füge in Claude oder ChatGPT einen MCP-Connector mit dieser Adresse hinzu. Melde dich mit deinem Passkey bei HitRadar an und erlaube Lesezugriff. Speichere in VS Code das folgende JSON als .vscode/mcp.json für die OAuth-Anmeldung.",
     "origins":"Browser-Clients wie MCP Inspector benötigen ihre genaue Origin in HITRADAR_MCP_ORIGINS. Siehe Betriebsanleitung.",
     "tools":"Nur-Lese-Werkzeuge","connected":"Deine verbundenen Apps","empty":"Noch keine verbundenen Apps.","revoke":"Widerrufen",
-    "confirm":"Zugriff dieses Assistenten widerrufen?","enabled":"MCP-Server aktivieren","disabled":"MCP ist deaktiviert oder es ist noch kein Betreiber registriert."
+    "confirm":"Zugriff dieses Assistenten widerrufen?","enabled":"MCP-Server aktivieren","disabled":"MCP ist deaktiviert. Der Betreiber kann ihn in der Konfigurationskarte aktivieren.",
+    "general":"Allgemein","owner_config":"Betreiberkonfiguration","public_origin":"Öffentliche Origin von HitRadar",
+    "origin_help":"Diese schreibgeschützte Adresse stammt aus HITRADAR_ORIGIN in der Bereitstellungskonfiguration. Ändere sie dort, nicht auf dieser Seite.",
+    "no_owner":"Es ist noch kein Betreiber registriert. Ein Betreiber muss die Einrichtung abschließen, bevor Assistenten verbunden werden können.",
+    "loading":"Wird geladen…","copied":"Adresse kopiert.","revoked":"Zugriff widerrufen.","read_only":"Nur lesen","retry":"Erneut versuchen",
+    "claude_help":"Öffne in Claude Einstellungen → Konnektoren und füge einen eigenen Konnektor mit der obigen MCP-Adresse hinzu. Melde dich mit deinem Passkey bei HitRadar an und erlaube Lesezugriff. Eigene Konnektoren hängen vom Claude-Tarif ab.",
+    "cli_help":"Führe diesen Befehl in Bash oder Zsh aus. Verwende danach /mcp in Claude Code, um dich mit deinem Passkey bei HitRadar anzumelden und Lesezugriff zu erlauben.",
+    "chatgpt_help":"Öffne in ChatGPT Einstellungen → Apps und füge eine eigene MCP-App mit der obigen Adresse hinzu. Entwicklermodus oder ein passender Tarif können erforderlich sein. Melde dich mit deinem Passkey bei HitRadar an und erlaube Lesezugriff.",
+    "vscode_help":"Speichere diese JSON als .vscode/mcp.json in deinem Arbeitsbereich. Starte den HitRadar-Server über die MCP-Steuerung von VS Code und schließe die OAuth-Anmeldung mit deinem Passkey ab. Aktiviere seine Werkzeuge für GitHub Copilot.",
+    "tool_titles":{"list_chart_editions":"Chart-Ausgaben durchsuchen","get_chart_summary":"Bibliotheksübersicht anzeigen","get_chart_entries":"Chart-Platzierungen lesen","search_tracks":"Titel suchen","get_track_stats":"Titelstatistiken anzeigen","get_artist_tracks":"Titel eines Künstlers durchsuchen","get_artist_info":"Künstlerinformationen nachschlagen","get_track_listen":"Hörlinks und Hörproben finden"}
   },
   "es": {
     "title":"Apps de IA","as_user":"Sesión iniciada como","access":"Permite a este asistente leer tus listas, canciones, artistas y estadísticas.",
@@ -63,6 +108,15 @@
     "connect":"Conectar un asistente","connect_help":"En Claude o ChatGPT añade un conector MCP con esta dirección. Accede a HitRadar con tu clave de acceso y autoriza la lectura. En VS Code guarda el JSON siguiente en .vscode/mcp.json para iniciar sesión con OAuth.",
     "origins":"Los clientes de navegador como MCP Inspector también necesitan su origen exacto en HITRADAR_MCP_ORIGINS. Consulta la guía operativa.",
     "tools":"Herramientas de solo lectura","connected":"Tus apps conectadas","empty":"Todavía no hay apps conectadas.","revoke":"Revocar",
-    "confirm":"¿Revocar el acceso de este asistente?","enabled":"Activar servidor MCP","disabled":"MCP está desactivado o no hay propietario registrado."
+    "confirm":"¿Revocar el acceso de este asistente?","enabled":"Activar servidor MCP","disabled":"MCP está desactivado. El propietario puede activarlo en la tarjeta de configuración.",
+    "general":"General","owner_config":"Configuración del propietario","public_origin":"Origen público de HitRadar",
+    "origin_help":"Esta dirección de solo lectura procede de HITRADAR_ORIGIN en la configuración de despliegue. Cámbiala allí, no en esta página.",
+    "no_owner":"Todavía no hay propietario registrado. Un propietario debe completar la configuración antes de conectar asistentes.",
+    "loading":"Cargando…","copied":"Dirección copiada.","revoked":"Acceso revocado.","read_only":"Solo lectura","retry":"Reintentar",
+    "claude_help":"En Claude, abre Configuración → Conectores y añade un conector personalizado con la dirección MCP de arriba. Accede a HitRadar con tu clave de acceso y autoriza la lectura. Los conectores personalizados dependen de tu plan de Claude.",
+    "cli_help":"Ejecuta este comando en Bash o Zsh y después usa /mcp en Claude Code para acceder a HitRadar con tu clave de acceso y autorizar la lectura.",
+    "chatgpt_help":"En ChatGPT, abre Configuración → Apps y añade una app MCP personalizada con la dirección de arriba. Puede requerir el modo de desarrollador o un plan compatible. Accede a HitRadar con tu clave de acceso y autoriza la lectura.",
+    "vscode_help":"Guarda este JSON como .vscode/mcp.json en tu espacio de trabajo. Inicia el servidor HitRadar desde los controles MCP de VS Code y completa el acceso OAuth con tu clave de acceso. Activa sus herramientas para GitHub Copilot.",
+    "tool_titles":{"list_chart_editions":"Explorar ediciones de listas","get_chart_summary":"Ver el resumen de la biblioteca","get_chart_entries":"Leer posiciones de la lista","search_tracks":"Buscar canciones","get_track_stats":"Ver estadísticas de canciones","get_artist_tracks":"Explorar canciones de un artista","get_artist_info":"Consultar información de artistas","get_track_listen":"Encontrar enlaces de escucha y muestras"}
   }
 }
