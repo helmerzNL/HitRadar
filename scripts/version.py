@@ -16,6 +16,8 @@ RUNTIME_FILES = {
     "Dockerfile",
     "docker-compose.yml",
     "app.py",
+    "analyses.py",
+    "analysis_messages.json",
     "auth.py",
     "backups.py",
     "backup_messages.json",

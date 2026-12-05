@@ -63,8 +63,8 @@
     }
     const title = document.createElement("h2");
     const link = document.createElement("a");
-    link.className = "artist-link";
-    link.href = `/charts/${row.id}?lang=${copy.locale}`;
+    link.className = "artist-link chart-tile-link";
+    link.href = `/?chart=${row.id}&lang=${copy.locale}`;
     link.textContent = row.name;
     title.append(link);
     heading.append(logo, title);
@@ -87,6 +87,11 @@
       details.append(term, definition);
     }
     article.append(details);
+    const editionsLink = document.createElement("a");
+    editionsLink.className = "artist-link chart-editions-link";
+    editionsLink.href = `/charts/${row.id}?lang=${copy.locale}`;
+    editionsLink.textContent = copy.chartViewEditions;
+    article.append(editionsLink);
     if (copy.owner === "true") {
       const actions = document.createElement("div");
       actions.className = "chart-actions";

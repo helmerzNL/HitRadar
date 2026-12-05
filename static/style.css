@@ -1,3 +1,45 @@
+/* Analyze follows the existing burgundy, Manrope/Inter application language. */
+.page > .analysis { min-width: 0; width: 100%; }
+.analysis-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0 28px; }
+.analysis .analysis-preset { display: flex; flex-direction: column; align-items: start; gap: 8px; padding: 18px; text-align: start; white-space: normal; height: auto; color: var(--text); background: var(--surface-muted); border: 1px solid var(--border); box-shadow: none; }
+.analysis-preset strong { color: var(--primary); font-family: var(--font-heading); font-size: var(--text-lg); }
+.analysis-preset span { font-weight: 400; font-size: var(--text-sm); line-height: 1.6; }
+.analysis-unavailable { grid-column: 1 / -1; border-inline-start: 3px solid var(--border-strong); padding-inline-start: 16px; }
+.analysis-unavailable p { margin-bottom: 0; }
+.analysis-drop { border: 2px dashed var(--control-border); border-radius: var(--radius-control); padding: 16px; background: var(--surface-muted); }
+.analysis-steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.analysis-steps button { background: var(--surface); color: var(--text); border: 1px solid var(--control-border); box-shadow: none; }
+.analysis-steps [aria-current="step"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.analysis fieldset { border: 1px solid var(--border); border-radius: var(--radius-card); margin: 16px 0; padding: 20px; min-width: 0; }
+.analysis legend { font-family: var(--font-heading); font-weight: 700; padding: 0 8px; }
+.analysis label { display: flex; flex-direction: column; align-items: start; gap: 8px; font-size: var(--text-sm); font-weight: 600; min-width: 0; }
+.analysis input, .analysis select { width: 100%; max-width: 100%; }
+.analysis-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 16px 0; }
+.analysis-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 16px; }
+.analysis-actions label { flex: 1 1 260px; }
+.analysis-track-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.analysis-track-list button { height: auto; white-space: normal; text-align: start; color: var(--text); background: var(--surface-muted); border: 1px solid var(--control-border); box-shadow: none; }
+.analysis-track-list [aria-pressed="true"] { background: var(--selection); border-color: var(--primary); color: var(--primary); }
+.analysis p, .analysis li { overflow-wrap: anywhere; }
+.analysis [role="status"] { min-height: 1.5em; }
+#analysis-graph svg { display: block; width: 100%; height: auto; min-width: 560px; }
+#analysis-graph { overflow-x: auto; margin-top: 20px; }
+#analysis-graph, #analysis-table { min-width: 0; width: 100%; max-width: 100%; overflow-x: auto; }
+#analysis-graph text { fill: var(--text); font-family: var(--font-body); font-size: 12px; }
+.analysis-grid { stroke: var(--control-border); stroke-width: 1; }
+.analysis-line { stroke: var(--primary); stroke-width: 2; }
+.analysis-dot { fill: var(--primary); }
+.analysis caption { text-align: start; padding: 12px 14px; font-weight: 600; }
+.page-head .button { display: inline-flex; align-items: center; min-height: var(--control-height); padding: 0 14px; border: 1px solid var(--control-border); border-radius: var(--radius-control); font-weight: 600; text-decoration: none; }
+@media (hover: hover) {
+  .analysis .analysis-preset:hover, .analysis-steps button:hover, .analysis-track-list button:hover { border-color: var(--primary); background: var(--selection); color: var(--text); }
+}
+@media (max-width: 600px) {
+  .analysis-presets, .analysis-controls { grid-template-columns: minmax(0, 1fr); }
+  .analysis fieldset { padding: 14px; }
+  .analysis-steps button { flex: 1 1 42%; }
+}
+
 @font-face {
   font-family: "Manrope";
   src: url("fonts/Manrope-Variable.woff2") format("woff2");
@@ -432,14 +474,35 @@ input:focus-visible, select:focus-visible { border-color: var(--primary); outlin
 
 /* Track library */
 .chart-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin-top: 16px; }
-.chart-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
-.chart-card-heading { display: flex; align-items: center; gap: 16px; }
+.chart-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.chart-card-heading { display: flex; flex-direction: column; align-items: start; gap: 16px; }
 .chart-card h2 { font-size: var(--text-xl); overflow-wrap: anywhere; }
-.chart-logo { display: inline-grid; place-items: center; width: 64px; height: 64px; flex: none; object-fit: contain; border-radius: var(--radius-control); background: var(--surface-muted); color: var(--primary); font-weight: 700; font-size: var(--text-2xl); }
+.chart-logo { display: inline-grid; place-items: center; width: 144px; height: 112px; max-width: 100%; flex: none; object-fit: contain; border-radius: var(--radius-control); background: var(--surface-muted); color: var(--primary); font-weight: 700; font-size: 48px; }
+.chart-tile-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-card); }
+.chart-tile-link:focus-visible::after { outline: 2px solid var(--primary); outline-offset: 4px; }
+.chart-card .chart-editions-link, .chart-card .chart-actions { position: relative; z-index: 1; }
+.chart-card .chart-editions-link { display: flex; align-items: center; min-height: var(--control-height); align-self: start; margin-top: auto; }
+@media (hover: hover) { .chart-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); } }
 .chart-description { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16px; }
 .chart-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: var(--text-md); }
 .chart-card dt { color: var(--muted); }
 .chart-card dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.edition-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-top: 24px; }
+.edition-year-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0; }
+.edition-year-filter select { min-width: 7rem; }
+.edition-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; margin-top: 16px; }
+.edition-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.edition-card h3 { font-size: var(--text-lg); }
+.edition-card h3 a { display: inline-flex; align-items: center; min-height: var(--control-height); }
+.edition-meta, .edition-artists { font-size: var(--text-sm); color: var(--muted); }
+.edition-top-title { font-size: var(--text-md); margin-top: 16px; }
+.edition-top { list-style: none; padding: 0; margin: 8px 0 0; }
+.edition-top li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.edition-position { padding-top: 12px; font-size: var(--text-md); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.edition-card .edition-track-link { display: flex; align-items: center; min-height: var(--control-height); font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; }
+.edition-artists { margin: 0; overflow-wrap: anywhere; line-height: 2; }
+.edition-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 24px; }
+.edition-pagination a { display: inline-flex; align-items: center; min-height: var(--control-height); }
 .chart-actions, .chart-editor-actions { display: flex; align-items: center; justify-content: end; gap: 12px; }
 .chart-icon-button { display: inline-grid; place-items: center; min-width: var(--control-height); min-height: var(--control-height); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 .chart-icon-button svg { width: 24px; height: 24px; fill: currentColor; }

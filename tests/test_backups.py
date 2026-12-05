@@ -13,7 +13,8 @@ import pytest
 
 import app
 import backups
-from auth import digest
+from analyses import Analyses
+from auth import Auth, digest
 from backups import BackupProblem, Backups, Maintenance
 from charts import FILE_LIMIT, Charts
 from import_jobs import ImportJobs
@@ -113,6 +114,41 @@ def test_zip_snapshot_round_trip_and_safety_backup(data):
     with ZipFile(store.path(safety["name"])) as zipped:
         assert zipped.read("images/cover.webp") == b"changed"
         assert zipped.read("images/new.png") == b"new"
+
+
+def test_analysis_schema_upgrade_rejects_old_backup_and_preserves_new_definitions(data):
+    store = Backups(data, app.VERSION)
+    # Model a pre-feature database, then apply the additive analysis migration.
+    with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
+        db.execute("DROP TABLE saved_analyses")
+    before_upgrade = store.create()
+    charts = Charts(data / "charts.sqlite3")
+    auth = Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", "")
+    analyses = Analyses(charts, auth)
+    analyses.initialize()
+    with pytest.raises(BackupProblem, match="incompatible"):
+        store.restore(before_upgrade["name"])
+    charts.save("Synthetic analysis backup", 2025, 0, [{"position": 1, "artist": "Example", "title": "One"}])
+    chart_id = next(e["chart_id"] for e in charts.editions() if e["name"] == "Synthetic analysis backup")
+    definition = {
+        "version": 1,
+        "chart_id": chart_id,
+        "cadence": "annual",
+        "start": {"year": 2025, "week": 0},
+        "end": {"year": 2025, "week": 0},
+        "calculation": "artists",
+        "top_n": 25,
+        "threshold": 2,
+        "limit": 10,
+        "track_ids": [],
+        "presentation": "both",
+    }
+    analysis_id = analyses.save("owner", {"name": "Synthetic saved definition", "definition": definition})
+    snapshot = store.create()
+    analyses.save("owner", {"name": "Changed locally", "definition": definition}, analysis_id)
+    store.restore(snapshot["name"])
+    assert analyses.saved("owner")[0]["name"] == "Synthetic saved definition"
+    assert analyses.saved("owner")[0]["definition"] == definition
     assert not list(data.glob(".restore-*"))
 
 

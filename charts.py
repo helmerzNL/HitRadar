@@ -584,18 +584,51 @@ class Charts:
                 )
             ]
 
-    def chart_editions(self, chart_id):
+    def chart_edition_years(self, chart_id):
         with closing(self.connect()) as db:
             return [
                 dict(row)
                 for row in db.execute(
-                    """SELECT editions.id, year, week, COUNT(entries.id) AS entries
-                    FROM editions LEFT JOIN entries ON entries.edition_id = editions.id
-                    WHERE editions.chart_id = ?
-                    GROUP BY editions.id ORDER BY year DESC, week DESC""",
+                    """SELECT year, MAX(week > 0) AS weekly, COUNT(*) AS editions
+                    FROM editions WHERE chart_id = ? GROUP BY year ORDER BY year DESC""",
                     (chart_id,),
                 )
             ]
+
+    def chart_editions(self, chart_id, year=None, offset=None):
+        with closing(self.connect()) as db:
+            result = [
+                dict(row)
+                for row in db.execute(
+                    """SELECT editions.id, year, week, chart_date, COUNT(entries.id) AS entries
+                    FROM editions LEFT JOIN entries ON entries.edition_id = editions.id
+                    WHERE editions.chart_id = ? AND (? IS NULL OR year = ?)
+                    GROUP BY editions.id ORDER BY year DESC, week DESC, editions.id
+                    LIMIT ? OFFSET ?""",
+                    (chart_id, year, year, 12 if offset is not None else -1, offset or 0),
+                )
+            ]
+            if not result:
+                return result
+            identifiers = [row["id"] for row in result]
+            placeholders = ",".join("?" for _ in identifiers)
+            rows = self.with_artists(
+                db,
+                db.execute(
+                    f"""SELECT entries.edition_id, entries.position, tracks.id AS track_id,
+                        tracks.title, tracks.artist
+                    FROM entries JOIN tracks ON tracks.id = entries.track_id
+                    WHERE entries.edition_id IN ({placeholders}) AND position BETWEEN 1 AND 5
+                    ORDER BY entries.edition_id, position""",
+                    identifiers,
+                ),
+            )
+            top = {}
+            for row in rows:
+                top.setdefault(row["edition_id"], []).append(row)
+            for edition in result:
+                edition["top"] = top.get(edition["id"], [])
+            return result
 
     def update_chart(self, chart_id, name, description, country, logo=None, *, remove_logo=False):
         with closing(self.connect()) as db, db:

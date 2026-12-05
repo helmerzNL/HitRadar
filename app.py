@@ -21,6 +21,7 @@ from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 from quart import Quart, Request, Response, abort, g, jsonify, render_template, request, send_from_directory
 
+from analyses import Analyses, AnalysisProblem, identifier
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth, image_bytes
 from backups import ZIP_LIMIT, BackupProblem, Backups, Maintenance, finish_thread
@@ -37,6 +38,7 @@ MESSAGES = json.loads((ROOT / "messages.json").read_text(encoding="utf-8"))
 CHART_MESSAGES = json.loads((ROOT / "chart_messages.json").read_text(encoding="utf-8"))
 ACCOUNT_MESSAGES = json.loads((ROOT / "account_messages.json").read_text(encoding="utf-8"))
 BACKUP_MESSAGES = json.loads((ROOT / "backup_messages.json").read_text(encoding="utf-8"))
+ANALYSIS_MESSAGES = json.loads((ROOT / "analysis_messages.json").read_text(encoding="utf-8"))
 PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
 COUNTRY_CODES = """
@@ -207,6 +209,8 @@ def create_app():
     )
     auth.register_routes(app)
     charts = Charts(data / "charts.sqlite3")
+    analyses = Analyses(charts, auth)
+    analysis_lock = asyncio.Semaphore(2)
     lookup = Lookup(
         charts,
         VERSION,
@@ -252,6 +256,7 @@ def create_app():
             await finish_thread(auth.initialize)
             await finish_thread(oauth.initialize)
             await finish_thread(charts.initialize)
+            await finish_thread(analyses.initialize)
             await finish_thread(lookup.initialize)
             await finish_thread(jobs.initialize)
         except BaseException:
@@ -266,6 +271,12 @@ def create_app():
 
     @app.before_request
     async def limit_small_posts():
+        if (
+            request.method in {"POST", "PUT"}
+            and request.path.startswith("/api/analyze")
+            and ((request.content_length or 0) > 8192 or len(await request.get_data()) > 8192)
+        ):
+            abort(413)
         if request.method == "POST" and (
             request.path.startswith(("/api/auth/", "/api/push/"))
             or request.path in {"/api/backups", "/api/backups/restore"}
@@ -285,9 +296,10 @@ def create_app():
             "/profile",
             "/profile/ai",
             "/settings",
+            "/analyze",
             "/sw.js",
             "/manifest.webmanifest",
-        } or request.path.startswith(("/charts/", "/api/charts", "/api/backups", "/static/")):
+        } or request.path.startswith(("/charts/", "/api/charts", "/api/analyze", "/api/backups", "/static/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -328,6 +340,68 @@ def create_app():
     async def profile_ai_page():
         return await home(page="profile-ai")
 
+    @app.get("/analyze")
+    async def analyze_page():
+        return await home(page="analyze")
+
+    async def analysis_action(function, *args):
+        try:
+            async with analysis_lock:
+                return jsonify(await finish_thread(function, *args))
+        except AnalysisProblem as error:
+            return jsonify(error=str(error)), 404 if str(error) == "not_found" else 400
+        except sqlite3.Error:
+            return jsonify(error="storage"), 503
+
+    async def analysis_write():
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        return await auth.require_account()
+
+    @app.get("/api/analyze/sources")
+    async def analysis_sources():
+        await auth.require_account()
+        return await analysis_action(analyses.sources)
+
+    @app.get("/api/analyze/tracks")
+    async def analysis_tracks():
+        await auth.require_account()
+        chart_id, query = request.args.get("chart_id"), request.args.get("q", "").strip()
+        if not identifier(chart_id) or not 1 <= len(query) <= 100:
+            return jsonify(error="definition"), 400
+        return await analysis_action(analyses.search_tracks, chart_id, query)
+
+    @app.post("/api/analyze/run")
+    async def analysis_run():
+        await analysis_write()
+        return await analysis_action(analyses.run, await request.get_json(silent=True))
+
+    @app.get("/api/analyze/saved")
+    async def analysis_saved():
+        account = await auth.require_account()
+        return await analysis_action(analyses.saved, account["id"])
+
+    @app.post("/api/analyze/saved")
+    async def analysis_save():
+        account = await analysis_write()
+        return await analysis_action(analyses.save, account["id"], await request.get_json(silent=True))
+
+    @app.put("/api/analyze/saved/<analysis_id>")
+    async def analysis_update(analysis_id):
+        account = await analysis_write()
+        if not identifier(analysis_id):
+            return jsonify(error="not_found"), 404
+        return await analysis_action(
+            analyses.save, account["id"], await request.get_json(silent=True), analysis_id
+        )
+
+    @app.delete("/api/analyze/saved/<analysis_id>")
+    async def analysis_delete(analysis_id):
+        account = await analysis_write()
+        if not identifier(analysis_id):
+            return jsonify(error="not_found"), 404
+        return await analysis_action(analyses.delete, account["id"], analysis_id)
+
     @app.get("/settings")
     async def settings_page():
         tab = request.args.get("tab", "general")
@@ -367,8 +441,38 @@ def create_app():
         rows = await finish_thread(charts.catalog, identifier)
         if not rows:
             abort(404)
-        editions = await finish_thread(charts.chart_editions, identifier)
-        return await home(page="chart-editions", chart_detail=rows[0], chart_editions=editions)
+        years = await finish_thread(charts.chart_edition_years, identifier)
+        filter_years = len(years) > 1 and any(row["weekly"] for row in years)
+        year = None
+        requested_year = request.args.get("year")
+        if requested_year is not None:
+            if not re.fullmatch(r"[0-9]{4}", requested_year) or int(requested_year) not in {
+                row["year"] for row in years
+            }:
+                abort(400)
+            year = int(requested_year)
+        elif filter_years:
+            year = years[0]["year"]
+        offset = request.args.get("offset", "0")
+        if not re.fullmatch(r"[0-9]{1,6}", offset):
+            abort(400)
+        offset = int(offset)
+        editions = await finish_thread(charts.chart_editions, identifier, year, offset)
+        total = sum(row["editions"] for row in years if year is None or row["year"] == year)
+        return await home(
+            page="chart-editions",
+            chart_detail=rows[0],
+            chart_editions={
+                "items": editions,
+                "years": years,
+                "filter_years": filter_years,
+                "year": year,
+                "total": total,
+                "offset": offset,
+                "next": offset + 12 if offset + len(editions) < total else None,
+                "previous": max(0, offset - 12) if offset else None,
+            },
+        )
 
     async def home(
         artist=None, track=None, page=None, chart_detail=None, chart_editions=None, settings_tab=None
@@ -404,6 +508,7 @@ def create_app():
             account_copy=ACCOUNT_MESSAGES[locale],
             backup_copy=BACKUP_MESSAGES[locale],
             mcp_copy=MCP_MESSAGES[locale],
+            analysis_copy=ANALYSIS_MESSAGES[locale],
             version=VERSION,
             beta=beta,
             build=build,
