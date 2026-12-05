@@ -1,8 +1,10 @@
+from contextlib import closing
+
 import pytest
 import requests
 
 from artists import Lookup, safe_url
-from charts import Charts
+from charts import Charts, parse_file, split_artists
 
 
 class Reply:
@@ -42,8 +44,84 @@ def test_artist_tracks_and_track_lookup(charts):
     assert [(t["title"], t["entries"], t["best"]) for t in tracks] == [("Bohemian Rhapsody", 1, 1)]
     assert [p["position"] for p in tracks[0]["appearances"]] == [1]
     assert tracks[0]["appearances"][0]["chart"] == "Top 2000" and tracks[0]["appearances"][0]["year"] == 2024
-    assert charts.track(tracks[0]["track_id"]) == {"artist": "Queen", "title": "Bohemian Rhapsody"}
+    assert charts.track(tracks[0]["track_id"]) == {
+        "artist": "Queen",
+        "title": "Bohemian Rhapsody",
+        "artists": ["Queen"],
+    }
     assert charts.artist_tracks("Nobody") == []
+
+
+@pytest.mark.parametrize(
+    "credit,names",
+    [
+        ("Queen & David Bowie", ["Queen", "David Bowie"]),
+        ("Artist feat. Guest ft. Other", ["Artist", "Guest", "Other"]),
+        ("Artist featuring Guest / Other", ["Artist", "Guest", "Other"]),
+        ("Artist and Guest + Other", ["Artist", "Guest", "Other"]),
+        ("Artist & ARTIST", ["Artist"]),
+        ("AC/DC", ["AC/DC"]),
+        ("Earth, Wind & Fire", ["Earth, Wind & Fire"]),
+        ("Simon and Garfunkel", ["Simon and Garfunkel"]),
+        ("Suzan & Freek", ["Suzan & Freek"]),
+        ("Nick & Simon feat. Guest", ["Nick & Simon", "Guest"]),
+        ("Earth, Wind & Fire feat. Guest", ["Earth, Wind & Fire", "Guest"]),
+        ("Guest & Florence + The Machine", ["Guest", "Florence + The Machine"]),
+        ("Crosby, Stills, Nash & Young", ["Crosby, Stills, Nash & Young"]),
+        ("Artist / Artist feat. Guest", ["Artist", "Guest"]),
+        ("Queen / Queens", ["Queen", "Queens"]),
+    ],
+)
+def test_split_artist_credits_preserves_groups(credit, names):
+    assert split_artists(credit) == names
+
+
+def test_import_matches_individual_artists_and_preserves_track_credit(charts):
+    rows = parse_file(
+        "collaborations.csv",
+        "Position;Artist;Title\n1; QUEEN feat. David Bowie;Under Pressure\n"
+        "2;David   Bowie;Heroes\n3;Beyoncé & Guest;Song\n4;BEYONCE\u0301;Solo\n".encode(),
+    )
+    edition = charts.save("Weekly", 2025, 1, rows)
+    charts.save("Weekly", 2025, 2, rows[:1])
+    queen = charts.artist_tracks("queen")
+    collaboration = next(track for track in queen if track["title"] == "Under Pressure")
+    assert collaboration["artist"] == "QUEEN feat. David Bowie"
+    assert collaboration["artists"] == ["Queen", "David Bowie"]
+    assert collaboration["entries"] == 2
+    assert len(collaboration["appearances"]) == 2
+    assert {track["title"] for track in charts.artist_tracks("DAVID BOWIE")} == {"Under Pressure", "Heroes"}
+    assert {track["title"] for track in charts.artist_tracks("Beyoncé")} == {"Song", "Solo"}
+    assert charts.artist_tracks("QUEEN feat. David Bowie")[0]["track_id"] == collaboration["track_id"]
+    assert charts.track_stats(collaboration["track_id"])["editions"] == 2
+    assert charts.entries(edition, "Under", 0)["rows"][0]["artists"] == ["Queen", "David Bowie"]
+    assert charts.library({"q": "Under"}, "title", False, 0)["rows"][0]["artists"] == ["Queen", "David Bowie"]
+    with closing(charts.connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM artists WHERE name_key = 'david bowie'").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM artists").fetchone()[0] == 4
+    charts.save("Weekly", 2025, 1, rows)
+    assert charts.summary()["tracks"] == 5
+    assert charts.summary()["entries"] == 6
+
+
+def test_existing_database_backfills_artist_links_once(tmp_path):
+    store = Charts(tmp_path / "legacy.sqlite3")
+    store.initialize()
+    edition = store.save(
+        "Old chart", 2024, 0, [{"position": 1, "artist": "Queen & David Bowie", "title": "Under Pressure"}]
+    )
+    original = store.entries(edition, "", 0)["rows"][0]
+    with closing(store.connect()) as db, db:
+        db.execute("DROP TABLE track_artists")
+        db.execute("DROP TABLE artists")
+    store.initialize()
+    assert store.entries(edition, "", 0)["rows"][0]["id"] == original["id"]
+    assert store.artist_tracks("David Bowie")[0]["track_id"] == original["track_id"]
+    with closing(store.connect()) as db:
+        first = [tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY position")]
+    store.initialize()
+    with closing(store.connect()) as db:
+        assert [tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY position")] == first
 
 
 def test_artist_info_matches_exactly_caches_and_drops_unsafe_links(charts):

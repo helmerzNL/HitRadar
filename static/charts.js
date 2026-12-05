@@ -208,12 +208,16 @@
       trackLink.textContent = row.title;
       title.append(trackLink);
       const artistCell = tr.insertCell();
-      const artistButton = document.createElement("a");
-      artistButton.className = "artist-link";
-      artistButton.href = "/artist?name=" + encodeURIComponent(row.artist);
-      artistButton.textContent = row.artist;
-      artistButton.title = copy.artistOpen;
-      artistCell.append(artistButton);
+      artistCell.title = row.artist;
+      for (const [index, artist] of row.artists.entries()) {
+        if (index) artistCell.append(document.createTextNode(" / "));
+        const artistButton = document.createElement("a");
+        artistButton.className = "artist-link";
+        artistButton.href = "/artist?name=" + encodeURIComponent(artist);
+        artistButton.textContent = artist;
+        artistButton.title = copy.artistOpen;
+        artistCell.append(artistButton);
+      }
       tr.insertCell().textContent = row.charts.join(", ");
       const editionsCell = tr.insertCell();
       editionsCell.className = "num";

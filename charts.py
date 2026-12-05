@@ -40,6 +40,44 @@ ALIASES = (
     },
     {"title", "titel", "track", "nummer", "song", "titolo", "titre", "título"},
 )
+GROUP_NAMES = (
+    "Earth, Wind & Fire",
+    "Earth Wind & Fire",
+    "Simon & Garfunkel",
+    "Hall & Oates",
+    "Daryl Hall & John Oates",
+    "Kool & The Gang",
+    "KC & The Sunshine Band",
+    "Florence + The Machine",
+    "Mumford & Sons",
+    "Mike & The Mechanics",
+    "Tom Petty & The Heartbreakers",
+    "Huey Lewis & The News",
+    "Crosby, Stills, Nash & Young",
+    "Crosby, Stills & Nash",
+    "Nick Cave & The Bad Seeds",
+    "Of Monsters & Men",
+    "Years & Years",
+    "Belle & Sebastian",
+    "Sly & The Family Stone",
+    "Bob Marley & The Wailers",
+    "Echo & The Bunnymen",
+    "Derek & The Dominos",
+    "Suzan & Freek",
+    "Nick & Simon",
+    "Acda & De Munnik",
+    "Veldhuis & Kemper",
+)
+GROUP_CREDIT = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join("(?:&|and)".join(re.escape(part) for part in name.split("&")) for name in GROUP_NAMES)
+    + r")(?!\w)",
+    re.IGNORECASE,
+)
+ARTIST_SEPARATOR = re.compile(
+    r"\s+(?:feat\.?|ft\.?|featuring|with|and|vs\.?)\s+|\s*[&+]\s*|\s+/\s+",
+    re.IGNORECASE,
+)
 
 
 class ImportProblem(ValueError):
@@ -50,6 +88,28 @@ class ImportProblem(ValueError):
 
 def key(text):
     return " ".join(unicodedata.normalize("NFC", text).casefold().split())
+
+
+def split_artists(credit):
+    credit = " ".join(unicodedata.normalize("NFC", credit).split())
+    groups = [match.span() for match in GROUP_CREDIT.finditer(credit)]
+    names, seen, start = [], set(), 0
+    for separator in ARTIST_SEPARATOR.finditer(credit):
+        if any(low <= separator.start() < high or low < separator.end() <= high for low, high in groups):
+            continue
+        name = credit[start : separator.start()].strip()
+        if not name:
+            return [credit]
+        if key(name) not in seen:
+            names.append(name)
+            seen.add(key(name))
+        start = separator.end()
+    name = credit[start:].strip()
+    if not name:
+        return [credit]
+    if key(name) not in seen:
+        names.append(name)
+    return names
 
 
 def spreadsheet(data, suffix):
@@ -302,8 +362,56 @@ class Charts:
                     position INTEGER NOT NULL, track_id TEXT NOT NULL REFERENCES tracks(id),
                     UNIQUE(edition_id, position)
                 );
+                CREATE TABLE IF NOT EXISTS artists (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE IF NOT EXISTS track_artists (
+                    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                    artist_id TEXT NOT NULL REFERENCES artists(id),
+                    position INTEGER NOT NULL,
+                    PRIMARY KEY(track_id, artist_id), UNIQUE(track_id, position)
+                );
+                CREATE INDEX IF NOT EXISTS track_artists_artist ON track_artists(artist_id, track_id);
                 CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
             """)
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                self.link_artists(db)
+
+    @staticmethod
+    def link_artists(db):
+        tracks = db.execute("""
+            SELECT id, artist FROM tracks
+            WHERE NOT EXISTS (SELECT 1 FROM track_artists WHERE track_id = tracks.id)
+            ORDER BY rowid
+        """).fetchall()
+        for track in tracks:
+            for position, name in enumerate(split_artists(track["artist"])):
+                db.execute(
+                    "INSERT INTO artists VALUES (?, ?, ?) ON CONFLICT(name_key) DO NOTHING",
+                    (uuid4().hex, name, key(name)),
+                )
+                db.execute(
+                    """INSERT INTO track_artists
+                    SELECT ?, id, ? FROM artists WHERE name_key = ?""",
+                    (track["id"], position, key(name)),
+                )
+
+    @staticmethod
+    def with_artists(db, rows):
+        rows = [dict(row) for row in rows]
+        if not rows:
+            return rows
+        names = {}
+        placeholders = ",".join("?" for _ in rows)
+        for artist in db.execute(
+            f"""SELECT track_id, artists.name FROM track_artists
+            JOIN artists ON artists.id = track_artists.artist_id
+            WHERE track_id IN ({placeholders}) ORDER BY track_id, position""",
+            [row["track_id"] for row in rows],
+        ):
+            names.setdefault(artist["track_id"], []).append(artist["name"])
+        return [{**row, "artists": names[row["track_id"]]} for row in rows]
 
     def exists(self, chart, year, week):
         with closing(self.connect()) as db:
@@ -356,6 +464,7 @@ class Charts:
                 "INSERT INTO tracks VALUES (?, ?, ?, ?, ?) ON CONFLICT(artist_key, title_key) DO NOTHING",
                 batch,
             )
+            self.link_artists(db)
             db.executemany(
                 """
                 INSERT INTO entries
@@ -421,12 +530,15 @@ class Charts:
                 FROM tracks
                 LEFT JOIN entries ON entries.track_id = tracks.id
                 LEFT JOIN editions ON editions.id = entries.edition_id
-                WHERE tracks.artist_key = ?
+                WHERE tracks.artist_key = ? OR EXISTS (
+                    SELECT 1 FROM track_artists JOIN artists ON artists.id = track_artists.artist_id
+                    WHERE track_id = tracks.id AND artists.name_key = ?
+                )
                 GROUP BY tracks.id ORDER BY entries DESC, tracks.title_key LIMIT 200
                 """,
-                (key(name),),
+                (key(name), key(name)),
             ).fetchall()
-            tracks = [dict(row) for row in rows]
+            tracks = self.with_artists(db, rows)
             places = db.execute(
                 """
                 SELECT entries.track_id, charts.name AS chart, editions.year, editions.week, entries.position
@@ -434,10 +546,13 @@ class Charts:
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
                 JOIN tracks ON tracks.id = entries.track_id
-                WHERE tracks.artist_key = ?
+                WHERE tracks.artist_key = ? OR EXISTS (
+                    SELECT 1 FROM track_artists JOIN artists ON artists.id = track_artists.artist_id
+                    WHERE track_id = tracks.id AND artists.name_key = ?
+                )
                 ORDER BY charts.name_key, editions.year, editions.week
                 """,
-                (key(name),),
+                (key(name), key(name)),
             ).fetchall()
         by_track = {}
         for place in places:
@@ -455,6 +570,7 @@ class Charts:
             ).fetchone()
             if not track:
                 return None
+            track = self.with_artists(db, [track])[0]
             places = db.execute(
                 """
                 SELECT charts.name AS chart, editions.year, editions.week, entries.position
@@ -494,8 +610,14 @@ class Charts:
 
     def track(self, track_id):
         with closing(self.connect()) as db:
-            row = db.execute("SELECT artist, title FROM tracks WHERE id = ?", (track_id,)).fetchone()
-        return dict(row) if row else None
+            row = db.execute(
+                "SELECT id AS track_id, artist, title FROM tracks WHERE id = ?", (track_id,)
+            ).fetchone()
+            if not row:
+                return None
+            track = self.with_artists(db, [row])[0]
+            del track["track_id"]
+            return track
 
     def entries(self, edition, query, after):
         with closing(self.connect()) as db:
@@ -509,8 +631,9 @@ class Charts:
             """,
                 (edition, after, key(query), key(query), key(query), PAGE_SIZE + 1),
             ).fetchall()
+            visible = self.with_artists(db, rows[:PAGE_SIZE])
         return {
-            "rows": [dict(row) for row in rows[:PAGE_SIZE]],
+            "rows": visible,
             "next": rows[PAGE_SIZE - 1]["position"] if len(rows) > PAGE_SIZE else None,
         }
 
@@ -558,9 +681,8 @@ class Charts:
                 """,
                 (*params, PAGE_SIZE + 1, offset),
             ).fetchall()
+            visible = self.with_artists(db, rows[:PAGE_SIZE])
         return {
-            "rows": [
-                {**row, "charts": sorted(json.loads(row["charts"]))} for row in map(dict, rows[:PAGE_SIZE])
-            ],
+            "rows": [{**row, "charts": sorted(json.loads(row["charts"]))} for row in visible],
             "next": offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
         }

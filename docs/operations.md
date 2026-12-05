@@ -280,3 +280,19 @@ The limit is 4 MiB and 10,000 entries per file. The browser sends one file per r
 allow a request body of at least **4,210,688 bytes** on `/api/charts/import/` and `/api/charts/jobs/*/files`. Reimporting an edition updates the
 positions in the file and keeps their IDs; positions absent from the file are not deleted. Tracks are matched
 by normalized artist and title, not fuzzy matching.
+
+Artist credits are also matched separately by Unicode-normalized, case-insensitive names with collapsed
+whitespace. Imports reuse one local artist record per name and link every credited artist to the track in
+credit order; the original full credit and existing track/entry IDs remain unchanged. Collaborations separated
+by `feat.`, `ft.`, `featuring`, `with`, `vs.`, `&`, `+`, `and` or a spaced ` / ` are split. Commas and unspaced
+slashes are not separators (for example, `AC/DC` remains intact). A maintained list in `charts.py`
+(`GROUP_NAMES`) protects known groups, including Earth, Wind & Fire, Simon & Garfunkel and Suzan & Freek,
+also when they collaborate with another artist. This is local parsing, not an exhaustive external group lookup;
+unlisted group names containing a separator may need adding to that list.
+
+Library and track pages link each individual artist. Artist pages and the read-only MCP artist-track tool
+include collaborations in that artist's statistics; combined-credit queries remain supported. Track/library
+API responses retain `artist` and additionally return ordered `artists` names. No network lookup runs during
+import. On upgrade, startup transactionally backfills the artist records and links for existing tracks once,
+without reimporting files or changing chart positions. Keep the existing data mount and back up the chart
+database before upgrading; the new `artists` and `track_artists` tables live in the same database.
