@@ -222,12 +222,17 @@ week range. The selected weeks are fetched for each selected year. Use the same 
 Choose the **Start year (oldest)** first, then the **End year (newest, included)**; for example, 2014 to 2025
 selects 12 annual editions. Earlier end years are unavailable. Raising the start beyond the end also raises the
 end, with a visible notice. Week endpoints likewise stay ordered when either changes. The live edition count
-includes both endpoints; fetching is disabled for empty/invalid weeks or a selection exceeding the remaining
-queue capacity. Weeks apply to every selected year, not a continuous cross-year date interval.
-The queue holds at most 60 editions, enough for the full Top 2000 archive or a Top 40 year; split larger ranges
-into batches. Top 2000 years are discovered from the official NPO Radio 2 page (currently 1999–2025).
+includes both endpoints; fetching is disabled for empty/invalid selections.
+Weeks apply to every selected year, not a continuous cross-year date interval.
+**All weeks / complete years (1–53)** selects every candidate week for all selected years.
+There is no 60-edition source cap: 40 years with weeks 1–52 queue 2,080 editions in one request and one job,
+processed year by year without another start. The entire available archive is supported.
+Top 2000 years are discovered from the official NPO Radio 2 page.
 Top 40 uses the official weekly archive from 1965 through the latest published year/week.
-Week 53 is allowed when published, even in a year without ISO week 53. Missing weeks are reported separately.
+Both year endpoints must be in the publisher catalog; future/unlisted years are rejected before expansion.
+The latest year's weeks are clipped to its latest published week in both the selection count and server job;
+an entirely unpublished week selection is rejected. Week 53 is allowed when published, even in a year without
+ISO week 53. Historical missing weeks are reported individually without stopping the remaining editions.
 
 **Import in one go** fetches, validates and saves each complete new edition without a separate preview click.
 Each edition must contain every unique position from 1–2000 or 1–40. Existing editions are never automatically
@@ -265,17 +270,33 @@ Edition writes and saved-item receipts share one SQLite transaction, so a crash 
 an ambiguous retry. The transactional new-edition guard also prevents concurrent manual or automatic imports
 from overwriting an edition in automatic mode. Explicit manual confirmations retain existing reimport semantics.
 
-At most 60 items per batch, one unfinished batch per owner and **4 retained batches globally** are allowed.
+Uploads remain limited to **60 files per batch, 4 MiB each**. Source selections have a separate catalog-derived
+bound: at most `(latest year - 1965) × 53 + latest week` candidate Top 40 editions per job. Catalog discovery
+rejects implausible years beyond the next calendar year; the catalog still decides what is actually published.
+One unfinished batch per owner and **4 retained batches globally** are allowed, for both kinds of job.
 Saved, skipped and failed items release their staged bytes immediately; reviews retain their exact original bytes.
 Staging, paused and completed jobs expire after **7 days without a job mutation**, with cleanup on status reads,
 job creation and application startup. Remove an inactive batch explicitly to release its previews sooner.
-Worst-case staged payload capacity is 960 MiB (4 × 60 × 4 MiB), plus SQLite/preview overhead; allow space for
-backups too. SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
+Worst-case uploaded payload capacity remains 960 MiB (4 × 60 × 4 MiB), plus SQLite/preview overhead.
+Source jobs initially store only edition metadata, never a downloaded archive. Downloads remain sequential;
+only reviews retain their normalized CSV. A validated Top 40 CSV has 40 rows with artist/title capped at 300
+characters each (under 100 KiB UTF-8 per edition); preview-all mode retains these for every selected edition.
+Budget separately for these reviews, their 20-row previews, the imported library and backups.
+SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
 content: apply the normal backup retention policy. Stop the app before restoring a chart database.
-This release adds the job tables automatically on startup; deploy the updated image, keep the existing data mount
+Job tables and an index on job/state/ordinal are installed automatically on startup; existing jobs and receipts
+are preserved without re-expanding their selections. Deploy the updated image, keep the existing data mount
 and do not add extra Hypercorn workers. No environment variables or separate service are required.
 An unexpected worker-level failure is logged and job status returns an error rather than stale success;
 restart HitRadar to recover pending work. Individual invalid editions remain normal per-item failures.
+
+`GET /api/charts/jobs` returns each owned job with global `total`, `done`, `saved`, `skipped`, `review`, `failed`
+and `entries` counters, the `current` filename (or null), and at most **20** `items`. `offset` starts at zero;
+`next` is the next offset or null. Use `GET /api/charts/jobs/<id>?offset=20` for another page of the same job
+with the same global counters. Only that job's owner can read a page. Status queries take a consistent database
+snapshot and never select content BLOBs; the browser renders at most 20 edition results/reviews per retained job
+instead of thousands of cards. Pagination remains usable during processing; stop/resume and review actions keep
+their existing origin and ownership checks. Existing API consumers must follow `next` to enumerate all items.
 
 Only fixed HTTPS NPO/Top 40 endpoints are requested; arbitrary URLs and redirects are not supported.
 Requests send a fixed HitRadar user agent and selected edition identifiers, never account or library data.
