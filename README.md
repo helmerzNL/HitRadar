@@ -63,6 +63,10 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   De eigenaar kan weergavenamen, omschrijvingen, landen en logo's aanpassen, of na een extra bevestiging een
   hitlijst met alle bijbehorende edities verwijderen.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
+- **Chartgeschiedenis analyseren** – top-N-stabiliteit, positieverloop, stijgers/dalers en artiestenverdeling,
+  met een stapsgewijze sleep-/toetsenbordbouwer, grafieken, detailtabellen en privé bewaarde definities.
+  Ontbrekende edities blijven zichtbaar; releasejaar-/decenniumanalyses wachten op oorspronkelijke releasemetadata.
+  [Betekenis en limieten (EN)](docs/analyses.md). De eigenaar vindt **Charts importeren** in de kop van Charts.
 - **Artiestenpagina** – achtergrondinformatie van [MusicBrainz](https://musicbrainz.org), een artiestfoto, hoezen,
   een fragment van 30 seconden en links naar Spotify, YouTube Music en Apple Music.
 - **Spotlight** – podiumillustraties en een tijdlijn bij artiesten; vinyl, hoesontwerp en een grafiek per hitlijst
@@ -155,8 +159,11 @@ MCP draait op **`/mcp` via dezelfde webpoort 7272**: geen aparte container of po
 `/oauth/*` en `/.well-known/oauth-*` doorgeven, behoud `Authorization`, `Origin` en `MCP-Protocol-Version` en cache
 deze routes niet. Voor externe connectors moet je publieke HTTPS-adres bereikbaar zijn.
 `HITRADAR_MCP_ENABLED=true` is de initiële standaard; de opgeslagen eigenaarinstelling gaat voor.
-`HITRADAR_MCP_ORIGINS` is alleen nodig voor vertrouwde browserclients, bijvoorbeeld MCP Inspector: geef hun exacte
-origins op, gescheiden door komma’s, nooit `*`. Gewone serverclients gebruiken OAuth zonder die extra instelling.
+HTTPS-assistenten hebben op een publieke HTTPS-installatie geen `HITRADAR_MCP_ORIGINS` nodig. Alleen lokale
+HTTP-browsertools zoals MCP Inspector vereisen hun exacte origin, gescheiden door komma’s, nooit `*`.
+De proxy moet de publieke `Host` behouden: HitRadar controleert die tegen `HITRADAR_ORIGIN` om DNS-rebinding te weren.
+Webcookies geven geen MCP-toegang; elke verbinding vereist eigen leestoestemming. Meerdere verbindingen kunnen
+tegelijk bestaan, ook voor dezelfde assistent, en afzonderlijk worden ingetrokken zonder de andere te verbreken.
 
 ## Screenshots
 

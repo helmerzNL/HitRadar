@@ -12,6 +12,7 @@
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
   {% if artist or track %}<script src="/static/chart_history.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if page == "analyze" %}<script src="/static/analyze.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
   {% if page in ["chart-catalog", "chart-edit", "chart-editions"] %}<script src="/static/chart_catalog.js?v={{ asset_version }}" defer></script>{% endif %}
@@ -76,15 +77,13 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       <span>{{ charts.stat_charts }}</span>
     </a>
-    {% if account.owner %}
-    <a class="sidenav__item{% if page == 'import' %} is-active{% endif %}" href="/import?lang={{ locale }}"{% if page == 'import' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
-      <span>{{ charts.import }}</span>
+    <a class="sidenav__item{% if page == 'analyze' %} is-active{% endif %}" href="/analyze?lang={{ locale }}"{% if page == 'analyze' %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-6 4 3 5-7"/></svg>
+      <span>{{ analysis_copy.analyze }}</span>
     </a>
-    {% endif %}
   </nav>
   <main class="page" id="main-content" tabindex="-1">
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
   </main>
   </div>
