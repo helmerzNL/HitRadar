@@ -35,40 +35,4 @@
   <div id="chart-entries" class="table-wrap" tabindex="0" role="region" aria-label="{{ account_copy.tracks }}"></div>
   <div class="load-more"><button id="chart-next" type="button" class="secondary" hidden>{{ charts.more }}</button></div>
 </section>
-{% if account.owner %}
-<details id="chart-import" class="box import-panel">
-  <summary>{{ charts.import }}</summary>
-  <div class="import-body">
-    <p>{{ charts.help }}</p>
-    <label id="chart-drop" class="drop-zone" for="chart-files">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
-      {{ charts.choose }}
-    </label>
-    <input id="chart-files" type="file" accept=".csv,.xls,.xlsx,.pdf" multiple>
-    <p id="chart-queue-status" role="status"></p>
-    <div id="chart-queue"></div>
-  </div>
-  <template id="chart-file-template">
-    <form class="chart-file">
-      <h3></h3>
-      <div class="fields">
-        <label>{{ charts.chart }} <input name="chart" required maxlength="100" list="chart-names"></label>
-        <label>{{ charts.year }} <input name="year" type="number" min="1900" max="9999" required></label>
-        <label>{{ charts.week_optional }} <input name="week" type="number" min="1" max="53"></label>
-      </div>
-      <div class="actions">
-        <button type="submit">{{ charts.preview }}</button>
-        <button type="button" class="chart-save" hidden>{{ charts.save }}</button>
-        <button type="button" class="chart-remove secondary">{{ charts.remove }}</button>
-      </div>
-      <p class="chart-result" role="status"></p>
-      <div class="chart-preview"></div>
-    </form>
-  </template>
-  <datalist id="chart-names"></datalist>
-</details>
-{% endif %}
-<div id="chart-copy" hidden
-  {% for name in ('position', 'artist', 'title', 'chart', 'year', 'week', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results', 'stat_charts', 'stat_editions', 'stat_tracks', 'stat_entries', 'stat_empty', 'artist_open', 'artist_tracks', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'best', 'open_spotify', 'open_youtube', 'open_apple') %}
-    data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
-  {% endfor %}></div>
+{% include "chart_copy.html" %}

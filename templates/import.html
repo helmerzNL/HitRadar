@@ -1,0 +1,32 @@
+<section class="box import-panel" id="chart-import" aria-labelledby="import-title">
+  <h1 id="import-title">{{ charts.import }}</h1>
+  <div class="import-body">
+    <p>{{ charts.help }}</p>
+    <label id="chart-drop" class="drop-zone" for="chart-files">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+      {{ charts.choose }}
+    </label>
+    <input id="chart-files" type="file" accept=".csv,.xls,.xlsx,.pdf" multiple>
+    <p id="chart-queue-status" role="status"></p>
+    <div id="chart-queue"></div>
+  </div>
+  <template id="chart-file-template">
+    <form class="chart-file">
+      <h3></h3>
+      <div class="fields">
+        <label>{{ charts.chart }} <input name="chart" required maxlength="100" list="chart-names"></label>
+        <label>{{ charts.year }} <input name="year" type="number" min="1900" max="9999" required></label>
+        <label>{{ charts.week_optional }} <input name="week" type="number" min="1" max="53"></label>
+      </div>
+      <div class="actions">
+        <button type="submit">{{ charts.preview }}</button>
+        <button type="button" class="chart-save" hidden>{{ charts.save }}</button>
+        <button type="button" class="chart-remove secondary">{{ charts.remove }}</button>
+      </div>
+      <p class="chart-result" role="status"></p>
+      <div class="chart-preview"></div>
+    </form>
+  </template>
+  <datalist id="chart-names"></datalist>
+</section>
+{% include "chart_copy.html" %}

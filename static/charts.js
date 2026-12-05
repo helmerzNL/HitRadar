@@ -105,6 +105,7 @@
   }
 
   function updateWeekFilter() {
+    if (!search) return;
     const show = editions.some((row) => row.week && (!chart.value || row.chart_id === chart.value));
     for (const label of search.querySelectorAll(".week-filter")) {
       label.hidden = !show;
@@ -115,6 +116,7 @@
   }
 
   async function loadSummary() {
+    if (!el("chart-stats")) return;
     const data = await json("/api/charts/summary");
     const stats = el("chart-stats");
     stats.replaceChildren(
@@ -156,14 +158,16 @@
 
   async function loadEditions() {
     loadSummary().catch(() => {});
-    const selected = chart.value;
+    const selected = chart?.value;
     editions = await json("/api/charts");
     const options = new Map(editions.map((row) => [row.chart_id, row.name]));
-    chart.replaceChildren(chart.options[0], ...Array.from(options, ([id, name]) => new Option(name, id)));
-    if (options.has(selected)) chart.value = selected;
+    if (chart) {
+      chart.replaceChildren(chart.options[0], ...Array.from(options, ([id, name]) => new Option(name, id)));
+      if (options.has(selected)) chart.value = selected;
+    }
     el("chart-names")?.replaceChildren(...Array.from(options.values(), (name) => new Option(name)));
     updateWeekFilter();
-    await loadRows();
+    if (search) await loadRows();
   }
 
   function addFiles(files) {
@@ -201,7 +205,7 @@
           } else {
             preview.replaceChildren();
             result.textContent = message(copy.saved, data.count);
-            await loadEditions().catch((error) => { status.textContent = error.message; });
+            await loadEditions().catch((error) => { result.textContent = error.message; });
           }
         } catch (error) {
           preview.replaceChildren();
@@ -227,18 +231,18 @@
       if (name === "drop") addFiles(event.dataTransfer.files);
     });
   }
-  search.addEventListener("input", (event) => {
+  search?.addEventListener("input", (event) => {
     if (event.target === chart) updateWeekFilter();
     ++revision;
     clearTimeout(timer);
     more.hidden = true;
     timer = setTimeout(loadRows, 180);
   });
-  search.addEventListener("submit", (event) => {
+  search?.addEventListener("submit", (event) => {
     event.preventDefault();
     clearTimeout(timer);
     loadRows();
   });
-  more.addEventListener("click", () => loadRows(true));
-  loadEditions().catch((error) => { status.textContent = error.message; });
+  more?.addEventListener("click", () => loadRows(true));
+  loadEditions().catch((error) => { if (status) status.textContent = error.message; });
 })();

@@ -198,6 +198,9 @@ def create_app():
             "/",
             "/artist",
             "/track",
+            "/import",
+            "/profile",
+            "/settings",
             "/sw.js",
             "/manifest.webmanifest",
         } or request.path.startswith(("/api/charts", "/static/")):
@@ -226,6 +229,19 @@ def create_app():
             abort(404)
         return await home(name)
 
+    @app.get("/import")
+    async def import_page():
+        await auth.require_account(owner=True)
+        return await home(page="import")
+
+    @app.get("/profile")
+    async def profile_page():
+        return await home(page="profile")
+
+    @app.get("/settings")
+    async def settings_page():
+        return await home(page="settings")
+
     @app.get("/track")
     async def track_page():
         track_id = request.args.get("id", "")
@@ -234,7 +250,7 @@ def create_app():
             abort(404)
         return await home(track={**track, "id": track_id})
 
-    async def home(artist=None, track=None):
+    async def home(artist=None, track=None, page=None):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
@@ -269,6 +285,7 @@ def create_app():
             build=build,
             artist=artist,
             track=track,
+            page=page,
         )
 
     @app.get("/api/charts")
