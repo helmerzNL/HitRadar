@@ -244,6 +244,18 @@ def test_bad_logos_and_import_previews_block_destructive_changes(monkeypatch, tm
             headers = {"Origin": "http://localhost:7272"}
             url = f"/api/charts/catalog/{identifier}"
             client = instance.test_client()
+            oversized_confirmation = await client.post(
+                url + "/delete",
+                headers=headers,
+                json={"name": "x" * 8192},
+            )
+            assert oversized_confirmation.status_code == 413
+            oversized_metadata = await client.post(
+                url,
+                headers=headers,
+                form={"name": "New", "description": "x" * (AVATAR_LIMIT + 16 * 1024)},
+            )
+            assert oversized_metadata.status_code == 413
             for raw, status in ((b"<svg/>", 400), (b"x" * (AVATAR_LIMIT + 1), 413)):
                 response = await client.post(
                     url,

@@ -53,11 +53,17 @@ COUNTRIES = tuple(COUNTRY_CODES.split())
 
 class BackupRequest(Request):
     def __init__(self, method, scheme, path, *args, **kwargs):
+        limit = None
         if path == "/api/backups/upload" and method == "POST":
-            kwargs.update(max_content_length=ZIP_LIMIT, body_timeout=300)
+            limit = ZIP_LIMIT
+            kwargs["body_timeout"] = 300
+        elif method == "POST" and re.fullmatch(r"/api/charts/catalog/[a-f0-9]{32}(/delete)?", path):
+            limit = 8192 if path.endswith("/delete") else AVATAR_LIMIT + 16 * 1024
+        if limit is not None:
+            kwargs["max_content_length"] = limit
         super().__init__(method, scheme, path, *args, **kwargs)
-        if path == "/api/backups/upload" and method == "POST":
-            self.max_content_length = ZIP_LIMIT
+        if limit is not None:
+            self.max_content_length = limit
 
 
 class NoRedirectSession(requests.Session):
@@ -484,7 +490,6 @@ def create_app():
         await auth.require_account(owner=True)
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):
             abort(404)
-        request.max_content_length = AVATAR_LIMIT + 16 * 1024
         form, files = await request.form, await request.files
         name, description, country = (
             form.get("name", "").strip(),
@@ -533,7 +538,6 @@ def create_app():
         await auth.require_account(owner=True)
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):
             abort(404)
-        request.max_content_length = 8192
         payload = await request.get_json()
         if not isinstance(payload, dict):
             return jsonify(error="chart_confirmation"), 400
