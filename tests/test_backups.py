@@ -239,7 +239,7 @@ def test_owner_browser_upload_download_restore_and_locales(data):
             client = instance.test_client(use_cookies=False)
             for locale in app.MESSAGES:
                 assert app.BACKUP_MESSAGES[locale].keys() == app.BACKUP_MESSAGES["en"].keys()
-                page = await client.get(f"/settings?lang={locale}", headers=HEADERS)
+                page = await client.get(f"/settings?tab=backups&lang={locale}", headers=HEADERS)
                 assert 'id="backup-panel"' in await page.get_data(as_text=True)
             assert (await client.get("/api/backups")).status_code == 401
             assert (

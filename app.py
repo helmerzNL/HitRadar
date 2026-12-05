@@ -330,7 +330,12 @@ def create_app():
 
     @app.get("/settings")
     async def settings_page():
-        return await home(page="settings")
+        tab = request.args.get("tab", "general")
+        if tab not in {"general", "passkeys", "device", "users", "backups"}:
+            abort(404)
+        if tab in {"users", "backups"}:
+            await auth.require_account(owner=True)
+        return await home(page="settings", settings_tab=tab)
 
     @app.get("/track")
     async def track_page():
@@ -365,7 +370,9 @@ def create_app():
         editions = await finish_thread(charts.chart_editions, identifier)
         return await home(page="chart-editions", chart_detail=rows[0], chart_editions=editions)
 
-    async def home(artist=None, track=None, page=None, chart_detail=None, chart_editions=None):
+    async def home(
+        artist=None, track=None, page=None, chart_detail=None, chart_editions=None, settings_tab=None
+    ):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
@@ -403,6 +410,7 @@ def create_app():
             artist=artist,
             track=track,
             page=page,
+            settings_tab=settings_tab,
             chart_detail=chart_detail,
             chart_editions=chart_editions,
             countries=COUNTRIES,
