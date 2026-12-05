@@ -155,21 +155,28 @@ def test_import_locale_keys_match():
         assert catalog.keys() == app.ACCOUNT_MESSAGES["en"].keys()
 
 
-def test_library_links_track_appearances_to_editions_and_filters_by_week(tmp_path):
+def test_library_groups_editions_per_track_and_track_stats(tmp_path):
     store = Charts(tmp_path / "charts.sqlite3")
     store.initialize()
     rows = [{"position": 1, "artist": "Example Band", "title": "Evening Song"}]
     annual = store.save("Annual", 2024, 0, rows)
-    weekly = store.save("Weekly", 2025, 9, rows)
-    appearances = store.library({"q": "BAND evening"}, "year", True, 0)["rows"]
-    assert [(row["edition_id"], row["year"], row["week"]) for row in appearances] == [
-        (weekly, 2025, 9),
-        (annual, 2024, 0),
-    ]
-    assert appearances[0]["track_id"] == appearances[1]["track_id"]
+    store.save("Annual", 2023, 0, [{"position": 5, "artist": "Example Band", "title": "Evening Song"}])
+    store.save("Weekly", 2025, 9, rows)
+    library = store.library({"q": "BAND evening"}, "year", True, 0)["rows"]
+    assert len(library) == 1
+    track = library[0]
+    assert (track["editions"], track["best"], track["first_year"], track["last_year"]) == (3, 1, 2023, 2025)
+    assert track["charts"] == ["Annual", "Weekly"]
     chart_id = next(row["chart_id"] for row in store.editions() if row["id"] == annual)
-    assert store.library({"chart": chart_id}, "title", False, 0)["rows"] == [appearances[1]]
-    assert store.library({"week_to": 9}, "position", False, 0)["rows"] == [appearances[0]]
+    assert store.library({"chart": chart_id}, "title", False, 0)["rows"][0]["editions"] == 2
+    assert store.library({"week_to": 9}, "position", False, 0)["rows"][0]["editions"] == 1
+    stats = store.track_stats(track["track_id"])
+    assert stats["editions"] == 3 and len(stats["appearances"]) == 3
+    assert [(c["chart"], c["editions"], c["best"], c["average"]) for c in stats["charts"]] == [
+        ("Annual", 2, 1, 3.0),
+        ("Weekly", 1, 1, 1.0),
+    ]
+    assert store.track_stats("0" * 32) is None
     summary = store.summary()
-    assert (summary["tracks"], summary["editions"], summary["entries"]) == (1, 2, 2)
-    assert [(row["name"], row["entries"]) for row in summary["charts"]] == [("Annual", 1), ("Weekly", 1)]
+    assert (summary["tracks"], summary["editions"], summary["entries"]) == (1, 3, 3)
+    assert [(row["name"], row["entries"]) for row in summary["charts"]] == [("Annual", 2), ("Weekly", 1)]

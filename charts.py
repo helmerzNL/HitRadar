@@ -1,5 +1,6 @@
 import csv
 import io
+import json
 import re
 import sqlite3
 import unicodedata
@@ -319,6 +320,50 @@ class Charts:
             track["appearances"] = by_track.get(track["track_id"], [])
         return tracks
 
+    def track_stats(self, track_id):
+        with closing(self.connect()) as db:
+            track = db.execute(
+                "SELECT id AS track_id, artist, title FROM tracks WHERE id = ?", (track_id,)
+            ).fetchone()
+            if not track:
+                return None
+            places = db.execute(
+                """
+                SELECT charts.name AS chart, editions.year, editions.week, entries.position
+                FROM entries
+                JOIN editions ON editions.id = entries.edition_id
+                JOIN charts ON charts.id = editions.chart_id
+                WHERE entries.track_id = ?
+                ORDER BY charts.name_key, editions.year, editions.week
+                """,
+                (track_id,),
+            ).fetchall()
+        appearances = [dict(place) for place in places]
+        per_chart = {}
+        for place in appearances:
+            per_chart.setdefault(place["chart"], []).append(place)
+        charts_summary = [
+            {
+                "chart": name,
+                "editions": len(rows),
+                "best": min(row["position"] for row in rows),
+                "average": round(sum(row["position"] for row in rows) / len(rows), 1),
+                "first_year": min(row["year"] for row in rows),
+                "last_year": max(row["year"] for row in rows),
+            }
+            for name, rows in per_chart.items()
+        ]
+        years = [row["year"] for row in appearances]
+        return {
+            **dict(track),
+            "editions": len(appearances),
+            "best": min((row["position"] for row in appearances), default=None),
+            "first_year": min(years, default=None),
+            "last_year": max(years, default=None),
+            "charts": charts_summary,
+            "appearances": appearances,
+        }
+
     def track(self, track_id):
         with closing(self.connect()) as db:
             row = db.execute("SELECT artist, title FROM tracks WHERE id = ?", (track_id,)).fetchone()
@@ -345,10 +390,9 @@ class Charts:
         order = {
             "title": "tracks.title_key",
             "artist": "tracks.artist_key",
-            "chart": "charts.name_key",
-            "year": "editions.year",
-            "week": "editions.week",
-            "position": "entries.position",
+            "editions": "COUNT(DISTINCT editions.id)",
+            "year": "MAX(editions.year)",
+            "position": "MIN(entries.position)",
         }[sort]
         clauses, params = [], []
         for field, column, comparator in (
@@ -371,19 +415,24 @@ class Charts:
         with closing(self.connect()) as db:
             rows = db.execute(
                 f"""
-                SELECT entries.id, tracks.id AS track_id, editions.id AS edition_id,
-                    charts.name AS chart, editions.year, editions.week, position, artist, title
+                SELECT tracks.id AS track_id, artist, title,
+                    COUNT(DISTINCT editions.id) AS editions, MIN(entries.position) AS best,
+                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
+                    json_group_array(DISTINCT charts.name) AS charts
                 FROM entries
                 JOIN tracks ON tracks.id = entries.track_id
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
                 WHERE {where}
-                ORDER BY {order} {direction}, editions.year DESC, editions.week DESC, entries.position, entries.id
+                GROUP BY tracks.id
+                ORDER BY {order} {direction}, tracks.artist_key, tracks.title_key
                 LIMIT ? OFFSET ?
                 """,
                 (*params, PAGE_SIZE + 1, offset),
             ).fetchall()
         return {
-            "rows": [dict(row) for row in rows[:PAGE_SIZE]],
+            "rows": [
+                {**row, "charts": sorted(json.loads(row["charts"]))} for row in map(dict, rows[:PAGE_SIZE])
+            ],
             "next": offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
         }

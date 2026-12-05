@@ -34,7 +34,7 @@
     if (!tbody) {
       const table = document.createElement("table");
       const header = table.createTHead().insertRow();
-      for (const [label, numeric] of [[copy.position, true], [copy.title], [copy.artist], [copy.chart], [copy.year, true], [copy.week, true]]) {
+      for (const [label, numeric] of [[copy.title], [copy.artist], [copy.chart], [copy.statEditions, true], [copy.best, true], [copy.year, true]]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
@@ -46,14 +46,13 @@
     }
     for (const row of rows) {
       const tr = tbody.insertRow();
-      const position = tr.insertCell();
-      position.className = "num";
-      const badge = document.createElement("span");
-      badge.className = "pos";
-      badge.textContent = row.position;
-      position.append(badge);
-      tr.insertCell().textContent = row.title;
-      tr.cells[1].className = "track-title";
+      const title = tr.insertCell();
+      title.className = "track-title";
+      const trackLink = document.createElement("a");
+      trackLink.className = "artist-link";
+      trackLink.href = "/track?id=" + row.track_id;
+      trackLink.textContent = row.title;
+      title.append(trackLink);
       const artistCell = tr.insertCell();
       const artistButton = document.createElement("a");
       artistButton.className = "artist-link";
@@ -61,12 +60,19 @@
       artistButton.textContent = row.artist;
       artistButton.title = copy.artistOpen;
       artistCell.append(artistButton);
-      tr.insertCell().textContent = row.chart;
-      for (const value of [row.year, row.week || "—"]) {
-        const cell = tr.insertCell();
-        cell.className = "num";
-        cell.textContent = value;
-      }
+      tr.insertCell().textContent = row.charts.join(", ");
+      const editionsCell = tr.insertCell();
+      editionsCell.className = "num";
+      editionsCell.textContent = row.editions;
+      const best = tr.insertCell();
+      best.className = "num";
+      const badge = document.createElement("span");
+      badge.className = "pos";
+      badge.textContent = row.best;
+      best.append(badge);
+      const years = tr.insertCell();
+      years.className = "num";
+      years.textContent = row.first_year === row.last_year ? row.first_year : row.first_year + "–" + row.last_year;
     }
   }
 

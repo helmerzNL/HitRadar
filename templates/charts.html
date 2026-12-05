@@ -23,11 +23,10 @@
       <label class="week-filter" hidden>{{ account_copy.week_to }} <input name="week_to" type="number" min="1" max="53"></label>
       <label>{{ account_copy.sort }} <select name="sort">
         <option value="year">{{ charts.year }}</option>
-        <option value="week">{{ charts.week }}</option>
-        <option value="position">{{ charts.position }}</option>
+        <option value="editions">{{ charts.stat_editions }}</option>
+        <option value="position">{{ charts.best }}</option>
         <option value="title">{{ charts.title }}</option>
         <option value="artist">{{ charts.artist }}</option>
-        <option value="chart">{{ charts.chart }}</option>
       </select></label>
       <label class="check"><input name="descending" type="checkbox" checked> {{ account_copy.descending }}</label>
     </div>
