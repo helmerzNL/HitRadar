@@ -1,0 +1,119 @@
+import asyncio
+import io
+import struct
+
+import pytest
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+from werkzeug.datastructures import FileStorage
+
+import app
+from auth import Auth
+from charts import Charts, ImportProblem, parse_file
+
+
+def synthetic_pdf():
+    writer = PdfWriter()
+    page = writer.add_blank_page(600, 800)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Courier"),
+        }
+    )
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F"): font})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(
+        b"BT /F 10 Tf 20 750 Td (Position       Artist        Title) Tj "
+        b"0 -15 Td (1              Test Artist   Test Song) Tj ET"
+    )
+    page.replace_contents(stream)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def synthetic_xls():
+    def record(op, value):
+        return struct.pack("<HH", op, len(value)) + value
+
+    labels = b""
+    for row, values in enumerate(((b"Position", b"Artist", b"Title"), (b"1", b"Test Artist", b"Test Song"))):
+        for column, value in enumerate(values):
+            labels += record(4, struct.pack("<HH", row, column) + b"\0\0\0" + bytes([len(value)]) + value)
+    return record(9, struct.pack("<HH", 2, 0x10)) + labels + record(10, b"")
+
+
+@pytest.mark.parametrize("filename,factory", [("chart.pdf", synthetic_pdf), ("chart.xls", synthetic_xls)])
+def test_document_import(filename, factory):
+    assert parse_file(filename, factory()) == [{"position": 1, "artist": "Test Artist", "title": "Test Song"}]
+
+
+def test_duplicate_csv_positions_refuse_entire_file():
+    with pytest.raises(ImportProblem, match="duplicate") as error:
+        parse_file("test.csv", b"Positie;Artiest;Titel\n1;Example;Song\n1;Other;Track\n")
+    assert error.value.row == 3
+
+
+def test_pagination_and_indexed_edition_scope(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    rows = [{"position": i, "artist": "Artiest", "title": f"Track {i}"} for i in range(1, 2001)]
+    edition = store.save("Example 2000", 2026, 0, rows)
+    first = store.entries(edition, "", 0)
+    assert len(first["rows"]) == first["next"] == 50
+    assert store.entries(edition, "TRACK 2000", first["next"])["rows"][0]["position"] == 2000
+    assert len(store.entries(edition, "ARTIEST", 1950)["rows"]) == 50
+
+
+def test_preview_is_read_only_and_reimport_preserves_entry_id(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(Auth, "session_valid", lambda _, token: token == "signed-in")
+
+    def upload(title):
+        return {
+            "form": {"chart": "Example weekly", "year": "2026", "week": "10"},
+            "files": {
+                "file": FileStorage(
+                    stream=io.BytesIO(f"Position,Artist,Title\n1,Test,{title}\n".encode()),
+                    filename="edition.csv",
+                    content_type="text/csv",
+                ),
+            },
+        }
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        guest = instance.test_client()
+        user = instance.test_client(use_cookies=False)
+        base = "/api/charts/import/"
+        headers = {"Origin": "http://localhost:7272"}
+        assert (await guest.post(base + "save", headers=headers, **upload("Song"))).status_code == 401
+        assert (await user.post(base + "save", **upload("Song"))).status_code == 403
+        headers["Cookie"] = "hitradar-local=signed-in"
+        preview = await user.post(base + "preview", headers=headers, **upload("Song"))
+        assert preview.status_code == 200, await preview.get_data(as_text=True)
+        assert (await preview.get_json())["rows"][0]["title"] == "Song"
+        assert await (await user.get("/api/charts", headers=headers)).get_json() == []
+        saved = await user.post(base + "save", headers=headers, **upload("Song"))
+        edition = (await saved.get_json())["edition"]
+        path = f"/api/charts/{edition}/entries"
+        original = (await (await user.get(path, headers=headers)).get_json())["rows"][0]
+        changed = await user.post(base + "save", headers=headers, **upload("Corrected song"))
+        assert (await changed.get_json())["edition"] == edition
+        entries = (await (await user.get(path + "?q=CORRECTED", headers=headers)).get_json())["rows"]
+        assert len(entries) == 1
+        assert entries[0]["id"] == original["id"]
+        assert entries[0]["track_id"] != original["track_id"]
+
+    asyncio.run(check())
+
+
+def test_import_locale_keys_match():
+    assert app.CHART_MESSAGES.keys() == app.MESSAGES.keys()
+    for catalog in app.CHART_MESSAGES.values():
+        assert catalog.keys() == app.CHART_MESSAGES["en"].keys()

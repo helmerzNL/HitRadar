@@ -1,7 +1,8 @@
 # HitRadar
 
 HitRadar is a self-hosted chart application in development. This foundation provides an installable PWA in six languages,
-first-owner passkey login, opt-in Web Push test notifications and an update notice. Chart import, multi-user roles and MCP are not in this checkout yet.
+first-owner passkey login, manual chart import, opt-in Web Push test notifications and an update notice.
+Automatic source imports, multi-user roles and MCP are not in this checkout yet.
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -83,8 +84,9 @@ The popup never pulls or restarts anything. An installed PWA offers a reload sep
 ## Data and backups
 
 One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
-`DATA_PATH/auth.sqlite3` holds the owner credential and login state. Host backups under `DATA_PATH/backups/` include
-the public credential but not active sessions, challenges or setup codes. Copy the backups and separate `.env` to
+`DATA_PATH/auth.sqlite3` holds the owner credential and login state, and `DATA_PATH/charts.sqlite3` holds imported charts.
+Host backups under `DATA_PATH/backups/` include chart data and the public credential but not active sessions, challenges
+or setup codes. Copy the backups and separate `.env` to
 protected off-host storage. To restore, stop the app, preserve the current databases and their sidecar files separately,
 and install the corresponding backups under their original names with UID/GID `10001` before restarting.
 
@@ -98,3 +100,18 @@ For each version bump, write `docs/releases/vX.Y.Z.md` with `## Nederlands` and 
 that both sections contain notes. Run the publish workflow manually with reviewed `docs/releases/<tag>.md`
 to publish an immutable version from `main` (`vX.Y.Z`, also `latest`) or a prerelease from `beta` (`vX.Y.Z-beta.N`).
 Both languages are required for each release tag, and the same Markdown is used in the GitHub Release.
+## Import charts
+
+After signing in, drop or select up to 20 files. For each file, enter a chart name and year, plus an ISO week
+for weekly editions. Check the first 20 rows and the total, then click **Import**. Each file is validated in full
+before any entries are saved. Browse the saved edition and search by title or artist.
+
+- CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
+- XLS: legacy Excel (`.xls`), first worksheet, same three headings. `.xlsx` is not supported.
+- PDF: selectable text in aligned columns, with a recognized heading row and the position in the first column.
+  Scans, wrapped entries and publisher-specific layouts may need conversion to CSV first.
+
+The limit is 4 MiB and 10,000 entries per file. The browser sends one file per request; the reverse proxy must
+allow a request body of at least **4,210,688 bytes** on `/api/charts/import/`. Reimporting an edition updates the
+positions in the file and keeps their IDs; positions absent from the file are not deleted. Tracks are matched
+by normalized artist and title, not fuzzy matching.
