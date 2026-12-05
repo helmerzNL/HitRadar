@@ -104,24 +104,67 @@ def test_import_matches_individual_artists_and_preserves_track_credit(charts):
     assert charts.summary()["entries"] == 6
 
 
-def test_existing_database_backfills_artist_links_once(tmp_path):
+@pytest.mark.parametrize("count", [1, 20_000])
+def test_existing_database_backfills_artist_links_once(tmp_path, count):
     store = Charts(tmp_path / "legacy.sqlite3")
     store.initialize()
-    edition = store.save(
-        "Old chart", 2024, 0, [{"position": 1, "artist": "Queen & David Bowie", "title": "Under Pressure"}]
-    )
-    original = store.entries(edition, "", 0)["rows"][0]
+    credits = ["Queen & David Bowie", "Earth, Wind & Fire", "Artist feat. Guest", "Queen"]
     with closing(store.connect()) as db, db:
         db.execute("DROP TABLE track_artists")
         db.execute("DROP TABLE artists")
+        db.execute("INSERT INTO charts VALUES ('chart', 'Old chart', 'old chart')")
+        db.executemany(
+            "INSERT INTO editions VALUES (?, 'chart', ?, 0)",
+            [(f"edition-{index}", 2000 + index) for index in range((count + 1999) // 2000)],
+        )
+        db.executemany(
+            "INSERT INTO tracks VALUES (?, ?, ?, ?, ?)",
+            [
+                (
+                    f"{index:032x}",
+                    credits[index % 4],
+                    f"Song {index}",
+                    credits[index % 4].casefold(),
+                    f"song {index}",
+                )
+                for index in range(count)
+            ],
+        )
+        db.executemany(
+            "INSERT INTO entries VALUES (?, ?, ?, ?)",
+            [
+                (f"{index:032x}", f"edition-{index // 2000}", index % 2000 + 1, f"{index:032x}")
+                for index in range(count)
+            ],
+        )
+        original = {
+            table: [tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")]
+            for table in ("charts", "editions", "tracks", "entries")
+        }
     store.initialize()
-    assert store.entries(edition, "", 0)["rows"][0]["id"] == original["id"]
-    assert store.artist_tracks("David Bowie")[0]["track_id"] == original["track_id"]
+    assert store.artist_tracks("David Bowie")
     with closing(store.connect()) as db:
-        first = [tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY position")]
+        for table, rows in original.items():
+            assert [tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")] == rows
+        assert db.execute("SELECT COUNT(DISTINCT track_id) FROM track_artists").fetchone()[0] == count
+        assert db.execute("SELECT COUNT(*) FROM track_artists").fetchone()[0] == (2 if count == 1 else 30_000)
+        assert db.execute(
+            """SELECT COUNT(*) FROM track_artists JOIN artists ON artists.id = artist_id
+            WHERE name_key = 'david bowie'"""
+        ).fetchone()[0] == (1 if count == 1 else 5_000)
+        assert db.execute(
+            """SELECT COUNT(*) FROM track_artists JOIN artists ON artists.id = artist_id
+            WHERE name_key = 'earth, wind & fire'"""
+        ).fetchone()[0] == (0 if count == 1 else 5_000)
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        first = [tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY track_id, position")]
+        artists = [tuple(row) for row in db.execute("SELECT * FROM artists ORDER BY id")]
     store.initialize()
     with closing(store.connect()) as db:
-        assert [tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY position")] == first
+        assert [
+            tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY track_id, position")
+        ] == first
+        assert [tuple(row) for row in db.execute("SELECT * FROM artists ORDER BY id")] == artists
 
 
 def test_artist_info_matches_exactly_caches_and_drops_unsafe_links(charts):

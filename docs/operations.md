@@ -296,3 +296,10 @@ API responses retain `artist` and additionally return ordered `artists` names. N
 import. On upgrade, startup transactionally backfills the artist records and links for existing tracks once,
 without reimporting files or changing chart positions. Keep the existing data mount and back up the chart
 database before upgrading; the new `artists` and `track_artists` tables live in the same database.
+
+Existing libraries do not need reimporting: upgrade the image to version **0.1.28 or later**, keep the same
+data mount and restart the container. Startup adds missing artist links before serving requests. The upgrade
+regression test covers **20,000 existing tracks** across ten 2,000-entry editions, including collaborations
+and protected group names, and checks every original track, edition and entry remains unchanged. A second
+startup leaves the artist records and links unchanged too. This backfill handles tracks without artist links;
+it does not replace links already present or rematch an existing library against later parsing-rule changes.
