@@ -156,6 +156,51 @@ def test_import_locale_keys_match():
         assert catalog.keys() == app.ACCOUNT_MESSAGES["en"].keys()
 
 
+def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: {"id": "owner", "name": "Owner", "avatar": False, "owner": True},
+    )
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            headers = {"Origin": "http://localhost:7272", "Cookie": "hitradar-local=owner"}
+            response = await client.post(
+                "/api/charts/import/save",
+                headers=headers,
+                form={"chart": "Collaboration chart", "year": "2025", "week": ""},
+                files={
+                    "file": FileStorage(
+                        stream=io.BytesIO(b"Position;Artist;Title\n1;Queen & David Bowie;Under Pressure\n"),
+                        filename="chart.csv",
+                    )
+                },
+            )
+            assert response.status_code == 200
+            edition = (await response.get_json())["edition"]
+            row = (await (await client.get(f"/api/charts/{edition}/entries", headers=headers)).get_json())[
+                "rows"
+            ][0]
+            assert row["artists"] == ["Queen", "David Bowie"]
+            for name in ("Queen", "David Bowie"):
+                tracks = await (
+                    await client.get("/api/artists/tracks", query_string={"name": name}, headers=headers)
+                ).get_json()
+                assert [track["track_id"] for track in tracks] == [row["track_id"]]
+            page = await client.get("/track", query_string={"id": row["track_id"]}, headers=headers)
+            assert page.status_code == 200
+            html = await page.get_data(as_text=True)
+            assert 'href="/artist?name=Queen&amp;lang=en"' in html
+            assert 'href="/artist?name=David%20Bowie&amp;lang=en"' in html
+            assert 'href="/artist?name=Queen%20%26%20David%20Bowie"' not in html
+
+    asyncio.run(check())
+
+
 @pytest.mark.parametrize(
     "chart,week,filename,count,reason",
     [

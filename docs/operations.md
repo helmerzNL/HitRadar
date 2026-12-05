@@ -150,12 +150,30 @@ the iTunes Search API for a 30-second preview and cover art, and Deezer for the 
 `/artist` page. Only the artist and track names leave the container. Set
 `HITRADAR_ARTIST_LOOKUP=false` to disable both.
 
+## Appearance and accessibility
+
+Settings offers system/light/dark modes, rose/blue/amber accent palettes, extra contrast and reduced motion.
+Changes apply immediately across the app, including the artist and track Spotlight illustrations. System
+preferences for increased contrast and reduced motion always take precedence; animations never autoplay audio.
+Native radio buttons, labelled checkboxes, visible focus rings and a skip link support keyboard navigation.
+Graphs have accessible descriptions and retain the exact values in the existing chart tables.
+
+Preferences use the `hitradar-appearance` localStorage key on the app's origin. They are shared between tabs
+of that browser, not between accounts or devices, and are not part of database backups. **Restore defaults**
+returns to the system display mode and the rose accent. Clearing site data also clears these preferences.
+If browser storage is blocked or invalid, Settings reports it; changes can still apply to the current page.
+
+Spotlight totals, timelines and chart graphs use imported appearances, not a release date or the artist's
+complete career. A graph shows one chart at a time in imported-edition order; absent editions are not invented.
+Artist photos and cover art retain local SVG fallbacks when lookups are disabled or an image cannot load.
+
 ## Updates and rollback
 
 Stable instances check the latest stable GitHub Release and show a dismissible popup for a newer version, with a link to
 release notes. A dismissal applies to that version on that device. The check sends only a fixed user agent (no instance
 or user data); set `HITRADAR_UPDATE_CHECK=false` to turn it off. Beta does not announce stable builds as an update.
-The popup never pulls or restarts anything. An installed PWA offers a reload separately after the server changes.
+The popup never pulls or restarts anything. After the server changes or a new service worker is ready, the profile
+menu offers a reload separately; the notice does not appear below the page content.
 
 1. Note the running version from `/api/version` and save a copy of `.env` off-host. Make sure the previous version is
    available as a pinned registry image before updating.
@@ -245,12 +263,17 @@ week range. The selected weeks are fetched for each selected year. Use the same 
 Choose the **Start year (oldest)** first, then the **End year (newest, included)**; for example, 2014 to 2025
 selects 12 annual editions. Earlier end years are unavailable. Raising the start beyond the end also raises the
 end, with a visible notice. Week endpoints likewise stay ordered when either changes. The live edition count
-includes both endpoints; fetching is disabled for empty/invalid weeks or a selection exceeding the remaining
-queue capacity. Weeks apply to every selected year, not a continuous cross-year date interval.
-The queue holds at most 60 editions, enough for the full Top 2000 archive or a Top 40 year; split larger ranges
-into batches. Top 2000 years are discovered from the official NPO Radio 2 page (currently 1999–2025).
+includes both endpoints; fetching is disabled for empty/invalid selections.
+Weeks apply to every selected year, not a continuous cross-year date interval.
+**All weeks / complete years (1–53)** selects every candidate week for all selected years.
+There is no 60-edition source cap: 40 years with weeks 1–52 queue 2,080 editions in one request and one job,
+processed year by year without another start. The entire available archive is supported.
+Top 2000 years are discovered from the official NPO Radio 2 page.
 Top 40 uses the official weekly archive from 1965 through the latest published year/week.
-Week 53 is allowed when published, even in a year without ISO week 53. Missing weeks are reported separately.
+Both year endpoints must be in the publisher catalog; future/unlisted years are rejected before expansion.
+The latest year's weeks are clipped to its latest published week in both the selection count and server job;
+an entirely unpublished week selection is rejected. Week 53 is allowed when published, even in a year without
+ISO week 53. Historical missing weeks are reported individually without stopping the remaining editions.
 
 **Import in one go** fetches, validates and saves each complete new edition without a separate preview click.
 Each edition must contain every unique position from 1–2000 or 1–40. Existing editions are never automatically
@@ -288,18 +311,34 @@ Edition writes and saved-item receipts share one SQLite transaction, so a crash 
 an ambiguous retry. The transactional new-edition guard also prevents concurrent manual or automatic imports
 from overwriting an edition in automatic mode. Explicit manual confirmations retain existing reimport semantics.
 
-At most 60 items per batch, one unfinished batch per owner and **4 retained batches globally** are allowed.
+Uploads remain limited to **60 files per batch, 4 MiB each**. Source selections have a separate catalog-derived
+bound: at most `(latest year - 1965) × 53 + latest week` candidate Top 40 editions per job. Catalog discovery
+rejects implausible years beyond the next calendar year; the catalog still decides what is actually published.
+One unfinished batch per owner and **4 retained batches globally** are allowed, for both kinds of job.
 Saved, skipped and failed items release their staged bytes immediately; reviews retain their exact original bytes.
 Staging, paused and completed jobs expire after **7 days without a job mutation**, with cleanup on status reads,
 job creation and application startup. Remove an inactive batch explicitly to release its previews sooner.
-Worst-case staged payload capacity is 960 MiB (4 × 60 × 4 MiB), plus SQLite/preview overhead; allow space for
-backups too. SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
+Worst-case uploaded payload capacity remains 960 MiB (4 × 60 × 4 MiB), plus SQLite/preview overhead.
+Source jobs initially store only edition metadata, never a downloaded archive. Downloads remain sequential;
+only reviews retain their normalized CSV. A validated Top 40 CSV has 40 rows with artist/title capped at 300
+characters each (under 100 KiB UTF-8 per edition); preview-all mode retains these for every selected edition.
+Budget separately for these reviews, their 20-row previews, the imported library and backups.
+SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
 content: apply the normal backup retention policy. Stop the app before manually replacing a chart database;
 browser ZIP restore handles the maintenance pause itself.
-This release adds the job tables automatically on startup; deploy the updated image, keep the existing data mount
+Job tables and an index on job/state/ordinal are installed automatically on startup; existing jobs and receipts
+are preserved without re-expanding their selections. Deploy the updated image, keep the existing data mount
 and do not add extra Hypercorn workers. No environment variables or separate service are required.
 An unexpected worker-level failure is logged and job status returns an error rather than stale success;
 restart HitRadar to recover pending work. Individual invalid editions remain normal per-item failures.
+
+`GET /api/charts/jobs` returns each owned job with global `total`, `done`, `saved`, `skipped`, `review`, `failed`
+and `entries` counters, the `current` filename (or null), and at most **20** `items`. `offset` starts at zero;
+`next` is the next offset or null. Use `GET /api/charts/jobs/<id>?offset=20` for another page of the same job
+with the same global counters. Only that job's owner can read a page. Status queries take a consistent database
+snapshot and never select content BLOBs; the browser renders at most 20 edition results/reviews per retained job
+instead of thousands of cards. Pagination remains usable during processing; stop/resume and review actions keep
+their existing origin and ownership checks. Existing API consumers must follow `next` to enumerate all items.
 
 Only fixed HTTPS NPO/Top 40 endpoints are requested; arbitrary URLs and redirects are not supported.
 Requests send a fixed HitRadar user agent and selected edition identifiers, never account or library data.
@@ -321,3 +360,26 @@ The limit is 4 MiB and 10,000 entries per file. The browser sends one file per r
 allow a request body of at least **4,210,688 bytes** on `/api/charts/import/` and `/api/charts/jobs/*/files`. Reimporting an edition updates the
 positions in the file and keeps their IDs; positions absent from the file are not deleted. Tracks are matched
 by normalized artist and title, not fuzzy matching.
+
+Artist credits are also matched separately by Unicode-normalized, case-insensitive names with collapsed
+whitespace. Imports reuse one local artist record per name and link every credited artist to the track in
+credit order; the original full credit and existing track/entry IDs remain unchanged. Collaborations separated
+by `feat.`, `ft.`, `featuring`, `with`, `vs.`, `&`, `+`, `and` or a spaced ` / ` are split. Commas and unspaced
+slashes are not separators (for example, `AC/DC` remains intact). A maintained list in `charts.py`
+(`GROUP_NAMES`) protects known groups, including Earth, Wind & Fire, Simon & Garfunkel and Suzan & Freek,
+also when they collaborate with another artist. This is local parsing, not an exhaustive external group lookup;
+unlisted group names containing a separator may need adding to that list.
+
+Library and track pages link each individual artist. Artist pages and the read-only MCP artist-track tool
+include collaborations in that artist's statistics; combined-credit queries remain supported. Track/library
+API responses retain `artist` and additionally return ordered `artists` names. No network lookup runs during
+import. On upgrade, startup transactionally backfills the artist records and links for existing tracks once,
+without reimporting files or changing chart positions. Keep the existing data mount and back up the chart
+database before upgrading; the new `artists` and `track_artists` tables live in the same database.
+
+Existing libraries do not need reimporting: upgrade the image to version **0.1.28 or later**, keep the same
+data mount and restart the container. Startup adds missing artist links before serving requests. The upgrade
+regression test covers **20,000 existing tracks** across ten 2,000-entry editions, including collaborations
+and protected group names, and checks every original track, edition and entry remains unchanged. A second
+startup leaves the artist records and links unchanged too. This backfill handles tracks without artist links;
+it does not replace links already present or rematch an existing library against later parsing-rule changes.

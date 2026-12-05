@@ -7,6 +7,7 @@ import sqlite3
 import struct
 import subprocess
 import sys
+from html import unescape
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from py_vapid import Vapid
 
 import app
 from auth import Auth
+from charts import Charts
 from updates import RELEASES, ReleaseCheck, latest_release
 
 
@@ -113,6 +115,85 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
     member = asyncio.run(check(False))
     assert member["/import"][0] in {401, 403}
     assert 'href="/import?lang=' not in member["/"][1]
+    for status, html in (*pages.values(), *member.values()):
+        if status != 200:
+            continue
+        menu = html.split('<details class="profile-menu"', 1)[1].split("</details>", 1)[0]
+        main = html.split('<main class="page"', 1)[1].split("</main>", 1)[0]
+        assert '<div id="reload" hidden>' in menu
+        assert 'id="reload-now"' in menu
+        assert 'id="reload"' not in main
+        assert 'id="reload-now"' not in main
+        assert html.count('id="reload-now"') == 1
+
+
+def test_spotlight_pages_keep_real_track_identity_and_accessible_controls(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda *_: {"id": "owner", "name": "Owner", "avatar": False, "owner": True},
+    )
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        store = Charts(tmp_path / "charts.sqlite3")
+        name, title = 'Artist <"test">', 'Track <"test">'
+        store.save("Example", 2024, 0, [{"position": 4, "artist": name, "title": title}])
+        track_id = store.artist_tracks(name)[0]["track_id"]
+        client = instance.test_client()
+        for locale in app.MESSAGES:
+            artist = await client.get("/artist", query_string={"name": name, "lang": locale})
+            html = await artist.get_data(as_text=True)
+            assert artist.status_code == 200
+            assert 'class="spotlight-stage"' in html
+            assert f'data-locale="{locale}"' in html
+            assert "Artist &lt;&#34;test&#34;&gt;" in html and name not in html
+            assert app.CHART_MESSAGES[locale]["spotlight_artist"] in html
+            assert 'id="artist-info" role="status"' in html
+            assert 'id="artist-audio"' in html and 'id="artist-timeline"' in html
+            track = await client.get(f"/track?id={track_id}&lang={locale}")
+            html = await track.get_data(as_text=True)
+            assert track.status_code == 200
+            assert "Track &lt;&#34;test&#34;&gt;" in html and title not in html
+            assert 'id="track-play" disabled' in html and 'aria-pressed="false"' in html
+            assert 'for="track-history-chart"' in html and 'id="track-appearances"' in html
+            assert 'class="record-disc"' in html and 'id="track-audio"' in html
+            assert app.CHART_MESSAGES[locale]["chart_journey"] in html
+            assert "Midnight Frequency" not in html
+        assert (await client.get("/track?id=" + "0" * 32)).status_code == 404
+
+    asyncio.run(check())
+
+
+def test_appearance_settings_use_labelled_native_controls_in_every_locale(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda *_: {"id": "member", "name": "Member", "avatar": False, "owner": False},
+    )
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        client = instance.test_client()
+        for locale in app.MESSAGES:
+            response = await client.get("/settings?lang=" + locale)
+            html = unescape(await response.get_data(as_text=True))
+            assert response.status_code == 200
+            assert '<form class="stack" id="appearance-form" aria-describedby="appearance-help">' in html
+            assert html.count('type="radio" name="mode"') == 3
+            assert html.count('type="radio" name="accent"') == 3
+            assert "<legend>" + app.ACCOUNT_MESSAGES[locale]["theme_mode"] + "</legend>" in html
+            assert 'type="checkbox" name="contrast"' in html
+            assert 'type="checkbox" name="reduceMotion"' in html
+            assert 'id="appearance-status" role="status"' in html
+            assert 'href="#main-content"' in html and 'id="main-content" tabindex="-1"' in html
+            assert app.ACCOUNT_MESSAGES[locale]["skip_content"] in html
+
+    asyncio.run(check())
 
 
 def test_asset_urls_change_after_same_version_rebuild(monkeypatch, tmp_path):
