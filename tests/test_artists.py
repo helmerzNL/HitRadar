@@ -98,12 +98,32 @@ def test_listen_accepts_only_matching_apple_hosts(charts):
         "trackName": "Bohemian Rhapsody (Remastered)",
         "previewUrl": "https://audio-ssl.itunes.apple.com/p.m4a",
         "trackViewUrl": "https://music.apple.com/x",
+        "artworkUrl100": "https://is1-ssl.mzstatic.com/image/100x100bb.jpg",
     }
     evil = {**good, "previewUrl": "https://evil.example/p.m4a"}
     lookup, _ = lookup_with(charts, lambda url, kwargs: Reply({"results": [evil, good]}))
     result = lookup.listen("a" * 32, "Queen", "Bohemian Rhapsody")
     assert result["preview"] == good["previewUrl"] and result["apple_url"] == good["trackViewUrl"]
+    assert result["cover"] == "https://is1-ssl.mzstatic.com/image/400x400bb.jpg"
     assert "Queen%20Bohemian%20Rhapsody" in result["spotify"]
     other, _ = lookup_with(charts, lambda url, kwargs: Reply({"results": [evil]}))
     assert other.listen("b" * 32, "Queen", "Bohemian Rhapsody")["preview"] is None
     assert safe_url("http://insecure.example") is None
+
+
+def test_artist_image_needs_exact_name_and_trusted_host(charts):
+    data = [
+        {"name": "Queen Latifah", "picture_big": "https://cdn-images.dzcdn.net/other.jpg"},
+        {"name": "Queen", "picture_big": "https://cdn-images.dzcdn.net/queen.jpg"},
+    ]
+    lookup, calls = lookup_with(charts, lambda url, kwargs: Reply({"data": data}))
+    assert lookup.image("Queen") == {"image": "https://cdn-images.dzcdn.net/queen.jpg"}
+    assert lookup.image("queen") == {"image": "https://cdn-images.dzcdn.net/queen.jpg"}
+    assert len(calls) == 1
+    evil, _ = lookup_with(
+        charts,
+        lambda url, kwargs: Reply(
+            {"data": [{"name": "Eagles", "picture_big": "https://evil.example/e.jpg"}]}
+        ),
+    )
+    assert evil.image("Eagles") == {"image": None}

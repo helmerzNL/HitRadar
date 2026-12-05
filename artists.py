@@ -11,9 +11,11 @@ from charts import key
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2"
 ITUNES = "https://itunes.apple.com/search"
+DEEZER = "https://api.deezer.com/search/artist"
 FOUND_TTL = 30 * 86400
 MISSING_TTL = 86400
 PREVIEW_HOSTS = (".itunes.apple.com", ".mzstatic.com")
+IMAGE_HOSTS = (".mzstatic.com", ".dzcdn.net")
 LINK_TYPES = {
     "official homepage": "website",
     "wikipedia": "wikipedia",
@@ -61,6 +63,9 @@ class Lookup:
         with closing(self.charts.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS artist_info (
+                    artist_key TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS artist_image (
                     artist_key TEXT PRIMARY KEY, fetched_at REAL NOT NULL, payload TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS track_preview (
@@ -165,7 +170,32 @@ class Lookup:
             "url": f"https://musicbrainz.org/artist/{mbid}",
         }
 
+    def image(self, name):
+        if not self.enabled:
+            return {"image": None}
+        name_key = key(name)
+        cached = self.cached(
+            "artist_image", "artist_key", name_key, lambda p: FOUND_TTL if p.get("image") else MISSING_TTL
+        )
+        if cached is not None:
+            return cached
+        try:
+            response = self.get(
+                DEEZER, params={"q": name, "limit": 5}, headers={"User-Agent": self.agent}, timeout=8
+            )
+            response.raise_for_status()
+            found = next(
+                (item for item in response.json().get("data", []) if key(item.get("name", "")) == name_key),
+                {},
+            )
+        except requests.RequestException, ValueError:
+            return {"image": None}
+        payload = {"image": safe_url(found.get("picture_big") or found.get("picture_medium"), IMAGE_HOSTS)}
+        self.store("artist_image", "artist_key", name_key, payload)
+        return payload
+
     def listen(self, track_id, artist, title):
+
         links = listen_links(artist, title)
         preview = None
         if self.enabled:
@@ -175,7 +205,7 @@ class Lookup:
                 track_id,
                 lambda p: FOUND_TTL if p.get("preview") else MISSING_TTL,
             )
-            if cached is None:
+            if cached is None or ("preview" in cached and "cover" not in cached):
                 try:
                     response = self.get(
                         ITUNES,
@@ -193,6 +223,7 @@ class Lookup:
             **links,
             "preview": preview and preview["preview"],
             "apple_url": preview and preview.get("url"),
+            "cover": preview and preview.get("cover"),
         }
 
     @staticmethod
@@ -204,5 +235,10 @@ class Lookup:
                 and key(item.get("artistName", "")) == key(artist)
                 and key(title) in key(item.get("trackName", ""))
             ):
-                return {"preview": preview, "url": safe_url(item.get("trackViewUrl"), (".apple.com",))}
+                cover = safe_url((item.get("artworkUrl100") or "").replace("100x100", "400x400"), IMAGE_HOSTS)
+                return {
+                    "preview": preview,
+                    "cover": cover,
+                    "url": safe_url(item.get("trackViewUrl"), (".apple.com",)),
+                }
         return {}

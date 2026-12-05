@@ -55,12 +55,11 @@
       tr.insertCell().textContent = row.title;
       tr.cells[1].className = "track-title";
       const artistCell = tr.insertCell();
-      const artistButton = document.createElement("button");
-      artistButton.type = "button";
+      const artistButton = document.createElement("a");
       artistButton.className = "artist-link";
+      artistButton.href = "/artist?name=" + encodeURIComponent(row.artist);
       artistButton.textContent = row.artist;
       artistButton.title = copy.artistOpen;
-      artistButton.addEventListener("click", () => openArtist(row.artist));
       artistCell.append(artistButton);
       tr.insertCell().textContent = row.chart;
       for (const value of [row.year, row.week || "—"]) {
@@ -211,164 +210,6 @@
       queue.append(form);
     }
   }
-
-  const artistDialog = el("artist-dialog");
-  const audio = el("artist-audio");
-  let artistRevision = 0;
-  let activePlay = null;
-  audio.addEventListener("play", () => { if (activePlay) activePlay.textContent = copy.stop; });
-  for (const event of ["pause", "ended"]) {
-    audio.addEventListener(event, () => { if (activePlay) activePlay.textContent = copy.play; });
-  }
-
-  function node(tag, className, text) {
-    const item = document.createElement(tag);
-    if (className) item.className = className;
-    if (text !== undefined) item.textContent = text;
-    return item;
-  }
-
-  function externalLink(url, label) {
-    const link = node("a", "", label);
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    return link;
-  }
-
-  function renderArtistInfo(target, info) {
-    target.replaceChildren();
-    if (info.status !== "ok") {
-      const key = { missing: "artistMissing", disabled: "artistDisabled" }[info.status] || "artistUnavailable";
-      target.append(node("p", "muted", copy[key]));
-      return;
-    }
-    const facts = node("dl", "facts");
-    const active = [info.begin, info.end || (info.begin && !info.ended ? "…" : "")].filter(Boolean).join(" – ");
-    for (const [label, value] of [
-      [copy.artistType, [info.type, info.disambiguation].filter(Boolean).join(" · ")],
-      [copy.artistCountry, info.country],
-      [copy.artistActive, active],
-      [copy.artistGenres, info.genres.join(", ")],
-    ]) {
-      if (!value) continue;
-      facts.append(node("dt", "", label), node("dd", "", value));
-    }
-    target.append(facts);
-    if (info.links.length) {
-      const links = node("p", "links");
-      links.append(node("strong", "", copy.artistLinks + ": "));
-      for (const link of info.links) {
-        links.append(externalLink(link.url, new URL(link.url).hostname.replace(/^www\./, "")), " ");
-      }
-      target.append(links);
-    }
-    const source = node("p", "muted");
-    source.append(externalLink(info.url, copy.artistSource));
-    target.append(source);
-  }
-
-  function renderTrack(track) {
-    const li = node("li", "artist-track");
-    const text = node("div", "artist-track__text");
-    text.append(node("strong", "", track.title));
-    const years = track.first_year === track.last_year ? track.first_year : track.first_year + "–" + track.last_year;
-    text.append(node("small", "muted", message(copy.artistEntries, track.entries) + (track.entries ? " · " + years : "")));
-    if (track.appearances?.length) {
-      const table = node("table", "artist-places");
-      const head = node("tr");
-      for (const label of [copy.chart, copy.year, copy.week, copy.position]) head.append(node("th", "", label));
-      table.append(head);
-      for (const place of track.appearances) {
-        const row = node("tr");
-        row.append(
-          node("td", "", place.chart),
-          node("td", "", String(place.year)),
-          node("td", "", place.week ? String(place.week) : "–"),
-          node("td", "artist-places__position", "#" + place.position),
-        );
-        table.append(row);
-      }
-      text.append(table);
-    }
-    const actions = node("div", "artist-track__actions");
-    const play = node("button", "secondary", copy.play);
-    play.type = "button";
-    const links = node("span", "artist-track__links");
-    let listen = null;
-    play.addEventListener("click", async () => {
-      if (!audio.paused && audio.dataset.track === track.track_id) {
-        audio.pause();
-        return;
-      }
-      play.disabled = true;
-      try {
-        listen = listen || (await json("/api/tracks/" + track.track_id + "/listen"));
-        if (!listen.preview) {
-          play.textContent = copy.noPreview;
-          return;
-        }
-        audio.src = listen.preview;
-        audio.dataset.track = track.track_id;
-        if (activePlay && activePlay !== play) activePlay.textContent = copy.play;
-        activePlay = play;
-        await audio.play();
-      } catch {
-        play.textContent = copy.noPreview;
-      } finally {
-        play.disabled = false;
-      }
-    });
-    const term = encodeURIComponent(track.artist + " " + track.title);
-    links.append(
-      externalLink("https://open.spotify.com/search/" + term, "Spotify"),
-      externalLink("https://music.youtube.com/search?q=" + term, "YouTube Music"),
-      externalLink("https://music.apple.com/search?term=" + term, "Apple Music"),
-    );
-    actions.append(play, links);
-    li.append(text, actions);
-    return li;
-  }
-
-  async function openArtist(name) {
-    const current = ++artistRevision;
-    el("artist-title").textContent = name;
-    const info = el("artist-info");
-    const list = el("artist-tracks");
-    const summary = el("artist-summary");
-    info.replaceChildren(node("p", "muted", copy.loading));
-    list.replaceChildren();
-    summary.replaceChildren();
-    audio.pause();
-    activePlay = null;
-    audio.removeAttribute("src");
-    delete audio.dataset.track;
-    artistDialog.showModal();
-    const query = "?name=" + encodeURIComponent(name);
-    json("/api/artists/tracks" + query)
-      .then((tracks) => {
-        if (current !== artistRevision) return;
-        const entries = tracks.reduce((sum, track) => sum + track.entries, 0);
-        const best = Math.min(...tracks.map((track) => track.best ?? Infinity));
-        const stats = node("div", "artist-stats");
-        for (const [label, value] of [
-          [copy.statTracks, tracks.length],
-          [copy.statEntries, entries],
-          [copy.best, Number.isFinite(best) ? "#" + best : "–"],
-        ]) {
-          const stat = node("div", "artist-stat");
-          stat.append(node("strong", "", String(value)), node("small", "muted", label));
-          stats.append(stat);
-        }
-        list.replaceChildren(...tracks.map(renderTrack));
-        summary.replaceChildren(stats);
-      })
-      .catch(() => {});
-    json("/api/artists/info" + query)
-      .then((data) => { if (current === artistRevision) renderArtistInfo(info, data); })
-      .catch(() => { if (current === artistRevision) renderArtistInfo(info, { status: "unavailable" }); });
-  }
-  artistDialog.addEventListener("close", () => { ++artistRevision; audio.pause(); });
 
   const picker = el("chart-files");
   picker?.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
