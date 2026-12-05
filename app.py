@@ -436,8 +436,38 @@ def create_app():
         rows = await finish_thread(charts.catalog, identifier)
         if not rows:
             abort(404)
-        editions = await finish_thread(charts.chart_editions, identifier)
-        return await home(page="chart-editions", chart_detail=rows[0], chart_editions=editions)
+        years = await finish_thread(charts.chart_edition_years, identifier)
+        filter_years = len(years) > 1 and any(row["weekly"] for row in years)
+        year = None
+        requested_year = request.args.get("year")
+        if requested_year is not None:
+            if not re.fullmatch(r"[0-9]{4}", requested_year) or int(requested_year) not in {
+                row["year"] for row in years
+            }:
+                abort(400)
+            year = int(requested_year)
+        elif filter_years:
+            year = years[0]["year"]
+        offset = request.args.get("offset", "0")
+        if not re.fullmatch(r"[0-9]{1,6}", offset):
+            abort(400)
+        offset = int(offset)
+        editions = await finish_thread(charts.chart_editions, identifier, year, offset)
+        total = sum(row["editions"] for row in years if year is None or row["year"] == year)
+        return await home(
+            page="chart-editions",
+            chart_detail=rows[0],
+            chart_editions={
+                "items": editions,
+                "years": years,
+                "filter_years": filter_years,
+                "year": year,
+                "total": total,
+                "offset": offset,
+                "next": offset + 12 if offset + len(editions) < total else None,
+                "previous": max(0, offset - 12) if offset else None,
+            },
+        )
 
     async def home(artist=None, track=None, page=None, chart_detail=None, chart_editions=None):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"

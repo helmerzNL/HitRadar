@@ -9,27 +9,57 @@
   </div>
   {% if chart_detail.description %}<p class="chart-description">{{ chart_detail.description }}</p>{% endif %}
   <p>{{ charts.artist_country }}: <span data-chart-country="{{ chart_detail.country }}">{{ chart_detail.country or charts.chart_country_none }}</span></p>
-  <h2>{{ charts.stat_editions }} ({{ chart_editions | length }})</h2>
-  {% if chart_editions %}
-  {% set has_weeks = chart_editions | selectattr('week') | list | length > 0 %}
-  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ charts.stat_editions }}">
-    <table id="chart-editions-table">
-      <thead><tr>
-        <th scope="col">{{ charts.year }}</th>
-        {% if has_weeks %}<th scope="col">{{ charts.week }}</th>{% endif %}
-        <th scope="col" class="num">{{ charts.stat_entries }}</th>
-      </tr></thead>
-      <tbody>
-      {% for edition in chart_editions %}
-        <tr data-edition="{{ edition.id }}">
-          <td>{{ edition.year }}</td>
-          {% if has_weeks %}<td>{{ edition.week or '—' }}</td>{% endif %}
-          <td class="num">{{ edition.entries }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+  <div class="edition-toolbar">
+    <h2>{{ charts.stat_editions }} ({{ chart_editions.total }})</h2>
+    {% if chart_editions.filter_years %}
+    <form method="get" class="edition-year-filter">
+      <input type="hidden" name="lang" value="{{ locale }}">
+      <label>{{ charts.year }}
+        <select name="year">
+          {% for option in chart_editions.years %}
+          <option value="{{ option.year }}"{% if option.year == chart_editions.year %} selected{% endif %}>{{ option.year }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="secondary">{{ charts.find }}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if chart_editions["items"] %}
+  <div class="edition-catalog">
+    {% for edition in chart_editions["items"] %}
+    <article class="edition-card" data-edition="{{ edition.id }}" aria-labelledby="edition-{{ edition.id }}">
+      <h3 id="edition-{{ edition.id }}">
+        <a class="artist-link" href="{{ url_for('index', chart=chart_detail.id, year_from=edition.year, year_to=edition.year, week_from=edition.week or none, week_to=edition.week or none, lang=locale) }}">
+          {% if edition.chart_date %}<time datetime="{{ edition.chart_date }}">{{ edition.chart_date }}</time>
+          {% elif edition.week %}{{ charts.week }} {{ edition.week }} · {{ edition.year }}
+          {% else %}{{ edition.year }}{% endif %}
+        </a>
+      </h3>
+      <p class="edition-meta">{% if edition.chart_date %}{{ edition.year }} · {{ charts.week }} {{ edition.week }} · {% endif %}{{ edition.entries }} {{ charts.stat_entries }}</p>
+      {% if edition.top %}
+      <h4 class="edition-top-title">{{ charts.chart_top_five }}</h4>
+      <ol class="edition-top" role="list">
+        {% for track in edition.top %}
+        <li value="{{ track.position }}">
+          <span class="edition-position">{{ track.position }}</span>
+          <div>
+            <a class="artist-link edition-track-link" href="{{ url_for('track_page', id=track.track_id, lang=locale) }}">{{ track.title }}</a>
+            <p class="edition-artists">{% for artist in track.artists %}<a class="artist-link" href="{{ url_for('artist_page', name=artist, lang=locale) }}">{{ artist }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+          </div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p>{{ charts.empty }}</p>{% endif %}
+    </article>
+    {% endfor %}
   </div>
   {% else %}<p role="status">{{ charts.chart_editions_empty }}</p>{% endif %}
+  {% if chart_editions.previous is not none or chart_editions.next is not none %}
+  <nav class="edition-pagination" aria-label="{{ charts.stat_editions }}">
+    {% if chart_editions.previous is not none %}<a class="artist-link" rel="prev" href="{{ url_for('chart_editions_page', identifier=chart_detail.id, year=chart_editions.year, offset=chart_editions.previous, lang=locale) }}">{{ charts.chart_editions_previous }}</a>{% endif %}
+    {% if chart_editions.next is not none %}<a class="artist-link" rel="next" href="{{ url_for('chart_editions_page', identifier=chart_detail.id, year=chart_editions.year, offset=chart_editions.next, lang=locale) }}">{{ charts.chart_editions_next }}</a>{% endif %}
+  </nav>
+  {% endif %}
 </section>
 {% include "chart_catalog_copy.html" %}

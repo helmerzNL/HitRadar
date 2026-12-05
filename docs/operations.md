@@ -59,8 +59,15 @@ owner alone can import and edit charts, delete charts and manage other users.
 
 Open **Charts** next to **Tracks** to see every chart's logo, edition count, imported period and country.
 Periods include the first and last imported year/week; they do not imply that every intervening edition exists.
-Selecting a chart name opens all imported editions of that chart, newest first, with the year,
-week when applicable and entry count. Members and the owner can both view this page.
+The larger-logo tile opens the track library filtered to that chart. **View editions** opens
+newest-first edition cards with the source chart date (when stored), otherwise the week/year or annual year,
+entry count and positions 1–5. Track titles and individual artist credits open their own pages.
+The edition heading opens the library filtered to that exact chart and year/week.
+Both members and the owner can browse editions.
+Weekly charts spanning multiple imported years offer a year filter, initially the newest year;
+annual charts retain all years without that filter. Pages contain at most 12 editions, and older/newer
+links preserve the selected year and language. Top-five previews are queried together for the displayed page,
+not separately per edition. Date-based charts still use their stored ISO week-year for year/week filters.
 The overview's country filter contains only countries assigned to existing charts, with names in
 the current language. It stays hidden when fewer than two countries are present.
 **All countries** includes charts without an assigned country; an individual country excludes them.

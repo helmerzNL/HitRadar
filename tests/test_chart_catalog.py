@@ -1,11 +1,13 @@
 import asyncio
 import io
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
 from contextlib import closing
 from html import unescape
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from PIL import Image
@@ -126,6 +128,37 @@ def test_chart_editions_are_complete_scoped_and_newest_first(tmp_path):
     with closing(store.connect()) as db, db:
         db.execute("DELETE FROM entries WHERE edition_id = ?", (editions[0]["id"],))
     assert store.chart_editions(identifier)[0]["entries"] == 0
+    assert store.chart_editions(identifier)[0]["top"] == []
+
+
+def test_edition_previews_are_paged_scoped_and_keep_dates_and_individual_artists(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    rows = [
+        {"position": position, "artist": "First Artist feat. Guest", "title": f"Track {position}"}
+        for position in range(1, 7)
+    ]
+    dated = store.save("Weekly", 2020, 53, rows, chart_date="2021-01-02")
+    for week in range(1, 15):
+        store.save("Weekly", 2021, week, rows[::-1])
+    store.save("Other", 2021, 15, ROWS)
+    identifier = next(row["id"] for row in store.catalog() if row["name"] == "Weekly")
+    assert store.chart_edition_years(identifier) == [
+        {"year": 2021, "weekly": 1, "editions": 14},
+        {"year": 2020, "weekly": 1, "editions": 1},
+    ]
+    first = store.chart_editions(identifier, 2021, 0)
+    second = store.chart_editions(identifier, 2021, 12)
+    assert [edition["week"] for edition in first] == list(range(14, 2, -1))
+    assert [edition["week"] for edition in second] == [2, 1]
+    assert all(edition["entries"] == 6 for edition in first + second)
+    for edition in first + second:
+        assert [track["position"] for track in edition["top"]] == [1, 2, 3, 4, 5]
+        assert [track["title"] for track in edition["top"]] == [f"Track {n}" for n in range(1, 6)]
+        assert all(track["artists"] == ["First Artist", "Guest"] for track in edition["top"])
+    assert store.chart_editions(identifier, 2021, 24) == []
+    edition = store.chart_editions(identifier, 2020, 0)[0]
+    assert (edition["id"], edition["chart_date"]) == (dated, "2021-01-02")
 
 
 def test_chart_edition_page_is_localized_scoped_and_readable_by_members(monkeypatch, tmp_path):
@@ -162,6 +195,8 @@ def test_chart_edition_page_is_localized_scoped_and_readable_by_members(monkeypa
                     assert "&lt;Description&gt;" in html
                     assert app.CHART_MESSAGES[locale]["chart_editions_help"] in unescape(html)
                     assert html.count('data-edition="') == 2
+                    assert 'class="edition-year-filter"' not in html
+                    assert 'class="edition-top"' in html
                     assert f'data-edition="{weekly}"' in html
                     assert annual not in html
                     assert 'id="chart-entries"' not in html
@@ -187,6 +222,71 @@ def test_chart_edition_page_is_localized_scoped_and_readable_by_members(monkeypa
     asyncio.run(check())
 
 
+def test_edition_cards_link_exact_filters_and_page_with_the_selected_year(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: {"id": "member", "name": "Member", "avatar": False, "owner": False},
+    )
+
+    async def check():
+        async with app.create_app().test_app() as instance:
+            store = instance.app.extensions["import_jobs"].charts
+            rows = [
+                {"position": n, "artist": "Artist One feat. Guest & Friend", "title": f"<Track {n}>"}
+                for n in range(1, 7)
+            ]
+            dated = store.save("Hot 100", 2020, 53, rows, chart_date="2021-01-02")
+            for week in range(1, 15):
+                store.save("Hot 100", 2021, week, rows)
+            identifier = store.catalog()[0]["id"]
+            client = instance.app.test_client(use_cookies=False)
+            headers = {"Cookie": "hitradar-local=member"}
+            url = f"/charts/{identifier}?lang=en"
+            html = await (await client.get(url, headers=headers)).get_data(as_text=True)
+            assert html.count('data-edition="') == 12
+            assert '<option value="2021" selected>' in html
+            assert 'rel="prev"' not in html
+            next_url = unescape(re.search(r'rel="next" href="([^"]+)"', html)[1])
+            assert parse_qs(urlsplit(next_url).query) == {"year": ["2021"], "offset": ["12"], "lang": ["en"]}
+            second = await (await client.get(next_url, headers=headers)).get_data(as_text=True)
+            assert second.count('data-edition="') == 2
+            assert 'rel="next"' not in second
+            assert 'rel="prev"' in second
+            html = await (await client.get(url + "&year=2020&offset=0", headers=headers)).get_data(
+                as_text=True
+            )
+            assert f'data-edition="{dated}"' in html
+            assert '<time datetime="2021-01-02">2021-01-02</time>' in html
+            assert "&lt;Track 5&gt;" in html
+            assert "&lt;Track 6&gt;" not in html
+            link = unescape(re.search(r'href="(/\?chart=[^"]+)"', html)[1])
+            assert parse_qs(urlsplit(link).query) == {
+                "chart": [identifier],
+                "year_from": ["2020"],
+                "year_to": ["2020"],
+                "week_from": ["53"],
+                "week_to": ["53"],
+                "lang": ["en"],
+            }
+            track_link = unescape(re.search(r'href="(/track\?[^"]+)"', html)[1])
+            artist_links = [unescape(link) for link in re.findall(r'href="(/artist\?[^"]+)"', html)]
+            assert {parse_qs(urlsplit(link).query)["name"][0] for link in artist_links} == {
+                "Artist One",
+                "Guest",
+                "Friend",
+            }
+            assert (await client.get(track_link, headers=headers)).status_code == 200
+            assert all(
+                [(await client.get(link, headers=headers)).status_code == 200 for link in artist_links]
+            )
+            for invalid in ("year=2022", "year=x", "offset=-1", "offset=1000000", "offset=x"):
+                assert (await client.get(url + "&" + invalid, headers=headers)).status_code == 400
+
+    asyncio.run(check())
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="Node.js is needed to exercise chart country filtering")
 def test_chart_country_filter_uses_only_present_countries_and_hides_when_not_useful():
     source = (app.ROOT / "static" / "chart_catalog.js").read_text(encoding="utf-8")
@@ -207,7 +307,8 @@ async function check(countries, visible) {
   for (const id of ["chart-catalog-copy","chart-country-filter","chart-country-filter-label",
       "chart-catalog-list","chart-catalog-status"]) ids[id] = new Element("div");
   ids["chart-catalog-copy"].dataset = {locale:"nl",owner:"false",saved:"Saved",
-      chartCountryNone:"Not specified",chartAllCountries:"Alle landen",statEmpty:"Empty"};
+      chartCountryNone:"Not specified",chartAllCountries:"Alle landen",statEmpty:"Empty",
+      chartViewEditions:"Bekijk edities"};
   const rows = countries.map((country, index) => ({id:String(index),name:"Chart "+index,
       country,logo:false,description:"",editions:1,first_year:2026,last_year:2026,
       first_week:0,last_week:0}));
@@ -230,7 +331,11 @@ async function check(countries, visible) {
   assert.equal(ids["chart-catalog-list"].children.length, countries.length);
   if (rows.length) {
     const link=ids["chart-catalog-list"].children[0].children[0].children[1].children[0];
-    assert.equal(link.href, "/charts/0?lang=nl");
+    assert.equal(link.href, "/?chart=0&lang=nl");
+    assert.equal(link.className, "artist-link chart-tile-link");
+    const editionsLink=ids["chart-catalog-list"].children[0].children[2];
+    assert.equal(editionsLink.href, "/charts/0?lang=nl");
+    assert.equal(editionsLink.textContent, "Bekijk edities");
   }
 }
 (async()=>{

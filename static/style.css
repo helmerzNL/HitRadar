@@ -474,14 +474,35 @@ input:focus-visible, select:focus-visible { border-color: var(--primary); outlin
 
 /* Track library */
 .chart-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin-top: 16px; }
-.chart-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
-.chart-card-heading { display: flex; align-items: center; gap: 16px; }
+.chart-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.chart-card-heading { display: flex; flex-direction: column; align-items: start; gap: 16px; }
 .chart-card h2 { font-size: var(--text-xl); overflow-wrap: anywhere; }
-.chart-logo { display: inline-grid; place-items: center; width: 64px; height: 64px; flex: none; object-fit: contain; border-radius: var(--radius-control); background: var(--surface-muted); color: var(--primary); font-weight: 700; font-size: var(--text-2xl); }
+.chart-logo { display: inline-grid; place-items: center; width: 144px; height: 112px; max-width: 100%; flex: none; object-fit: contain; border-radius: var(--radius-control); background: var(--surface-muted); color: var(--primary); font-weight: 700; font-size: 48px; }
+.chart-tile-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-card); }
+.chart-tile-link:focus-visible::after { outline: 2px solid var(--primary); outline-offset: 4px; }
+.chart-card .chart-editions-link, .chart-card .chart-actions { position: relative; z-index: 1; }
+.chart-card .chart-editions-link { display: flex; align-items: center; min-height: var(--control-height); align-self: start; margin-top: auto; }
+@media (hover: hover) { .chart-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); } }
 .chart-description { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16px; }
 .chart-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: var(--text-md); }
 .chart-card dt { color: var(--muted); }
 .chart-card dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.edition-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-top: 24px; }
+.edition-year-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 0; }
+.edition-year-filter select { min-width: 7rem; }
+.edition-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 16px; margin-top: 16px; }
+.edition-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.edition-card h3 { font-size: var(--text-lg); }
+.edition-card h3 a { display: inline-flex; align-items: center; min-height: var(--control-height); }
+.edition-meta, .edition-artists { font-size: var(--text-sm); color: var(--muted); }
+.edition-top-title { font-size: var(--text-md); margin-top: 16px; }
+.edition-top { list-style: none; padding: 0; margin: 8px 0 0; }
+.edition-top li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; padding: 8px 0; border-top: 1px solid var(--border); }
+.edition-position { padding-top: 12px; font-size: var(--text-md); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.edition-card .edition-track-link { display: flex; align-items: center; min-height: var(--control-height); font-size: var(--text-md); font-weight: 600; overflow-wrap: anywhere; }
+.edition-artists { margin: 0; overflow-wrap: anywhere; line-height: 2; }
+.edition-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; margin-top: 24px; }
+.edition-pagination a { display: inline-flex; align-items: center; min-height: var(--control-height); }
 .chart-actions, .chart-editor-actions { display: flex; align-items: center; justify-content: end; gap: 12px; }
 .chart-icon-button { display: inline-grid; place-items: center; min-width: var(--control-height); min-height: var(--control-height); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 .chart-icon-button svg { width: 24px; height: 24px; fill: currentColor; }
