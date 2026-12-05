@@ -55,6 +55,10 @@ GROUP_NAMES = (
     "Huey Lewis & The News",
     "Crosby, Stills, Nash & Young",
     "Crosby, Stills & Nash",
+    "Peter, Paul & Mary",
+    "Emerson, Lake & Palmer",
+    "Blood, Sweat & Tears",
+    "Dave Dee, Dozy, Beaky, Mick & Tich",
     "Nick Cave & The Bad Seeds",
     "Of Monsters & Men",
     "Years & Years",
@@ -75,9 +79,12 @@ GROUP_CREDIT = re.compile(
     re.IGNORECASE,
 )
 ARTIST_SEPARATOR = re.compile(
-    r"\s+(?:feat\.?|ft\.?|featuring|with|and|vs\.?)\s+|\s*[&+]\s*|\s+/\s+",
+    r"\s*,\s*(?:(?:and|&)\s+)?|\s+(?:feat\.?|ft\.?|featuring|with|and|vs\.?)\s+"
+    r"|\s*[&+]\s*|\s+/\s+",
     re.IGNORECASE,
 )
+# Change this marker when parsing rules need to be reapplied to stored credits.
+ARTIST_CREDIT_MIGRATION = "artist-credit-commas-v1"
 
 
 class ImportProblem(ValueError):
@@ -378,20 +385,38 @@ class Charts:
                 );
                 CREATE INDEX IF NOT EXISTS track_artists_artist ON track_artists(artist_id, track_id);
                 CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
+                CREATE TABLE IF NOT EXISTS chart_migrations (
+                    name TEXT PRIMARY KEY
+                );
             """)
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                self.link_artists(db)
+                rematch = not db.execute(
+                    "SELECT 1 FROM chart_migrations WHERE name = ?", (ARTIST_CREDIT_MIGRATION,)
+                ).fetchone()
+                self.link_artists(db, rematch=rematch)
+                if rematch:
+                    db.execute("INSERT INTO chart_migrations VALUES (?)", (ARTIST_CREDIT_MIGRATION,))
 
     @staticmethod
-    def link_artists(db):
-        tracks = db.execute("""
-            SELECT id, artist FROM tracks
-            WHERE NOT EXISTS (SELECT 1 FROM track_artists WHERE track_id = tracks.id)
-            ORDER BY rowid
-        """).fetchall()
+    def link_artists(db, *, rematch=False):
+        where = (
+            "" if rematch else ("WHERE NOT EXISTS (SELECT 1 FROM track_artists WHERE track_id = tracks.id)")
+        )
+        tracks = db.execute(f"SELECT id, artist FROM tracks {where} ORDER BY rowid").fetchall()
         for track in tracks:
-            for position, name in enumerate(split_artists(track["artist"])):
+            names = split_artists(track["artist"])
+            if rematch:
+                existing = db.execute(
+                    """SELECT artists.name_key FROM track_artists
+                    JOIN artists ON artists.id = track_artists.artist_id
+                    WHERE track_id = ? ORDER BY position""",
+                    (track["id"],),
+                ).fetchall()
+                if [row["name_key"] for row in existing] == [key(name) for name in names]:
+                    continue
+                db.execute("DELETE FROM track_artists WHERE track_id = ?", (track["id"],))
+            for position, name in enumerate(names):
                 db.execute(
                     "INSERT INTO artists VALUES (?, ?, ?) ON CONFLICT(name_key) DO NOTHING",
                     (uuid4().hex, name, key(name)),

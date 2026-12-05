@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import closing
 
 import pytest
@@ -70,6 +71,19 @@ def test_artist_tracks_and_track_lookup(charts):
         ("Crosby, Stills, Nash & Young", ["Crosby, Stills, Nash & Young"]),
         ("Artist / Artist feat. Guest", ["Artist", "Guest"]),
         ("Queen / Queens", ["Queen", "Queens"]),
+        ("Afrojack, Aloe Blacc", ["Afrojack", "Aloe Blacc"]),
+        ("Afrojack, Sia & David Guetta", ["Afrojack", "Sia", "David Guetta"]),
+        ("Afrojack, Sia / David Guetta", ["Afrojack", "Sia", "David Guetta"]),
+        ("Afrojack,Sia", ["Afrojack", "Sia"]),
+        ("Afrojack, and Sia", ["Afrojack", "Sia"]),
+        ("Afrojack, & Sia", ["Afrojack", "Sia"]),
+        ("Earth, Wind & Fire, Guest", ["Earth, Wind & Fire", "Guest"]),
+        ("Guest, Crosby, Stills, Nash & Young", ["Guest", "Crosby, Stills, Nash & Young"]),
+        ("Peter, Paul & Mary", ["Peter, Paul & Mary"]),
+        ("Emerson, Lake & Palmer, Guest", ["Emerson, Lake & Palmer", "Guest"]),
+        ("Blood, Sweat & Tears", ["Blood, Sweat & Tears"]),
+        ("Dave Dee, Dozy, Beaky, Mick & Tich", ["Dave Dee, Dozy, Beaky, Mick & Tich"]),
+        ("Afrojack, AFROJACK", ["Afrojack"]),
     ],
 )
 def test_split_artist_credits_preserves_groups(credit, names):
@@ -105,11 +119,14 @@ def test_import_matches_individual_artists_and_preserves_track_credit(charts):
 
 
 @pytest.mark.parametrize("count", [1, 20_000])
-def test_existing_database_backfills_artist_links_once(tmp_path, count):
+@pytest.mark.parametrize("already_linked", [False, True])
+def test_existing_database_backfills_artist_links_once(tmp_path, count, already_linked):
     store = Charts(tmp_path / "legacy.sqlite3")
     store.initialize()
-    credits = ["Queen & David Bowie", "Earth, Wind & Fire", "Artist feat. Guest", "Queen"]
+    credits = ["Afrojack, Aloe Blacc", "Earth, Wind & Fire", "Afrojack, Sia & David Guetta", "Afrojack"]
+    old_names = [[credits[0]], [credits[1]], ["Afrojack, Sia", "David Guetta"], ["Afrojack"]]
     with closing(store.connect()) as db, db:
+        db.execute("DROP TABLE chart_migrations")
         db.execute("DROP TABLE track_artists")
         db.execute("DROP TABLE artists")
         db.execute("INSERT INTO charts VALUES ('chart', 'Old chart', 'old chart')")
@@ -141,16 +158,58 @@ def test_existing_database_backfills_artist_links_once(tmp_path, count):
             table: [tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")]
             for table in ("charts", "editions", "tracks", "entries")
         }
+        if already_linked:
+            db.executescript("""
+                CREATE TABLE artists (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE
+                );
+                CREATE TABLE track_artists (
+                    track_id TEXT NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                    artist_id TEXT NOT NULL REFERENCES artists(id), position INTEGER NOT NULL,
+                    PRIMARY KEY(track_id, artist_id), UNIQUE(track_id, position)
+                );
+            """)
+            for index in range(count):
+                for position, name in enumerate(old_names[index % 4]):
+                    db.execute(
+                        "INSERT INTO artists VALUES (?, ?, ?) ON CONFLICT(name_key) DO NOTHING",
+                        (name.casefold(), name, name.casefold()),
+                    )
+                    db.execute(
+                        "INSERT INTO track_artists VALUES (?, ?, ?)",
+                        (f"{index:032x}", name.casefold(), position),
+                    )
+            db.execute("""
+                CREATE TRIGGER keep_correct_links BEFORE DELETE ON track_artists
+                WHEN EXISTS (
+                    SELECT 1 FROM tracks
+                    WHERE id = OLD.track_id AND artist IN ('Earth, Wind & Fire', 'Afrojack')
+                )
+                BEGIN SELECT RAISE(ABORT, 'correct links must not be rewritten'); END
+            """)
     store.initialize()
-    assert store.artist_tracks("David Bowie")
+    assert store.artist_tracks("Aloe Blacc")
+    assert store.track(f"{0:032x}")["artists"] == ["Afrojack", "Aloe Blacc"]
+    if count > 1:
+        assert store.track(f"{1:032x}")["artists"] == ["Earth, Wind & Fire"]
+        assert store.track(f"{2:032x}")["artists"] == ["Afrojack", "Sia", "David Guetta"]
+        if already_linked:
+            with closing(store.connect()) as db:
+                assert (
+                    db.execute(
+                        "SELECT artist_id FROM track_artists WHERE track_id = ? AND position = 2",
+                        (f"{2:032x}",),
+                    ).fetchone()[0]
+                    == "david guetta"
+                )
     with closing(store.connect()) as db:
         for table, rows in original.items():
             assert [tuple(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")] == rows
         assert db.execute("SELECT COUNT(DISTINCT track_id) FROM track_artists").fetchone()[0] == count
-        assert db.execute("SELECT COUNT(*) FROM track_artists").fetchone()[0] == (2 if count == 1 else 30_000)
+        assert db.execute("SELECT COUNT(*) FROM track_artists").fetchone()[0] == (2 if count == 1 else 35_000)
         assert db.execute(
             """SELECT COUNT(*) FROM track_artists JOIN artists ON artists.id = artist_id
-            WHERE name_key = 'david bowie'"""
+            WHERE name_key = 'aloe blacc'"""
         ).fetchone()[0] == (1 if count == 1 else 5_000)
         assert db.execute(
             """SELECT COUNT(*) FROM track_artists JOIN artists ON artists.id = artist_id
@@ -159,12 +218,46 @@ def test_existing_database_backfills_artist_links_once(tmp_path, count):
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         first = [tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY track_id, position")]
         artists = [tuple(row) for row in db.execute("SELECT * FROM artists ORDER BY id")]
+        db.execute("""
+            CREATE TRIGGER prevent_relink BEFORE DELETE ON track_artists
+            BEGIN SELECT RAISE(ABORT, 'unchanged links must not be rewritten'); END
+        """)
     store.initialize()
     with closing(store.connect()) as db:
         assert [
             tuple(row) for row in db.execute("SELECT * FROM track_artists ORDER BY track_id, position")
         ] == first
         assert [tuple(row) for row in db.execute("SELECT * FROM artists ORDER BY id")] == artists
+
+
+def test_artist_credit_migration_rolls_back_and_retries(charts):
+    charts.save(
+        "Top 40", 2026, 1, [{"position": 1, "artist": "Afrojack, Aloe Blacc", "title": "In My World"}]
+    )
+    track = charts.artist_tracks("Aloe Blacc")[0]
+    with closing(charts.connect()) as db, db:
+        db.execute("DELETE FROM chart_migrations")
+        db.execute("DELETE FROM track_artists WHERE track_id = ?", (track["track_id"],))
+        db.execute("INSERT INTO artists VALUES ('combined', 'Afrojack, Aloe Blacc', 'afrojack, aloe blacc')")
+        db.execute("INSERT INTO track_artists VALUES (?, 'combined', 0)", (track["track_id"],))
+        db.execute("""
+            CREATE TRIGGER fail_relink BEFORE INSERT ON track_artists
+            BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END
+        """)
+    with pytest.raises(sqlite3.IntegrityError, match="simulated write failure"):
+        charts.initialize()
+    with closing(charts.connect()) as db, db:
+        assert db.execute("SELECT COUNT(*) FROM chart_migrations").fetchone()[0] == 0
+        assert (
+            db.execute(
+                "SELECT artist_id FROM track_artists WHERE track_id = ?", (track["track_id"],)
+            ).fetchone()[0]
+            == "combined"
+        )
+        db.execute("DROP TRIGGER fail_relink")
+    charts.initialize()
+    assert charts.track(track["track_id"])["artists"] == ["Afrojack", "Aloe Blacc"]
+    assert charts.track_stats(track["track_id"])["editions"] == 1
 
 
 def test_artist_info_matches_exactly_caches_and_drops_unsafe_links(charts):
