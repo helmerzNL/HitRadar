@@ -194,6 +194,13 @@ Stop with `docker compose stop app`; update with `sh scripts/update.sh`, which t
 Web Push, updates and rollback, backups and local development are covered in the
 [operations guide](docs/operations.md).
 
+## Backup and restore
+
+The owner can create, download, upload and restore ZIP backups under **Settings → Backup and restore**.
+Databases, profile photos and local images are saved to `DATA_PATH/backup/hitradar-<UTC-timestamp>.zip`.
+Restoration requires confirmation, creates a safety backup first and then requires signing in again.
+See [the operations guide](docs/operations.md#browser-zip-backups) for limits and recovery requirements.
+
 ## Local development
 
 With Python 3.15 and [uv](https://docs.astral.sh/uv/):

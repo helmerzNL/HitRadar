@@ -13,6 +13,7 @@
   {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
+  {% if page == "settings" and account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
   <header class="topbar">

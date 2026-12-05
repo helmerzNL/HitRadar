@@ -1,4 +1,3 @@
-import asyncio
 import base64
 import hashlib
 import hmac
@@ -10,6 +9,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from quart import Response, abort, jsonify, redirect, render_template, request
 
+from backups import finish_thread
 from mcp import PROTOCOL_VERSIONS, TOOLS, dispatch
 from oauth import OAuth, OAuthError
 
@@ -84,7 +84,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
     async def mcp_guard():
         if request.path not in PUBLIC_PATHS and request.path != "/oauth/authorize":
             return
-        if not await asyncio.to_thread(auth.owner) or not (await asyncio.to_thread(store.status))["enabled"]:
+        if not await finish_thread(auth.owner) or not (await finish_thread(store.status))["enabled"]:
             return jsonify(error="mcp_disabled"), 404
         if request.path in PUBLIC_PATHS:
             origin = request.headers.get("Origin")
@@ -158,7 +158,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         if not isinstance(payload, dict):
             return jsonify(error="invalid_client_metadata"), 400
         try:
-            return jsonify(await asyncio.to_thread(store.register, payload)), 201
+            return jsonify(await finish_thread(store.register, payload)), 201
         except OAuthError as error:
             return jsonify(error=error.code), 400
 
@@ -171,7 +171,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
             if any(len(request.args.getlist(key)) != 1 for key in request.args):
                 abort(400)
             try:
-                params = await asyncio.to_thread(store.authorization, request.args.to_dict())
+                params = await finish_thread(store.authorization, request.args.to_dict())
             except OAuthError:
                 return await render_template("oauth.html", locale=language, mcp_copy=copy, invalid=True), 400
             if not account:
@@ -182,7 +182,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
                     "expires": int(time.time()) + 600,
                     "authorization": params,
                 },
-                await asyncio.to_thread(store.secret),
+                await finish_thread(store.secret),
             )
             return await render_template(
                 "oauth.html",
@@ -201,7 +201,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         if any(len(form.getlist(key)) != 1 for key in form):
             abort(400)
         try:
-            params = read_consent(form.get("consent"), await asyncio.to_thread(store.secret), account["id"])
+            params = read_consent(form.get("consent"), await finish_thread(store.secret), account["id"])
         except ValueError:
             abort(400)
         if form.get("decision") == "deny":
@@ -209,7 +209,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         if form.get("decision") != "allow":
             abort(400)
         try:
-            code = await asyncio.to_thread(store.issue, params, account["id"])
+            code = await finish_thread(store.issue, params, account["id"])
         except OAuthError as error:
             return jsonify(error=error.code), 400
         return redirect(authorization_redirect(params, code=code, iss=auth.origin))
@@ -218,7 +218,7 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
     async def oauth_token():
         payload = await token_payload()
         try:
-            return jsonify(await asyncio.to_thread(store.exchange, payload))
+            return jsonify(await finish_thread(store.exchange, payload))
         except OAuthError as error:
             return jsonify(error=error.code), 400
 
@@ -229,14 +229,14 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
         client_id = payload.get("client_id")
         if not isinstance(token, str) or (client_id is not None and not isinstance(client_id, str)):
             return jsonify(error="invalid_request"), 400
-        await asyncio.to_thread(store.revoke, token, client_id)
+        await finish_thread(store.revoke, token, client_id)
         return Response(status=200)
 
     @app.route("/mcp", methods=["GET", "POST", "DELETE"])
     async def mcp_endpoint():
         authorization = request.headers.get("Authorization", "")
         scheme, _, token = authorization.partition(" ")
-        account = await asyncio.to_thread(store.verify, token) if scheme.lower() == "bearer" else None
+        account = await finish_thread(store.verify, token) if scheme.lower() == "bearer" else None
         if not account:
             response = jsonify(error="invalid_token" if authorization else "unauthorized")
             response.status_code = 401
@@ -264,11 +264,11 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
     @app.get("/api/auth/mcp")
     async def apps():
         account = await auth.require_account()
-        status = await asyncio.to_thread(store.status)
+        status = await finish_thread(store.status)
         return jsonify(
             **status,
-            available=bool(await asyncio.to_thread(auth.owner)),
-            apps=await asyncio.to_thread(store.apps, account["id"]),
+            available=bool(await finish_thread(auth.owner)),
+            apps=await finish_thread(store.apps, account["id"]),
             tools=TOOLS,
         )
 
@@ -282,13 +282,13 @@ def register_routes(app, auth, charts, lookup, version, asset_version):
             or not isinstance(payload["enabled"], bool)
         ):
             abort(400)
-        await asyncio.to_thread(store.set_enabled, payload["enabled"])
+        await finish_thread(store.set_enabled, payload["enabled"])
         return jsonify(ok=True)
 
     @app.post("/api/auth/mcp/apps/<family>/remove")
     async def mcp_remove(family):
         account = await auth.require_account()
-        if not await asyncio.to_thread(store.remove_app, account["id"], family):
+        if not await finish_thread(store.remove_app, account["id"], family):
             abort(404)
         return jsonify(ok=True)
 

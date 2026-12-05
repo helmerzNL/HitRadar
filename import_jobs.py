@@ -2,7 +2,7 @@ import asyncio
 import json
 import os
 import time
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 from pathlib import Path
 from uuid import uuid4
 
@@ -16,7 +16,7 @@ ITEM_LIMIT = 60
 class ImportJobs:
     """One server worker; jobs, staged bytes and receipts live in the chart database."""
 
-    def __init__(self, charts, sources, logger):
+    def __init__(self, charts, sources, logger, maintenance=None):
         self.charts = charts
         self.sources = sources
         self.logger = logger
@@ -24,8 +24,9 @@ class ImportJobs:
         self.worker = None
         self.lease = None
         self.resources = ExitStack()
+        self.maintenance = maintenance
 
-    def initialize(self):
+    def acquire(self):
         # The serving lifespan owns this lock, not the initialization call.
         self.lease = self.resources.enter_context(
             open(str(self.charts.path) + ".import-lock", "a+b")  # noqa: SIM115
@@ -49,6 +50,10 @@ class ImportJobs:
             raise RuntimeError(
                 "Run only one HitRadar process per data directory (import worker lock)."
             ) from error
+
+    def initialize(self):
+        if self.lease is None:
+            self.acquire()
         with closing(self.charts.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS import_jobs (
@@ -306,18 +311,19 @@ class ImportJobs:
 
     async def run(self):
         while not self.stopping.is_set():
-            item = await asyncio.to_thread(self.next_item)
-            if item is not None:
-                try:
-                    result = await asyncio.to_thread(self.process, item)
-                except ImportProblem as error:
-                    self.logger.warning("Background chart import failed: %s", error)
-                    result = {"state": "failed", "error": str(error), "row": error.row}
-                except Exception:
-                    self.logger.exception("Background chart import failed unexpectedly")
-                    result = {"state": "failed", "error": "failure"}
-                await asyncio.to_thread(self.finish, item, result)
-            else:
+            async with self.maintenance.shared() if self.maintenance else nullcontext():
+                item = await asyncio.to_thread(self.next_item)
+                if item is not None:
+                    try:
+                        result = await asyncio.to_thread(self.process, item)
+                    except ImportProblem as error:
+                        self.logger.warning("Background chart import failed: %s", error)
+                        result = {"state": "failed", "error": str(error), "row": error.row}
+                    except Exception:
+                        self.logger.exception("Background chart import failed unexpectedly")
+                        result = {"state": "failed", "error": "failure"}
+                    await asyncio.to_thread(self.finish, item, result)
+            if item is None:
                 try:
                     await asyncio.wait_for(self.stopping.wait(), timeout=1)
                 except TimeoutError:

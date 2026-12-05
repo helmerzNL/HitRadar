@@ -13,11 +13,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
     HITRADAR_DATA_DIR=/data HITRADAR_TAG="$BUILD_TAG" HITRADAR_COMMIT="$GIT_COMMIT"
 WORKDIR /app
 COPY --from=dependencies /app/.venv .venv
-COPY app.py artists.py auth.py charts.py sources.py import_jobs.py updates.py mcp.py mcp_http.py oauth.py messages.json chart_messages.json account_messages.json mcp_messages.json VERSION ./
+COPY app.py artists.py auth.py backups.py charts.py sources.py import_jobs.py updates.py mcp.py mcp_http.py oauth.py messages.json chart_messages.json account_messages.json backup_messages.json mcp_messages.json VERSION ./
 COPY static ./static
 COPY templates ./templates
 COPY scripts/backup.py ./scripts/backup.py
-RUN python -m compileall -q app.py artists.py auth.py charts.py sources.py import_jobs.py updates.py mcp.py mcp_http.py oauth.py && install -d -o 10001 -g 10001 /data
+RUN python -m compileall -q app.py artists.py auth.py backups.py charts.py sources.py import_jobs.py updates.py mcp.py mcp_http.py oauth.py && install -d -o 10001 -g 10001 /data
 USER 10001:10001
 EXPOSE 7272
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \

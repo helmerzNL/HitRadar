@@ -110,6 +110,10 @@ a { color: var(--primary); }
 ::selection { background: var(--selection); color: var(--primary-strong); }
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 
+.backup-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
+.backup-list li { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.backup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+
 /* Brand bar */
 .topbar {
   position: sticky;
