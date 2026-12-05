@@ -16,6 +16,7 @@ import backups
 from analyses import Analyses
 from auth import Auth, digest
 from backups import BackupProblem, Backups, Maintenance
+from chart_statistics import Statistics
 from charts import FILE_LIMIT, Charts
 from import_jobs import ImportJobs
 
@@ -150,6 +151,32 @@ def test_analysis_schema_upgrade_rejects_old_backup_and_preserves_new_definition
     assert analyses.saved("owner")[0]["name"] == "Synthetic saved definition"
     assert analyses.saved("owner")[0]["definition"] == definition
     assert not list(data.glob(".restore-*"))
+
+
+def test_statistics_upgrade_backup_restore_preserves_ordered_filters(data):
+    store = Backups(data, app.VERSION)
+    with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
+        db.execute("DROP TABLE saved_statistics")
+    old_backup = store.create()
+    stats = Statistics(
+        Charts(data / "charts.sqlite3"),
+        Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", ""),
+    )
+    stats.initialize()
+    with pytest.raises(BackupProblem, match="incompatible"):
+        store.restore(old_backup["name"])
+    definition = {
+        "version": 1,
+        "metric": "artists",
+        "limit": 10,
+        "presentation": "both",
+        "filters": [{"type": "artist", "value": "Example"}, {"type": "years", "min": 2024, "max": 2026}],
+    }
+    stats.save("owner", {"name": "Ordered filters", "definition": definition})
+    snapshot = store.create()
+    stats.delete("owner", stats.saved("owner")[0]["id"])
+    store.restore(snapshot["name"])
+    assert stats.saved("owner")[0]["definition"] == definition
 
 
 def test_restore_recovers_chart_metadata_logo_and_deleted_editions(data):

@@ -25,6 +25,7 @@ from analyses import Analyses, AnalysisProblem, identifier
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth, image_bytes
 from backups import ZIP_LIMIT, BackupProblem, Backups, Maintenance, finish_thread
+from chart_statistics import Statistics
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
 from import_jobs import ImportJobs
 from mcp_http import MESSAGES as MCP_MESSAGES
@@ -39,6 +40,7 @@ CHART_MESSAGES = json.loads((ROOT / "chart_messages.json").read_text(encoding="u
 ACCOUNT_MESSAGES = json.loads((ROOT / "account_messages.json").read_text(encoding="utf-8"))
 BACKUP_MESSAGES = json.loads((ROOT / "backup_messages.json").read_text(encoding="utf-8"))
 ANALYSIS_MESSAGES = json.loads((ROOT / "analysis_messages.json").read_text(encoding="utf-8"))
+STATISTICS_MESSAGES = json.loads((ROOT / "statistics_messages.json").read_text(encoding="utf-8"))
 PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
 COUNTRY_CODES = """
@@ -210,6 +212,7 @@ def create_app():
     auth.register_routes(app)
     charts = Charts(data / "charts.sqlite3")
     analyses = Analyses(charts, auth)
+    statistics = Statistics(charts, auth)
     analysis_lock = asyncio.Semaphore(2)
     lookup = Lookup(
         charts,
@@ -257,6 +260,7 @@ def create_app():
             await finish_thread(oauth.initialize)
             await finish_thread(charts.initialize)
             await finish_thread(analyses.initialize)
+            await finish_thread(statistics.initialize)
             await finish_thread(lookup.initialize)
             await finish_thread(jobs.initialize)
         except BaseException:
@@ -273,7 +277,7 @@ def create_app():
     async def limit_small_posts():
         if (
             request.method in {"POST", "PUT"}
-            and request.path.startswith("/api/analyze")
+            and request.path.startswith(("/api/analyze", "/api/statistics"))
             and ((request.content_length or 0) > 8192 or len(await request.get_data()) > 8192)
         ):
             abort(413)
@@ -297,9 +301,12 @@ def create_app():
             "/profile/ai",
             "/settings",
             "/analyze",
+            "/statistics",
             "/sw.js",
             "/manifest.webmanifest",
-        } or request.path.startswith(("/charts/", "/api/charts", "/api/analyze", "/api/backups", "/static/")):
+        } or request.path.startswith(
+            ("/charts/", "/api/charts", "/api/analyze", "/api/statistics", "/api/backups", "/static/")
+        ):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -344,13 +351,19 @@ def create_app():
     async def analyze_page():
         return await home(page="analyze")
 
+    @app.get("/statistics")
+    async def statistics_page():
+        return await home(page="statistics")
+
     async def analysis_action(function, *args):
         try:
             async with analysis_lock:
                 return jsonify(await finish_thread(function, *args))
         except AnalysisProblem as error:
+            app.logger.warning("Chart calculation rejected: %s", error)
             return jsonify(error=str(error)), 404 if str(error) == "not_found" else 400
         except sqlite3.Error:
+            app.logger.exception("Chart calculation storage failure")
             return jsonify(error="storage"), 503
 
     async def analysis_write():
@@ -401,6 +414,42 @@ def create_app():
         if not identifier(analysis_id):
             return jsonify(error="not_found"), 404
         return await analysis_action(analyses.delete, account["id"], analysis_id)
+
+    @app.get("/api/statistics/sources")
+    async def statistics_sources():
+        await auth.require_account()
+        return await analysis_action(statistics.sources)
+
+    @app.post("/api/statistics/run")
+    async def statistics_run():
+        await analysis_write()
+        return await analysis_action(statistics.run, await request.get_json(silent=True))
+
+    @app.get("/api/statistics/saved")
+    async def statistics_saved():
+        account = await auth.require_account()
+        return await analysis_action(statistics.saved, account["id"])
+
+    @app.post("/api/statistics/saved")
+    async def statistics_save():
+        account = await analysis_write()
+        return await analysis_action(statistics.save, account["id"], await request.get_json(silent=True))
+
+    @app.put("/api/statistics/saved/<definition_id>")
+    async def statistics_update(definition_id):
+        account = await analysis_write()
+        if not identifier(definition_id):
+            return jsonify(error="not_found"), 404
+        return await analysis_action(
+            statistics.save, account["id"], await request.get_json(silent=True), definition_id
+        )
+
+    @app.delete("/api/statistics/saved/<definition_id>")
+    async def statistics_delete(definition_id):
+        account = await analysis_write()
+        if not identifier(definition_id):
+            return jsonify(error="not_found"), 404
+        return await analysis_action(statistics.delete, account["id"], definition_id)
 
     @app.get("/settings")
     async def settings_page():
@@ -472,6 +521,7 @@ def create_app():
             backup_copy=BACKUP_MESSAGES[locale],
             mcp_copy=MCP_MESSAGES[locale],
             analysis_copy=ANALYSIS_MESSAGES[locale],
+            statistics_copy={**ANALYSIS_MESSAGES[locale], **STATISTICS_MESSAGES[locale]},
             version=VERSION,
             beta=beta,
             build=build,
