@@ -4,6 +4,7 @@
       <h1 id="chart-catalog-title">{{ charts.stat_charts }}</h1>
       <p>{{ charts.chart_overview_help }}</p>
     </div>
+    {% if account.owner %}<a class="button" href="/import?lang={{ locale }}">{{ charts.import }}</a>{% endif %}
   </div>
   <label id="chart-country-filter-label" hidden>
     {{ charts.artist_country }}
