@@ -432,8 +432,9 @@ by normalized artist and title, not fuzzy matching.
 Artist credits are also matched separately by Unicode-normalized, case-insensitive names with collapsed
 whitespace. Imports reuse one local artist record per name and link every credited artist to the track in
 credit order; the original full credit and existing track/entry IDs remain unchanged. Collaborations separated
-by `feat.`, `ft.`, `featuring`, `with`, `vs.`, `&`, `+`, `and` or a spaced ` / ` are split. Commas and unspaced
-slashes are not separators (for example, `AC/DC` remains intact). A maintained list in `charts.py`
+by commas, `feat.`, `ft.`, `featuring`, `with`, `vs.`, `&`, `+`, `and` or a spaced ` / ` are split.
+For example, `Afrojack, Aloe Blacc` becomes two artists, and `Afrojack, Sia & David Guetta` becomes three.
+Unspaced slashes are not separators (for example, `AC/DC` remains intact). A maintained list in `charts.py`
 (`GROUP_NAMES`) protects known groups, including Earth, Wind & Fire, Simon & Garfunkel and Suzan & Freek,
 also when they collaborate with another artist. This is local parsing, not an exhaustive external group lookup;
 unlisted group names containing a separator may need adding to that list.
@@ -441,16 +442,29 @@ unlisted group names containing a separator may need adding to that list.
 Library and track pages link each individual artist. Artist pages and the read-only MCP artist-track tool
 include collaborations in that artist's statistics; combined-credit queries remain supported. Track/library
 API responses retain `artist` and additionally return ordered `artists` names. No network lookup runs during
-import. On upgrade, startup transactionally backfills the artist records and links for existing tracks once,
-without reimporting files or changing chart positions. Keep the existing data mount and back up the chart
-database before upgrading; the new `artists` and `track_artists` tables live in the same database.
+import. Keep the existing data mount and back up the chart database before upgrading; artist records and
+links live in `artists` and `track_artists` in the same database.
 
-Existing libraries do not need reimporting: upgrade the image to version **0.1.28 or later**, keep the same
-data mount and restart the container. Startup adds missing artist links before serving requests. The upgrade
+Existing libraries do not need reimporting: upgrade the image to version **0.1.42 or later**, keep the same
+data mount and restart the container. Startup reapplies the comma-aware parser to all stored credits before
+serving requests, including tracks already linked by earlier versions. Only links whose ordered normalized
+names differ are replaced; existing individual artist IDs and cached metadata are reused. Unused former
+combined-artist records are retained, but no longer linked to corrected tracks. The original credits, track
+IDs, editions, positions and entry IDs stay unchanged.
+
+The completed migration is recorded in `chart_migrations` in the same transaction as the link updates.
+If an update fails, it rolls back and startup fails explicitly; the next start retries. Later starts only
+backfill missing links, without rewriting existing ones. Before version 0.1.42, startup only backfilled
+missing links, which left incorrect comma credits linked as combined artists. The upgrade
 regression test covers **20,000 existing tracks** across ten 2,000-entry editions, including collaborations
-and protected group names, and checks every original track, edition and entry remains unchanged. A second
-startup leaves the artist records and links unchanged too. This backfill handles tracks without artist links;
-it does not replace links already present or rematch an existing library against later parsing-rule changes.
+and protected group names, both without artist links and with the earlier incorrect links. It checks every
+original track, edition and entry remains unchanged. A second startup leaves the artist records and links
+unchanged too. Future parsing-rule changes requiring a rematch must advance `ARTIST_CREDIT_MIGRATION`.
+
+This update adds the `chart_migrations` table. The exact-schema backup restore check rejects chart backups
+from before this update; create a new backup after upgrading. To restore an older backup, first use its
+matching older app version, then upgrade again so the artist repair runs.
+
 ### Billboard Hot 100 via UTData
 
 Choose **Billboard Hot 100 · UTData** and an inclusive chart-date range, or **Entire available archive**.
