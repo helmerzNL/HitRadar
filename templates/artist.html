@@ -1,0 +1,20 @@
+<section class="artist-page" id="artist-page" data-name="{{ artist }}" aria-labelledby="artist-title">
+  <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
+  <div class="box artist-hero">
+    <div class="artist-photo" id="artist-photo" aria-hidden="true"><span>{{ artist[:1] | upper }}</span></div>
+    <div class="artist-hero__body">
+      <h1 id="artist-title">{{ artist }}</h1>
+      <div id="artist-info" role="status"><p class="muted">{{ charts.loading }}</p></div>
+    </div>
+  </div>
+  <div id="artist-summary"></div>
+  <section aria-labelledby="artist-tracks-title">
+    <h2 id="artist-tracks-title">{{ charts.artist_tracks }}</h2>
+    <div class="artist-grid" id="artist-tracks"></div>
+  </section>
+  <audio id="artist-audio" preload="none"></audio>
+</section>
+<div id="chart-copy" hidden
+  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing') %}
+    data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
+  {% endfor %}></div>

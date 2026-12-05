@@ -488,22 +488,45 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .artist-link { all: unset; cursor: pointer; color: inherit; border-bottom: 1px dotted var(--control-border); }
 .artist-link:hover { color: var(--primary); border-bottom-color: var(--primary); }
 .artist-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
-.artist-dialog .muted { color: var(--muted); font-size: var(--text-md); }
-.artist-dialog h3 { margin: 0; }
-.artist-dialog .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; }
-.artist-dialog .facts dt { color: var(--muted); font-size: var(--text-md); }
-.artist-dialog .facts dd { margin: 0; overflow-wrap: anywhere; }
-.artist-dialog .links a { margin-right: 10px; overflow-wrap: anywhere; }
-.account-dialog li.artist-track { align-items: flex-start; flex-wrap: wrap; }
-.artist-track__text { display: grid; gap: 2px; min-width: 0; }
-.artist-track__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.artist-track__links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-md); }.artist-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 16px; }
-.artist-stat { display: grid; gap: 2px; padding: 10px 12px; background: var(--surface-muted); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); }
-.artist-stat strong { font-size: 1.25rem; }
-.artist-places { width: 100%; margin: 6px 0 4px; border-collapse: collapse; font-size: var(--text-md); }
-.artist-places th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border); }
-.artist-places td { padding: 4px 8px 4px 0; border-bottom: 1px solid var(--border); }
+.artist-page { display: grid; gap: 20px; }
+.artist-page h1, .artist-page h2, .artist-page h3 { margin: 0; }
+.artist-back { color: var(--muted); text-decoration: none; font-size: var(--text-md); font-weight: 600; }
+.artist-back:hover { color: var(--primary); }
+.artist-hero { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.artist-hero__body { flex: 1 1 280px; min-width: 0; display: grid; gap: 8px; }
+.artist-photo { width: 160px; height: 160px; flex: none; border-radius: var(--radius-lg); overflow: hidden; display: grid; place-items: center; background: var(--surface-muted); border: 1px solid var(--border); color: var(--muted); font: 700 3.5rem/1 var(--font-heading); }
+.artist-photo__image { width: 100%; height: 100%; object-fit: cover; display: block; }
+.artist-page .muted { color: var(--muted); font-size: var(--text-md); }
+.artist-page .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.artist-page .facts dt { color: var(--muted); font-size: var(--text-md); }
+.artist-page .facts dd { margin: 0; overflow-wrap: anywhere; }
+.artist-page .links a { margin-right: 10px; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 3px 10px; border-radius: var(--radius-pill); background: var(--surface-muted); border: 1px solid var(--border); font-size: var(--text-md); }
+.artist-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.artist-stat { display: grid; gap: 2px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.artist-stat strong { font-size: 1.5rem; font-family: var(--font-heading); }
+.artist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 12px; }
+.track-card { display: grid; gap: 12px; align-content: start; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); }
+.player { display: flex; gap: 16px; align-items: center; }
+.cover { position: relative; width: 96px; height: 96px; flex: none; border-radius: var(--radius-card); overflow: hidden; background: var(--surface-muted); border: 1px solid var(--border); display: grid; place-items: center; }
+.cover__fallback { font-size: 2.5rem; color: var(--muted); }
+.cover__image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.play-button { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; min-height: 0; padding: 0; border-radius: var(--radius-pill); border: 0; background: var(--primary); box-shadow: 0 4px 14px rgb(0 0 0 / 0.35); cursor: pointer; display: grid; place-items: center; }
+.play-button:disabled { opacity: 0.45; cursor: default; }
+.play-button::before { content: ""; width: 0; height: 0; margin-left: 4px; border-style: solid; border-width: 9px 0 9px 15px; border-color: transparent transparent transparent var(--on-primary, #fff); }
+.is-playing .play-button::before { width: 14px; height: 18px; margin: 0; border: 0; border-left: 5px solid var(--on-primary, #fff); border-right: 5px solid var(--on-primary, #fff); }
+.is-empty .play-button { display: none; }
+.player__meta { min-width: 0; flex: 1; display: grid; gap: 4px; }
+.player__meta h3 { font-size: 1.05rem; overflow-wrap: anywhere; }
+.progress { height: 6px; border-radius: var(--radius-pill); background: var(--surface-muted); overflow: hidden; margin-top: 4px; }
+.progress span { display: block; height: 100%; width: var(--progress, 0%); background: var(--primary); }
+.player__label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+.track-card .table-wrap { margin-top: 0; }
+.artist-places { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
+.artist-places th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.artist-places td { padding: 6px 12px; border-bottom: 1px solid var(--border); }
 .artist-places tr:last-child td { border-bottom: 0; }
 .artist-places__position { font-weight: 700; font-variant-numeric: tabular-nums; }
-.artist-dialog li.artist-track { padding: 12px 0; border-bottom: 1px solid var(--border); }
-.artist-track__text { flex: 1 1 280px; }
+.artist-track__links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-md); }
+@media (max-width: 560px) { .artist-grid { grid-template-columns: 1fr; } .artist-photo { width: 120px; height: 120px; } }

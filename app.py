@@ -194,7 +194,7 @@ def create_app():
 
     @app.after_request
     async def prevent_app_cache(response):
-        if request.path in {"/", "/sw.js", "/manifest.webmanifest"} or request.path.startswith(
+        if request.path in {"/", "/artist", "/sw.js", "/manifest.webmanifest"} or request.path.startswith(
             ("/api/charts", "/static/")
         ):
             response.headers["Cache-Control"] = "no-store"
@@ -206,12 +206,23 @@ def create_app():
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
             "object-src 'none'; form-action 'self'; "
+            "img-src 'self' data: blob: https://*.mzstatic.com https://*.dzcdn.net; "
             "media-src 'self' https://*.itunes.apple.com https://*.mzstatic.com"
         )
         return response
 
     @app.get("/")
     async def index():
+        return await home()
+
+    @app.get("/artist")
+    async def artist_page():
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(404)
+        return await home(name)
+
+    async def home(artist=None):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
@@ -244,6 +255,7 @@ def create_app():
             version=VERSION,
             beta=beta,
             build=build,
+            artist=artist,
         )
 
     @app.get("/api/charts")
@@ -343,6 +355,14 @@ def create_app():
         if not name or len(name) > 200:
             abort(400)
         return jsonify(await asyncio.to_thread(lookup.artist, name))
+
+    @app.get("/api/artists/image")
+    async def artist_image():
+        await auth.require_account()
+        name = request.args.get("name", "").strip()
+        if not name or len(name) > 200:
+            abort(400)
+        return jsonify(await asyncio.to_thread(lookup.image, name))
 
     @app.get("/api/tracks/<track_id>/listen")
     async def track_listen(track_id):
