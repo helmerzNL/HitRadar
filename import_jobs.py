@@ -11,6 +11,7 @@ from charts import FILE_LIMIT, ImportProblem, edition_fields, import_review_reas
 RETENTION = 7 * 24 * 3600
 JOB_LIMIT = 4
 ITEM_LIMIT = 60
+PAGE_SIZE = 20
 
 
 class ImportJobs:
@@ -61,6 +62,7 @@ class ImportJobs:
                     source TEXT, content BLOB, state TEXT NOT NULL, result TEXT NOT NULL DEFAULT '{}',
                     UNIQUE(job, ordinal)
                 );
+                CREATE INDEX IF NOT EXISTS import_item_states ON import_items(job, state, ordinal);
             """)
             db.execute("UPDATE import_items SET state = 'pending' WHERE state = 'running'")
             db.execute("UPDATE import_jobs SET state = 'paused' WHERE state = 'stopping'")
@@ -129,7 +131,8 @@ class ImportJobs:
             raise ImportProblem("edition")
         with closing(self.charts.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            if self.owned(db, owner, identifier)["state"] != "staging":
+            job = self.owned(db, owner, identifier)
+            if job["state"] != "staging" or job["kind"] != "upload":
                 raise ImportProblem("batch_state")
             ordinal = db.execute("SELECT COUNT(*) FROM import_items WHERE job = ?", (identifier,)).fetchone()[
                 0
@@ -167,22 +170,38 @@ class ImportJobs:
                 "UPDATE import_jobs SET state = ?, updated = ? WHERE id = ?", (state, time.time(), identifier)
             )
 
-    def list(self, owner):
+    def list(self, owner, identifier=None, offset=0):
         self.cleanup()
         with closing(self.charts.connect()) as db:
+            db.execute("BEGIN")
+            if identifier is not None:
+                self.owned(db, owner, identifier)
             jobs = []
-            for job in db.execute("SELECT * FROM import_jobs WHERE owner = ? ORDER BY created", (owner,)):
+            for job in db.execute(
+                "SELECT * FROM import_jobs WHERE owner = ? AND (? IS NULL OR id = ?) ORDER BY created",
+                (owner, identifier, identifier),
+            ):
                 items = []
                 counts = dict.fromkeys(("saved", "skipped", "review", "failed", "entries"), 0)
+                total = 0
+                for count in db.execute(
+                    """SELECT state, COUNT(*) AS n,
+                    SUM(CASE WHEN state = 'saved' THEN json_extract(result, '$.count') ELSE 0 END) AS entries
+                    FROM import_items WHERE job = ? GROUP BY state""",
+                    (job["id"],),
+                ):
+                    total += count["n"]
+                    if count["state"] in counts:
+                        counts[count["state"]] = count["n"]
+                    counts["entries"] += count["entries"] or 0
+                # Never load staged BLOBs into status responses, including legacy jobs.
                 for item in db.execute(
-                    "SELECT * FROM import_items WHERE job = ? ORDER BY ordinal", (job["id"],)
+                    """SELECT id, filename, fields, state, result FROM import_items
+                    WHERE job = ? ORDER BY ordinal LIMIT ? OFFSET ?""",
+                    (job["id"], PAGE_SIZE, offset),
                 ):
                     result = json.loads(item["result"])
                     state = item["state"]
-                    if state in counts:
-                        counts[state] += 1
-                    if state == "saved":
-                        counts["entries"] += result["count"]
                     items.append(
                         {
                             "id": item["id"],
@@ -192,13 +211,20 @@ class ImportJobs:
                             "state": state,
                         }
                     )
+                current = db.execute(
+                    "SELECT filename FROM import_items WHERE job = ? AND state = 'running' LIMIT 1",
+                    (job["id"],),
+                ).fetchone()
                 jobs.append(
                     {
                         "id": job["id"],
                         "kind": job["kind"],
                         "state": job["state"],
                         "items": items,
-                        "total": len(items),
+                        "total": total,
+                        "offset": offset,
+                        "next": offset + PAGE_SIZE if offset + PAGE_SIZE < total else None,
+                        "current": current["filename"] if current else None,
                         "done": sum(counts[name] for name in ("saved", "skipped", "review", "failed")),
                         **counts,
                     }

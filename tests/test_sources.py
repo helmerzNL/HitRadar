@@ -95,6 +95,13 @@ def test_sources_discover_archives_normalize_and_reuse_catalog(monkeypatch):
         edition_fields({"chart": "Other", "year": "2022", "week": "53"})
 
 
+@pytest.mark.parametrize("year", [1964, 9999])
+def test_top40_rejects_unbounded_publisher_catalog(monkeypatch, year):
+    monkeypatch.setattr(Sources, "download", lambda *_: weekly_page(year=year))
+    with pytest.raises(ImportProblem, match="source_layout"):
+        Sources("test").catalog("top40")
+
+
 @pytest.mark.parametrize("problem", ["wrong_year", "incomplete", "duplicate", "null_artist"])
 def test_npo_refuses_mismatched_or_invalid_complete_editions(monkeypatch, problem):
     data = npo_edition()

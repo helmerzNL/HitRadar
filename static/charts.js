@@ -16,13 +16,18 @@
   const imports = new Map();
   const uploadFiles = new Map();
   const jobReviews = new Map();
+  const jobOffsets = new Map();
+  const jobSections = new Map();
   let remoteJob = null;
   let staging = false;
+  let recovering = false;
   let jobsSignature = "";
   const saveAll = el("chart-save-all");
   const autoAll = el("chart-auto-all");
   const sourceForm = el("chart-source-form");
   let sourceReady = false;
+  let sourceCatalog = null;
+  let sourceSubmitting = false;
   let batchBusy = false;
   let stopRequested = false;
   let batch;
@@ -57,7 +62,7 @@
     el("chart-batch-stop").hidden = false;
     el("chart-batch-stop").disabled = false;
     for (const input of el("chart-import").querySelectorAll("input, select, button")) {
-      if (input.id !== "chart-batch-stop") input.disabled = true;
+      if (input.id !== "chart-batch-stop" && !input.hasAttribute("data-job-page")) input.disabled = true;
     }
     progress.scrollIntoView({ block: "start" });
   }
@@ -76,7 +81,9 @@
     el("chart-batch-stop").hidden = true;
     el("chart-progress-current").textContent = stopRequested && batch.done < batch.total ? copy.batchStopped : copy.batchDone;
     batchBusy = false;
-    for (const input of el("chart-import").querySelectorAll("input, select, button")) input.disabled = false;
+    for (const input of el("chart-import").querySelectorAll("input, select, button")) {
+      if (!input.hasAttribute("data-job-page")) input.disabled = false;
+    }
     sourceForm.querySelectorAll(".source-week input").forEach((input) => {
       input.disabled = sourceForm.elements.source.value !== "top40";
     });
@@ -128,11 +135,12 @@
       el("chart-range-notice").textContent = adjusted ? copy.sourceRangeAdjusted : "";
     }
     const valid = sourceForm.checkValidity();
-    const weeks = fields.source.value === "top40" ? Number(fields.week_to.value) - Number(fields.week_from.value) + 1 : 1;
-    const total = (Number(fields.year_to.value) - from + 1) * weeks;
-    const full = valid && total + queuedCount() > 60;
-    el("chart-range-summary").textContent = !valid ? copy.sourceRangeError : message(copy.sourceSelection, total) + (full ? " " + copy.sourceBatchFull : "");
-    sourceForm.querySelector("button[type=submit]").disabled = !valid || full;
+    const total = sourceCatalog.years.filter((year) => year >= from && year <= Number(fields.year_to.value))
+      .reduce((n, year) => n + (fields.source.value === "top40" ?
+        Math.max(0, Math.min(Number(fields.week_to.value), year === sourceCatalog.years.at(-1) ? sourceCatalog.latest_week : 53) -
+          Number(fields.week_from.value) + 1) : 1), 0);
+    el("chart-range-summary").textContent = !valid || !total ? copy.sourceRangeError : message(copy.sourceSelection, total);
+    sourceForm.querySelector("button[type=submit]").disabled = !valid || !total || sourceSubmitting;
   }
 
   function updateSaveAll() {
@@ -521,6 +529,7 @@
     try {
       const source = sourceForm.elements.source.value;
       const data = await json(`/api/charts/sources/${source}`);
+      sourceCatalog = data;
       for (const name of ["year_from", "year_to"]) {
         const select = sourceForm.elements[name];
         select.replaceChildren(...data.years.map((year) => new Option(year, year)));
@@ -534,6 +543,7 @@
         label.hidden = source !== "top40";
         label.querySelector("input").disabled = source !== "top40";
       }
+      el("chart-all-weeks").hidden = source !== "top40";
       el("chart-week-help").hidden = source !== "top40";
       sourceReady = true;
       updateSourceRange();
@@ -544,12 +554,17 @@
   }
 
   sourceForm?.elements.source.addEventListener("change", loadSource);
+  el("chart-all-weeks")?.addEventListener("click", () => {
+    sourceForm.elements.week_from.value = 1;
+    sourceForm.elements.week_to.value = 53;
+    updateSourceRange(sourceForm.elements.week_to);
+  });
   sourceForm?.addEventListener("input", (event) => {
     if (event.target.name !== "source") updateSourceRange(event.target);
   });
   sourceForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (batchBusy || !sourceForm.checkValidity()) return;
+    if (batchBusy || sourceSubmitting || !sourceReady || !sourceForm.checkValidity()) return;
     const fields = new FormData(sourceForm);
     const source = fields.get("source");
     const from = Number(fields.get("year_from"));
@@ -561,12 +576,8 @@
       result.textContent = copy.sourceRangeError;
       return;
     }
-    const total = (to - from + 1) * (weekTo - weekFrom + 1);
-    if (total + queuedCount() > 60) {
-      result.textContent = copy.sourceBatchFull;
-      return;
-    }
     try {
+      sourceSubmitting = true;
       sourceForm.querySelector("button[type=submit]").disabled = true;
       await json("/api/charts/jobs", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -579,6 +590,7 @@
     } catch (error) {
       result.textContent = error.message;
     } finally {
+      sourceSubmitting = false;
       updateSourceRange();
     }
   });
@@ -656,9 +668,14 @@
   }
 
   async function recoverJobs() {
-    if (!el("chart-jobs") || staging) return;
+    if (!el("chart-jobs") || staging || recovering) return;
+    recovering = true;
     try {
       const jobs = await json("/api/charts/jobs");
+      await Promise.all(jobs.map(async (job, index) => {
+        const offset = jobOffsets.get(job.id) || 0;
+        if (offset) jobs[index] = await json(`/api/charts/jobs/${job.id}?offset=${offset}`);
+      }));
       const signature = JSON.stringify(jobs);
       if (signature === jobsSignature) return;
       jobsSignature = signature;
@@ -672,22 +689,43 @@
         }
       }
       const sections = [];
+      const retained = new Set(jobs.map((job) => job.id));
+      for (const id of jobSections.keys()) {
+        if (!retained.has(id)) {
+          jobSections.delete(id);
+          jobOffsets.delete(id);
+        }
+      }
       for (const job of jobs) {
-        const section = document.createElement(job.state === "completed" ? "details" : "section");
-        section.className = "chart-file";
-        if (job.state === "completed") section.open = job.review > 0;
-        const title = document.createElement(job.state === "completed" ? "summary" : "h3");
-        title.textContent = `${copy.bulkImport} · ${job.total}`;
-        const summary = document.createElement("p");
-        summary.textContent = [
+        const summaryText = [
           message(copy.batchSaved, job.saved), message(copy.batchSkipped, job.skipped),
           message(copy.batchReview, job.review), message(copy.batchFailed, job.failed),
           message(copy.batchEntries, job.entries),
         ].join(" · ");
+        const titleText = `${copy.bulkImport} · ${job.total}`;
+        const renderSignature = JSON.stringify([job.state, job.total, job.offset, job.next, job.items]);
+        const previous = jobSections.get(job.id);
+        if (previous?.signature === renderSignature) {
+          previous.section.querySelector("[data-job-summary]").textContent = job.state === "completed" ?
+            titleText + " · " + summaryText : summaryText;
+          sections.push(previous.section);
+          continue;
+        }
+        const section = document.createElement(job.state === "completed" ? "details" : "section");
+        section.className = "chart-file";
+        if (job.state === "completed") section.open = job.review > 0;
+        const title = document.createElement(job.state === "completed" ? "summary" : "h3");
+        title.textContent = titleText;
+        const summary = document.createElement("p");
+        summary.textContent = summaryText;
         if (job.state === "completed") {
+          title.dataset.jobSummary = "";
           title.textContent += " · " + summary.textContent;
           section.append(title);
-        } else section.append(title, summary);
+        } else {
+          summary.dataset.jobSummary = "";
+          section.append(title, summary);
+        }
         if (["staging", "paused"].includes(job.state)) {
           const notice = document.createElement("p");
           notice.textContent = job.state === "staging" ?
@@ -723,10 +761,36 @@
             section.append(row);
           }
         }
+        const pages = document.createElement("div");
+        pages.className = "actions";
+        const pageCount = document.createElement("span");
+        pageCount.textContent = `${job.total ? job.offset + 1 : 0}–${Math.min(job.offset + job.items.length, job.total)} / ${job.total}`;
+        for (const [offset, text] of [[Math.max(0, job.offset - 20), copy.batchPrevious], [job.next, copy.batchNext]]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          button.dataset.jobPage = "";
+          button.textContent = text;
+          button.disabled = offset === null || offset === job.offset;
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            jobOffsets.set(job.id, offset);
+            await recoverJobs();
+          });
+          pages.append(button);
+        }
+        if (job.total > job.items.length) {
+          pages.append(pageCount);
+          section.append(pages);
+        }
+        jobSections.set(job.id, { signature: renderSignature, section });
         sections.push(section);
       }
       const focused = document.activeElement;
-      el("chart-jobs").replaceChildren(...sections);
+      const target = el("chart-jobs");
+      if (target.children.length !== sections.length || sections.some((section, index) => target.children[index] !== section)) {
+        target.replaceChildren(...sections);
+      }
       if (focused && el("chart-jobs").contains(focused)) focused.focus({ preventScroll: true });
       if (active) {
         if (!remoteJob) startBatch(active.total);
@@ -737,7 +801,7 @@
         el("chart-progress-count").textContent = `${active.done} / ${active.total}`;
         el("chart-progress-summary").textContent = batchSummary();
         el("chart-progress-current").textContent = active.state === "stopping" ? copy.batchStopping :
-          active.items.find((item) => item.state === "running")?.filename || copy.batchBackground;
+          active.current || copy.batchBackground;
         el("chart-batch-stop").disabled = active.state === "stopping";
       } else if (remoteJob) {
         const previous = jobs.find((job) => job.id === remoteJob);
@@ -751,10 +815,12 @@
         remoteJob = null;
         await finishBatch();
       }
-      if (active) el("chart-jobs").querySelectorAll("input, select, button").forEach((input) => { input.disabled = true; });
+      if (active) el("chart-jobs").querySelectorAll(".fields input, .chart-save, button[type=submit]").forEach((input) => { input.disabled = true; });
       updateSaveAll();
     } catch (error) {
       el("chart-queue-status").textContent = error.message;
+    } finally {
+      recovering = false;
     }
   }
 

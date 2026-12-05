@@ -50,7 +50,8 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   met één bulkactie. Gedeelde velden en herkenbare bestandsnamen vullen de editie in; twijfelgevallen blijven ter controle staan.
   Hitlijsten liggen niet vast: Top 2000, Top 4000, Top 40 of je eigen lijst, alles kan.
 - **Officiële bronnen ophalen** – kies Top 2000-jaren vanaf 1999 of Top 40-jaren/weken vanaf 1965.
-  Importeer tot 60 edities met één actie en een geanimeerde voortgangsbalk. Je kunt ook eerst alle voorbeelden tonen.
+  Importeer meerdere volledige jaargangen of het hele beschikbare archief met één actie en een geanimeerde
+  voortgangsbalk. Je kunt ook eerst alle voorbeelden tonen.
   Ontbrekende edities krijgen een eigen foutmelding; bestaande edities worden automatisch overgeslagen.
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
@@ -69,9 +70,11 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 
 Open als eigenaar **Hitlijsten importeren** en kies hoe je de edities wilt aanleveren:
 
-1. **Officiële bronnen:** kies Top 2000 of Top 40, het oudste beginjaar en het nieuwste eindjaar. Voor een heel
-   Top 40-jaar kies je hetzelfde jaar in beide velden en week 1 tot en met 52. Week 53 kan ook, als die gepubliceerd
-   is. De gekozen weken gelden voor elk gekozen jaar; er passen maximaal 60 edities in een batch.
+1. **Officiële bronnen:** kies Top 2000 of Top 40, het oudste beginjaar en het nieuwste eindjaar. Kies bij Top 40
+   **Alle weken / volledige jaargangen (1–53)** voor volledige jaren. Bijvoorbeeld: 1965–2004 en weken 1–52
+   verwerkt 2.080 edities met één start, niet 40 losse imports. Het hele beschikbare archief past in één taak.
+   De gekozen weken gelden voor elk gekozen jaar; het nieuwste jaar stopt bij de laatst gepubliceerde week.
+   Ontbrekende historische weken (ook week 53) krijgen een eigen melding; de import gaat verder.
 2. **Eigen bestanden:** sleep PDF-, XLS-, XLSX- of CSV-bestanden naar het uploadvlak, maximaal 60 edities in de
    gezamenlijke wachtrij. Elk bestand mag 4 MiB en 10.000 noteringen bevatten. Vul eventueel één hitlijstnaam en
    jaar voor de uploads in. Een bestandsnaam zoals `Top 40-2025-week-01.csv` vult hitlijst, jaar en week in.
@@ -84,7 +87,8 @@ Bestaande edities worden automatisch overgeslagen, zonder opgeslagen gegevens te
 PDF’s, onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens blijven ter controle staan. Controleer de preview en kies
 **Importeren**, of bevestig meerdere previews met **Alle klaargezette edities importeren**. Voor bronimports kun
 je ook **Eerst alles als voorbeeld tonen** aanvinken. Ongeldige bestanden en ontbrekende bronedities krijgen een
-eigen foutmelding en blokkeren de overige imports niet.
+eigen foutmelding en blokkeren de overige imports niet. Resultaten en controles staan op pagina's van 20 edities;
+de voortgang en aantallen gelden altijd voor de hele taak.
 
 Uploads worden eerst bestand voor bestand op de server klaargezet; wacht tot dit klaar is voordat je weg navigeert.
 Alleen daadwerkelijk ontvangen bestanden staan op de server. Bij onderbroken uploads kun je bij terugkeer deze
