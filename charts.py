@@ -282,6 +282,28 @@ class Charts:
             "entries": sum(row["entries"] for row in per_chart),
         }
 
+    def artist_tracks(self, name):
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                """
+                SELECT tracks.id AS track_id, tracks.artist, tracks.title,
+                    COUNT(entries.id) AS entries, MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
+                    MIN(entries.position) AS best
+                FROM tracks
+                LEFT JOIN entries ON entries.track_id = tracks.id
+                LEFT JOIN editions ON editions.id = entries.edition_id
+                WHERE tracks.artist_key = ?
+                GROUP BY tracks.id ORDER BY tracks.title_key LIMIT 200
+                """,
+                (key(name),),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def track(self, track_id):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT artist, title FROM tracks WHERE id = ?", (track_id,)).fetchone()
+        return dict(row) if row else None
+
     def entries(self, edition, query, after):
         with closing(self.connect()) as db:
             rows = db.execute(
