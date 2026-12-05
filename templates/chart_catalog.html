@@ -1,0 +1,31 @@
+<section class="box" aria-labelledby="chart-catalog-title">
+  <div class="page-head">
+    <div>
+      <h1 id="chart-catalog-title">{{ charts.stat_charts }}</h1>
+      <p>{{ charts.chart_overview_help }}</p>
+    </div>
+  </div>
+  <p id="chart-catalog-status" role="status">{{ charts.loading }}</p>
+  <div id="chart-catalog-list" class="chart-catalog"></div>
+</section>
+{% if account.owner %}
+<dialog id="chart-delete" aria-labelledby="chart-delete-title" aria-describedby="chart-delete-warning">
+  <div class="dialog-body">
+    <h2 id="chart-delete-title">{{ charts.chart_delete_title }}</h2>
+    <p id="chart-delete-warning"></p>
+    <button type="button" id="chart-delete-next" class="secondary">{{ charts.chart_delete_next }}</button>
+    <form id="chart-delete-form" class="stack" hidden>
+      <label for="chart-delete-name">{{ charts.chart_confirm_label }}</label>
+      <input id="chart-delete-name" name="name" maxlength="100" required autocomplete="off">
+      <button type="submit" id="chart-delete-final" disabled>{{ charts.chart_delete_final }}</button>
+    </form>
+    <p id="chart-delete-status" role="status"></p>
+    <button type="button" id="chart-delete-close" class="secondary">{{ account_copy.close }}</button>
+  </div>
+</dialog>
+<template id="chart-action-icons">
+  <svg data-edit viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21H6.75L17.81 9.94L14.06 6.19M20.71 7.04C21.1 6.65 21.1 6 20.71 5.63L18.37 3.29C18 2.9 17.35 2.9 16.96 3.29L15.13 5.12L18.88 8.87Z"/></svg>
+  <svg data-delete viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3V4H4V6H5V19A2 2 0 0 0 7 21H17A2 2 0 0 0 19 19V6H20V4H15V3M7 6H17V19H7Z"/></svg>
+</template>
+{% endif %}
+{% include "chart_catalog_copy.html" %}

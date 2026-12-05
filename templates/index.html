@@ -14,6 +14,7 @@
   {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
+  {% if page in ["chart-catalog", "chart-edit"] %}<script src="/static/chart_catalog.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if page == "settings" and account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
@@ -71,6 +72,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
       <span>{{ account_copy.tracks }}</span>
     </a>
+    <a class="sidenav__item{% if page in ['chart-catalog', 'chart-edit'] %} is-active{% endif %}" href="/charts?lang={{ locale }}"{% if page in ['chart-catalog', 'chart-edit'] %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <span>{{ charts.stat_charts }}</span>
+    </a>
     {% if account.owner %}
     <a class="sidenav__item{% if page == 'import' %} is-active{% endif %}" href="/import?lang={{ locale }}"{% if page == 'import' %} aria-current="page"{% endif %}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
@@ -79,7 +84,7 @@
     {% endif %}
   </nav>
   <main class="page" id="main-content" tabindex="-1">
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
   </main>
   </div>

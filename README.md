@@ -55,6 +55,9 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   Ontbrekende edities krijgen een eigen foutmelding; bestaande edities worden automatisch overgeslagen.
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
+- **Hitlijstenoverzicht** – logo's, aantallen edities, geïmporteerde periodes en landen op een aparte pagina Hitlijsten.
+  De eigenaar kan weergavenamen, omschrijvingen, landen en logo's aanpassen, of na een extra bevestiging een
+  hitlijst met alle bijbehorende edities verwijderen.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
 - **Artiestenpagina** – achtergrondinformatie van [MusicBrainz](https://musicbrainz.org), een artiestfoto, hoezen,
   een fragment van 30 seconden en links naar Spotify, YouTube Music en Apple Music.

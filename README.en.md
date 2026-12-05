@@ -55,6 +55,9 @@ each track and artist performed over the years. For chart lovers who host the ap
   Missing editions have their own error; existing editions are automatically skipped.
 - **One library** – every track appears once, with all of its chart entries. Search by artist or title and filter by
   chart, years and weeks.
+- **Chart overview** – logos, edition counts, imported periods and countries on a separate Charts page.
+  The owner can edit display names, descriptions, countries and logos, or delete a chart with all its editions
+  after an extra confirmation.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
 - **Artist page** – background from [MusicBrainz](https://musicbrainz.org), an artist photo, covers, a 30-second
   preview and links to Spotify, YouTube Music and Apple Music.

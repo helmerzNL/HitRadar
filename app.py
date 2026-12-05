@@ -16,12 +16,13 @@ from urllib.parse import urlsplit
 import requests
 from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, EllipticCurvePublicKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from PIL import Image, UnidentifiedImageError
 from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
-from quart import Quart, Request, abort, g, jsonify, render_template, request, send_from_directory
+from quart import Quart, Request, Response, abort, g, jsonify, render_template, request, send_from_directory
 
 from artists import Lookup
-from auth import AVATAR_LIMIT, Auth
+from auth import AVATAR_LIMIT, Auth, image_bytes
 from backups import ZIP_LIMIT, BackupProblem, Backups, Maintenance, finish_thread
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
 from import_jobs import ImportJobs
@@ -38,15 +39,31 @@ ACCOUNT_MESSAGES = json.loads((ROOT / "account_messages.json").read_text(encodin
 BACKUP_MESSAGES = json.loads((ROOT / "backup_messages.json").read_text(encoding="utf-8"))
 PUSH_HOSTS = {"fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"}
 WEB_PUSH_TTL = 300  # A test notification is useful for five minutes.
+COUNTRY_CODES = """
+AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ
+CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO
+FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE
+JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO
+MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW
+PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM
+TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
+"""
+COUNTRIES = tuple(COUNTRY_CODES.split())
 
 
 class BackupRequest(Request):
     def __init__(self, method, scheme, path, *args, **kwargs):
+        limit = None
         if path == "/api/backups/upload" and method == "POST":
-            kwargs.update(max_content_length=ZIP_LIMIT, body_timeout=300)
+            limit = ZIP_LIMIT
+            kwargs["body_timeout"] = 300
+        elif method == "POST" and re.fullmatch(r"/api/charts/catalog/[a-f0-9]{32}(/delete)?", path):
+            limit = 8192 if path.endswith("/delete") else AVATAR_LIMIT + 16 * 1024
+        if limit is not None:
+            kwargs["max_content_length"] = limit
         super().__init__(method, scheme, path, *args, **kwargs)
-        if path == "/api/backups/upload" and method == "POST":
-            self.max_content_length = ZIP_LIMIT
+        if limit is not None:
+            self.max_content_length = limit
 
 
 class NoRedirectSession(requests.Session):
@@ -263,13 +280,14 @@ def create_app():
             "/",
             "/artist",
             "/track",
+            "/charts",
             "/import",
             "/profile",
             "/profile/ai",
             "/settings",
             "/sw.js",
             "/manifest.webmanifest",
-        } or request.path.startswith(("/api/charts", "/api/backups", "/static/")):
+        } or request.path.startswith(("/charts/", "/api/charts", "/api/backups", "/static/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -320,7 +338,21 @@ def create_app():
             abort(404)
         return await home(track={**track, "id": track_id})
 
-    async def home(artist=None, track=None, page=None):
+    @app.get("/charts")
+    async def charts_page():
+        return await home(page="chart-catalog")
+
+    @app.get("/charts/<identifier>/edit")
+    async def chart_edit_page(identifier):
+        await auth.require_account(owner=True)
+        if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+            abort(404)
+        rows = await finish_thread(charts.catalog, identifier)
+        if not rows:
+            abort(404)
+        return await home(page="chart-edit", chart_detail=rows[0])
+
+    async def home(artist=None, track=None, page=None, chart_detail=None):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
@@ -358,6 +390,8 @@ def create_app():
             artist=artist,
             track=track,
             page=page,
+            chart_detail=chart_detail,
+            countries=COUNTRIES,
         )
 
     async def backup_owner():
@@ -435,6 +469,85 @@ def create_app():
         if not await auth.signed_in():
             abort(401)
         return jsonify(await finish_thread(charts.summary))
+
+    @app.get("/api/charts/catalog")
+    async def chart_catalog():
+        await auth.require_account()
+        return jsonify(await finish_thread(charts.catalog))
+
+    @app.get("/api/charts/catalog/<identifier>/logo")
+    async def chart_logo(identifier):
+        await auth.require_account()
+        if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+            abort(404)
+        image = await finish_thread(charts.chart_logo, identifier)
+        return Response(image, mimetype="image/webp") if image else abort(404)
+
+    @app.post("/api/charts/catalog/<identifier>")
+    async def chart_update(identifier):
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        await auth.require_account(owner=True)
+        if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+            abort(404)
+        form, files = await request.form, await request.files
+        name, description, country = (
+            form.get("name", "").strip(),
+            form.get("description", "").strip(),
+            form.get("country", ""),
+        )
+        remove_logo = form.get("remove_logo", "false")
+        if (
+            not 1 <= len(name) <= 100
+            or not name.isprintable()
+            or len(description) > 2000
+            or any(not char.isprintable() and char not in "\r\n\t" for char in description)
+            or (country and country not in COUNTRIES)
+            or remove_logo not in {"true", "false"}
+            or len(files.getlist("logo")) > 1
+        ):
+            return jsonify(error="chart_invalid"), 400
+        logo = None
+        upload = files.get("logo")
+        if upload and upload.filename:
+            if remove_logo == "true":
+                return jsonify(error="chart_invalid"), 400
+            raw = await finish_thread(upload.read, AVATAR_LIMIT + 1)
+            if len(raw) > AVATAR_LIMIT:
+                return jsonify(error="chart_logo_size"), 413
+            try:
+                logo = await finish_thread(image_bytes, raw, transparent=True)
+            except UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError:
+                return jsonify(error="chart_logo_error"), 400
+        if not await finish_thread(
+            charts.update_chart,
+            identifier,
+            name,
+            description,
+            country,
+            logo,
+            remove_logo=remove_logo == "true",
+        ):
+            abort(404)
+        return jsonify(ok=True)
+
+    @app.post("/api/charts/catalog/<identifier>/delete")
+    async def chart_delete(identifier):
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        await auth.require_account(owner=True)
+        if not re.fullmatch(r"[a-f0-9]{32}", identifier):
+            abort(404)
+        payload = await request.get_json()
+        if not isinstance(payload, dict):
+            return jsonify(error="chart_confirmation"), 400
+        try:
+            async with import_lock:
+                if not await finish_thread(charts.delete_chart, identifier, payload):
+                    abort(404)
+        except ImportProblem as error:
+            return jsonify(error=str(error)), 409
+        return jsonify(ok=True)
 
     @app.get("/api/charts/<edition>/entries")
     async def chart_entries(edition):
