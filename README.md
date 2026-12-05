@@ -42,7 +42,7 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 > [!NOTE]
 > HitRadar is volop in ontwikkeling. De basis staat: hitlijsten importeren, doorzoeken en per nummer of artiest
 > bekijken en Top 2000- en Top 40-edities automatisch ophalen. Periodieke imports, meldingen bij nieuwe
-> noteringen en een MCP-server voor AI-assistenten volgen nog.
+> noteringen volgen nog. Alleen-lezen MCP voor AI-assistenten is beschikbaar met OAuth-toestemming per gebruiker.
 
 ## Wat kan het?
 
@@ -60,6 +60,8 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
 - **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
+- **AI-assistenten via MCP** – lees hitlijsten, tracks, artiesten en statistieken via `/mcp`, met passkey-login,
+  OAuth-toestemming en intrekken per gebruiker. Geen import- of verwijdertools. Zie [MCP instellen](docs/operations.md#mcp-and-ai-assistants).
 - **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
 
 ## Screenshots

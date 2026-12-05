@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ mcp_copy.title }} · HitRadar</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+</head>
+<body>
+  <main class="page account-page">
+    <section class="box stack">
+      <h1>{{ mcp_copy.title }}</h1>
+      {% if invalid %}
+      <p role="alert">{{ mcp_copy.invalid }}</p>
+      {% else %}
+      <p><strong>{{ client_name }}</strong> — {{ mcp_copy.as_user }} <strong>{{ account.name }}</strong></p>
+      <p>{{ mcp_copy.access }}</p>
+      <p>{{ mcp_copy.limits }}</p>
+      <p>{{ mcp_copy.revoke_help }}</p>
+      <form class="stack" method="post">
+        <input type="hidden" name="consent" value="{{ consent }}">
+        <button type="submit" name="decision" value="allow">{{ mcp_copy.allow }}</button>
+        <button type="submit" class="secondary" name="decision" value="deny">{{ mcp_copy.deny }}</button>
+      </form>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>

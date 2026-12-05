@@ -42,7 +42,7 @@ each track and artist performed over the years. For chart lovers who host the ap
 > [!NOTE]
 > HitRadar is in active development. The foundation is in place: import charts, search them and explore them per
 > track or artist, and fetch Top 2000 and Top 40 editions automatically. Scheduled imports, alerts for new
-> chart entries and an MCP server for AI assistants are coming.
+> chart entries are coming. Read-only MCP for AI assistants is available with per-user OAuth consent.
 
 ## What can it do?
 
@@ -60,6 +60,8 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **Six languages** – Dutch, English, Italian, French, German and Spanish.
 - **Installable app** – a PWA for desktop, phone and tablet, with light and dark themes.
 - **Secure passkey sign-in** – no passwords. The owner can invite other users to browse along.
+- **AI assistants via MCP** – read charts, tracks, artists and statistics through `/mcp`, with passkey sign-in,
+  OAuth consent and revocation per user. No imports or destructive tools. See [MCP setup](docs/operations.md#mcp-and-ai-assistants).
 - **Self-hosted** – a single Docker container for `linux/amd64` and `linux/arm64`; your data stays with you.
 
 ## Screenshots

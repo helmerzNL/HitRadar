@@ -1,0 +1,68 @@
+{
+  "en": {
+    "title":"AI apps","as_user":"Signed in as","access":"Allow this assistant to read your hit charts, tracks, artists and statistics.",
+    "limits":"It cannot import, change or delete data. Artist metadata and previews may contact the configured music providers.",
+    "revoke_help":"You can revoke each connection in Profile → AI apps.","allow":"Allow read access","deny":"Deny",
+    "invalid":"This authorization request is invalid or expired. Start the connection again from your assistant.",
+    "url":"MCP address","copy":"Copy address","https":"Remote assistants require a publicly reachable HTTPS address.",
+    "connect":"Connect an assistant","connect_help":"In Claude or ChatGPT, add a custom MCP connector with this address. Sign in to HitRadar with your passkey and approve read access. In VS Code, save the JSON below as .vscode/mcp.json; it handles OAuth sign-in.",
+    "origins":"Browser clients such as MCP Inspector also require their exact origin in HITRADAR_MCP_ORIGINS. See the operations guide.",
+    "tools":"Read-only tools","connected":"Your connected apps","empty":"No connected apps yet.","revoke":"Revoke",
+    "confirm":"Revoke this assistant's access?","enabled":"Enable the MCP server","disabled":"MCP is disabled or no owner has signed up yet."
+  },
+  "nl": {
+    "title":"AI-apps","as_user":"Ingelogd als","access":"Geef deze assistent leestoegang tot je hitlijsten, tracks, artiesten en statistieken.",
+    "limits":"De assistent kan geen gegevens importeren, wijzigen of verwijderen. Artiestinformatie en previews kunnen de ingestelde muziekdiensten raadplegen.",
+    "revoke_help":"Je kunt elke verbinding intrekken via Profiel → AI-apps.","allow":"Leestoegang toestaan","deny":"Weigeren",
+    "invalid":"Dit toestemmingsverzoek is ongeldig of verlopen. Start de verbinding opnieuw vanuit je assistent.",
+    "url":"MCP-adres","copy":"Adres kopiëren","https":"Externe assistenten hebben een publiek bereikbaar HTTPS-adres nodig.",
+    "connect":"Een assistent verbinden","connect_help":"Voeg in Claude of ChatGPT een eigen MCP-connector toe met dit adres. Log met je passkey in bij HitRadar en geef leestoestemming. Sla in VS Code onderstaande JSON op als .vscode/mcp.json; VS Code regelt de OAuth-login.",
+    "origins":"Browserclients zoals MCP Inspector vereisen ook hun exacte origin in HITRADAR_MCP_ORIGINS. Zie de beheerhandleiding.",
+    "tools":"Alleen-lezen-tools","connected":"Jouw verbonden apps","empty":"Nog geen verbonden apps.","revoke":"Intrekken",
+    "confirm":"De toegang van deze assistent intrekken?","enabled":"MCP-server inschakelen","disabled":"MCP staat uit of er is nog geen eigenaar geregistreerd."
+  },
+  "it": {
+    "title":"App IA","as_user":"Accesso come","access":"Consenti a questo assistente di leggere classifiche, brani, artisti e statistiche.",
+    "limits":"Non può importare, modificare o eliminare dati. Metadati e anteprime possono contattare i servizi musicali configurati.",
+    "revoke_help":"Puoi revocare ogni connessione in Profilo → App IA.","allow":"Consenti lettura","deny":"Nega",
+    "invalid":"La richiesta non è valida o è scaduta. Riavvia la connessione dall'assistente.",
+    "url":"Indirizzo MCP","copy":"Copia indirizzo","https":"Gli assistenti remoti richiedono un indirizzo HTTPS pubblico.",
+    "connect":"Collega un assistente","connect_help":"In Claude o ChatGPT aggiungi un connettore MCP con questo indirizzo. Accedi a HitRadar con la passkey e autorizza la lettura. In VS Code salva il JSON seguente in .vscode/mcp.json per l'accesso OAuth.",
+    "origins":"I client browser come MCP Inspector richiedono anche l'origine esatta in HITRADAR_MCP_ORIGINS. Consulta la guida operativa.",
+    "tools":"Strumenti di sola lettura","connected":"Le tue app collegate","empty":"Nessuna app collegata.","revoke":"Revoca",
+    "confirm":"Revocare l'accesso di questo assistente?","enabled":"Abilita il server MCP","disabled":"MCP è disabilitato o nessun proprietario è registrato."
+  },
+  "fr": {
+    "title":"Applications IA","as_user":"Connecté en tant que","access":"Autorisez cet assistant à lire vos classements, titres, artistes et statistiques.",
+    "limits":"Il ne peut pas importer, modifier ou supprimer des données. Les métadonnées et extraits peuvent contacter les services musicaux configurés.",
+    "revoke_help":"Révoquez chaque connexion dans Profil → Applications IA.","allow":"Autoriser la lecture","deny":"Refuser",
+    "invalid":"Cette demande est invalide ou expirée. Relancez la connexion depuis votre assistant.",
+    "url":"Adresse MCP","copy":"Copier l'adresse","https":"Les assistants distants nécessitent une adresse HTTPS publique.",
+    "connect":"Connecter un assistant","connect_help":"Dans Claude ou ChatGPT, ajoutez un connecteur MCP avec cette adresse. Connectez-vous à HitRadar avec votre clé d'accès et autorisez la lecture. Dans VS Code, enregistrez le JSON ci-dessous dans .vscode/mcp.json pour la connexion OAuth.",
+    "origins":"Les clients navigateur comme MCP Inspector nécessitent aussi leur origine exacte dans HITRADAR_MCP_ORIGINS. Consultez le guide d'exploitation.",
+    "tools":"Outils en lecture seule","connected":"Vos applications connectées","empty":"Aucune application connectée.","revoke":"Révoquer",
+    "confirm":"Révoquer l'accès de cet assistant ?","enabled":"Activer le serveur MCP","disabled":"MCP est désactivé ou aucun propriétaire n'est inscrit."
+  },
+  "de": {
+    "title":"KI-Apps","as_user":"Angemeldet als","access":"Erlaube diesem Assistenten, deine Charts, Titel, Künstler und Statistiken zu lesen.",
+    "limits":"Er kann keine Daten importieren, ändern oder löschen. Metadaten und Hörproben können die konfigurierten Musikdienste kontaktieren.",
+    "revoke_help":"Verbindungen lassen sich unter Profil → KI-Apps widerrufen.","allow":"Lesezugriff erlauben","deny":"Ablehnen",
+    "invalid":"Diese Anfrage ist ungültig oder abgelaufen. Starte die Verbindung im Assistenten erneut.",
+    "url":"MCP-Adresse","copy":"Adresse kopieren","https":"Externe Assistenten benötigen eine öffentlich erreichbare HTTPS-Adresse.",
+    "connect":"Assistenten verbinden","connect_help":"Füge in Claude oder ChatGPT einen MCP-Connector mit dieser Adresse hinzu. Melde dich mit deinem Passkey bei HitRadar an und erlaube Lesezugriff. Speichere in VS Code das folgende JSON als .vscode/mcp.json für die OAuth-Anmeldung.",
+    "origins":"Browser-Clients wie MCP Inspector benötigen ihre genaue Origin in HITRADAR_MCP_ORIGINS. Siehe Betriebsanleitung.",
+    "tools":"Nur-Lese-Werkzeuge","connected":"Deine verbundenen Apps","empty":"Noch keine verbundenen Apps.","revoke":"Widerrufen",
+    "confirm":"Zugriff dieses Assistenten widerrufen?","enabled":"MCP-Server aktivieren","disabled":"MCP ist deaktiviert oder es ist noch kein Betreiber registriert."
+  },
+  "es": {
+    "title":"Apps de IA","as_user":"Sesión iniciada como","access":"Permite a este asistente leer tus listas, canciones, artistas y estadísticas.",
+    "limits":"No puede importar, cambiar ni eliminar datos. Los metadatos y las muestras pueden contactar con los servicios musicales configurados.",
+    "revoke_help":"Puedes revocar cada conexión en Perfil → Apps de IA.","allow":"Permitir lectura","deny":"Denegar",
+    "invalid":"La solicitud no es válida o ha caducado. Reinicia la conexión desde tu asistente.",
+    "url":"Dirección MCP","copy":"Copiar dirección","https":"Los asistentes remotos necesitan una dirección HTTPS pública.",
+    "connect":"Conectar un asistente","connect_help":"En Claude o ChatGPT añade un conector MCP con esta dirección. Accede a HitRadar con tu clave de acceso y autoriza la lectura. En VS Code guarda el JSON siguiente en .vscode/mcp.json para iniciar sesión con OAuth.",
+    "origins":"Los clientes de navegador como MCP Inspector también necesitan su origen exacto en HITRADAR_MCP_ORIGINS. Consulta la guía operativa.",
+    "tools":"Herramientas de solo lectura","connected":"Tus apps conectadas","empty":"Todavía no hay apps conectadas.","revoke":"Revocar",
+    "confirm":"¿Revocar el acceso de este asistente?","enabled":"Activar servidor MCP","disabled":"MCP está desactivado o no hay propietario registrado."
+  }
+}

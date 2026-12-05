@@ -1,0 +1,31 @@
+<section class="box stack" id="mcp-apps"
+         data-failed="{{ messages.auth_failed }}" data-confirm="{{ mcp_copy.confirm }}"
+         data-revoke="{{ mcp_copy.revoke }}" data-empty="{{ mcp_copy.empty }}"
+         data-saved="{{ account_copy.saved }}" data-disabled="{{ mcp_copy.disabled }}">
+  <h2>{{ mcp_copy.title }}</h2>
+  <p>{{ mcp_copy.access }} {{ mcp_copy.limits }}</p>
+  <label>{{ mcp_copy.url }} <input id="mcp-url" readonly></label>
+  <button type="button" class="secondary" id="mcp-copy">{{ mcp_copy["copy"] }}</button>
+  <p id="mcp-warning" role="status" hidden>{{ mcp_copy.https }}</p>
+  <details>
+    <summary>{{ mcp_copy.connect }}</summary>
+    <p>{{ mcp_copy.connect_help }}</p>
+    <p>Claude Code: <code id="mcp-cli"></code></p>
+    <p>VS Code: <code id="mcp-vscode"></code></p>
+    <p>{{ mcp_copy.origins }}</p>
+  </details>
+  <details>
+    <summary>{{ mcp_copy.tools }}</summary>
+    <ul id="mcp-tools"></ul>
+  </details>
+  <h3>{{ mcp_copy.connected }}</h3>
+  <p>{{ mcp_copy.revoke_help }}</p>
+  <ul id="mcp-connections"></ul>
+  {% if account.owner %}
+  <form class="stack" id="mcp-settings">
+    <label class="check"><input type="checkbox" name="enabled"> {{ mcp_copy.enabled }}</label>
+    <button type="submit">{{ account_copy.save }}</button>
+  </form>
+  {% endif %}
+  <p id="mcp-status" role="status"></p>
+</section>
