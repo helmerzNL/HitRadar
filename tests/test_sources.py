@@ -262,8 +262,7 @@ def test_source_auto_import_continues_after_missing_and_partial_weeks(monkeypatc
             assert len(editions) == 50
             again = await client.post(path, headers=owner, form={"year": "2025", "week": "1", "mode": "auto"})
             data = await again.get_json()
-            assert data["state"] == "review" and data["reason"] == "review_existing"
-            assert len(parse_file("source.csv", data["content"].encode())) == 40
+            assert data == {"state": "skipped", "count": 0}
             assert len(await (await client.get("/api/charts", headers=owner)).get_json()) == 50
 
     asyncio.run(check())

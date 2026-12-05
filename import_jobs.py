@@ -1,0 +1,338 @@
+import asyncio
+import json
+import os
+import time
+from contextlib import ExitStack, closing
+from pathlib import Path
+from uuid import uuid4
+
+from charts import FILE_LIMIT, ImportProblem, edition_fields, import_review_reason, parse_file
+
+RETENTION = 7 * 24 * 3600
+JOB_LIMIT = 4
+ITEM_LIMIT = 60
+
+
+class ImportJobs:
+    """One server worker; jobs, staged bytes and receipts live in the chart database."""
+
+    def __init__(self, charts, sources, logger):
+        self.charts = charts
+        self.sources = sources
+        self.logger = logger
+        self.stopping = asyncio.Event()
+        self.worker = None
+        self.lease = None
+        self.resources = ExitStack()
+
+    def initialize(self):
+        # The serving lifespan owns this lock, not the initialization call.
+        self.lease = self.resources.enter_context(
+            open(str(self.charts.path) + ".import-lock", "a+b")  # noqa: SIM115
+        )
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                if os.fstat(self.lease.fileno()).st_size == 0:
+                    self.lease.write(b"\0")
+                    self.lease.flush()
+                self.lease.seek(0)
+                msvcrt.locking(self.lease.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(self.lease.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            self.resources.close()
+            self.lease = None
+            raise RuntimeError(
+                "Run only one HitRadar process per data directory (import worker lock)."
+            ) from error
+        with closing(self.charts.connect()) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS import_jobs (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
+                    state TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS import_items (
+                    id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,
+                    ordinal INTEGER NOT NULL, filename TEXT NOT NULL, fields TEXT NOT NULL,
+                    source TEXT, content BLOB, state TEXT NOT NULL, result TEXT NOT NULL DEFAULT '{}',
+                    UNIQUE(job, ordinal)
+                );
+            """)
+            db.execute("UPDATE import_items SET state = 'pending' WHERE state = 'running'")
+            db.execute("UPDATE import_jobs SET state = 'paused' WHERE state = 'stopping'")
+            db.execute("UPDATE import_jobs SET state = 'queued' WHERE state = 'running'")
+        self.cleanup()
+
+    def cleanup(self):
+        with closing(self.charts.connect()) as db, db:
+            db.execute(
+                "DELETE FROM import_jobs WHERE state IN ('staging', 'paused', 'completed') AND updated < ?",
+                (time.time() - RETENTION,),
+            )
+
+    def create(self, owner, kind, items=()):
+        self.cleanup()
+        identifier = uuid4().hex
+        with closing(self.charts.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if (
+                db.execute("SELECT COUNT(*) FROM import_jobs").fetchone()[0] >= JOB_LIMIT
+                or db.execute(
+                    "SELECT 1 FROM import_jobs WHERE owner = ? AND state != 'completed'", (owner,)
+                ).fetchone()
+            ):
+                raise ImportProblem("batch_full")
+            now = time.time()
+            db.execute(
+                "INSERT INTO import_jobs VALUES (?, ?, ?, ?, ?, ?)",
+                (identifier, owner, kind, "queued" if kind == "source" else "staging", now, now),
+            )
+            for ordinal, fields in enumerate(items):
+                db.execute(
+                    """INSERT INTO import_items(id, job, ordinal, filename, fields, source, state)
+                    VALUES (?, ?, ?, ?, ?, ?, 'pending')""",
+                    (
+                        uuid4().hex,
+                        identifier,
+                        ordinal,
+                        f"{fields['chart']}-{fields['year']}-{fields['week']}.csv",
+                        json.dumps(fields),
+                        fields["source"],
+                    ),
+                )
+        return identifier
+
+    def owned(self, db, owner, identifier):
+        row = db.execute(
+            "SELECT * FROM import_jobs WHERE id = ? AND owner = ?", (identifier, owner)
+        ).fetchone()
+        if row is None:
+            raise ImportProblem("batch_missing")
+        return row
+
+    def stage(self, owner, identifier, filename, fields, content):
+        if not content or len(content) > FILE_LIMIT:
+            raise ImportProblem("size" if content else "empty")
+        filename = filename.replace("\\", "/").split("/")[-1]
+        if not 1 <= len(filename) <= 200 or Path(filename).suffix.lower() not in {
+            ".csv",
+            ".xls",
+            ".xlsx",
+            ".pdf",
+        }:
+            raise ImportProblem("format")
+        if any(not isinstance(value, str) or len(value) > 100 for value in fields.values()):
+            raise ImportProblem("edition")
+        with closing(self.charts.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if self.owned(db, owner, identifier)["state"] != "staging":
+                raise ImportProblem("batch_state")
+            ordinal = db.execute("SELECT COUNT(*) FROM import_items WHERE job = ?", (identifier,)).fetchone()[
+                0
+            ]
+            if ordinal >= ITEM_LIMIT:
+                raise ImportProblem("batch_full")
+            item = uuid4().hex
+            db.execute(
+                """INSERT INTO import_items(id, job, ordinal, filename, fields, content, state)
+                VALUES (?, ?, ?, ?, ?, ?, 'pending')""",
+                (item, identifier, ordinal, filename, json.dumps(fields), content),
+            )
+            db.execute("UPDATE import_jobs SET updated = ? WHERE id = ?", (time.time(), identifier))
+        return item
+
+    def change(self, owner, identifier, action):
+        with closing(self.charts.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            job = self.owned(db, owner, identifier)
+            state = job["state"]
+            if action == "delete":
+                if state not in {"staging", "paused", "completed"}:
+                    raise ImportProblem("batch_state")
+                db.execute("DELETE FROM import_jobs WHERE id = ?", (identifier,))
+                return
+            if action == "start" and state in {"staging", "paused"}:
+                if not db.execute("SELECT 1 FROM import_items WHERE job = ?", (identifier,)).fetchone():
+                    raise ImportProblem("empty")
+                state = "queued"
+            elif action == "stop" and state in {"queued", "running", "stopping"}:
+                state = "stopping" if state != "queued" else "paused"
+            else:
+                raise ImportProblem("batch_state")
+            db.execute(
+                "UPDATE import_jobs SET state = ?, updated = ? WHERE id = ?", (state, time.time(), identifier)
+            )
+
+    def list(self, owner):
+        self.cleanup()
+        with closing(self.charts.connect()) as db:
+            jobs = []
+            for job in db.execute("SELECT * FROM import_jobs WHERE owner = ? ORDER BY created", (owner,)):
+                items = []
+                counts = dict.fromkeys(("saved", "skipped", "review", "failed", "entries"), 0)
+                for item in db.execute(
+                    "SELECT * FROM import_items WHERE job = ? ORDER BY ordinal", (job["id"],)
+                ):
+                    result = json.loads(item["result"])
+                    state = item["state"]
+                    if state in counts:
+                        counts[state] += 1
+                    if state == "saved":
+                        counts["entries"] += result["count"]
+                    items.append(
+                        {
+                            "id": item["id"],
+                            "filename": item["filename"],
+                            "fields": json.loads(item["fields"]),
+                            **result,
+                            "state": state,
+                        }
+                    )
+                jobs.append(
+                    {
+                        "id": job["id"],
+                        "kind": job["kind"],
+                        "state": job["state"],
+                        "items": items,
+                        "total": len(items),
+                        "done": sum(counts[name] for name in ("saved", "skipped", "review", "failed")),
+                        **counts,
+                    }
+                )
+            return jobs
+
+    def review(self, owner, identifier, item_id, action, fields):
+        with closing(self.charts.connect()) as db:
+            self.owned(db, owner, identifier)
+            item = db.execute(
+                "SELECT * FROM import_items WHERE job = ? AND id = ? AND state = 'review'",
+                (identifier, item_id),
+            ).fetchone()
+            if item is None:
+                raise ImportProblem("batch_missing")
+        chart, year, week = edition_fields(fields)
+        rows = parse_file(item["filename"], item["content"])
+        if action == "save":
+            edition = self.charts.save(chart, year, week, rows, import_item=item_id)
+            return {"state": "saved", "edition": edition, "count": len(rows)}
+        return {
+            "state": "review",
+            "count": len(rows),
+            "rows": [{**row, "chart": chart, "year": year, "week": week} for row in rows[:20]],
+        }
+
+    def next_item(self):
+        with closing(self.charts.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            job = db.execute(
+                "SELECT * FROM import_jobs WHERE state IN ('queued', 'running', 'stopping') ORDER BY created LIMIT 1"
+            ).fetchone()
+            if job is None:
+                return None
+            item = db.execute(
+                "SELECT * FROM import_items WHERE job = ? AND state = 'pending' ORDER BY ordinal LIMIT 1",
+                (job["id"],),
+            ).fetchone()
+            if item is None or job["state"] == "stopping":
+                db.execute(
+                    "UPDATE import_jobs SET state = ?, updated = ? WHERE id = ?",
+                    ("paused" if item else "completed", time.time(), job["id"]),
+                )
+                return None
+            db.execute(
+                "UPDATE import_jobs SET state = 'running', updated = ? WHERE id = ?", (time.time(), job["id"])
+            )
+            db.execute("UPDATE import_items SET state = 'running' WHERE id = ?", (item["id"],))
+            return dict(item)
+
+    def process(self, item):
+        fields = json.loads(item["fields"])
+        try:
+            chart, year, week = edition_fields(fields)
+        except ImportProblem:
+            chart = year = week = None
+        if chart is not None and not fields.get("preview_only") and self.charts.exists(chart, year, week):
+            return {"state": "skipped", "count": 0}
+        content = item["content"]
+        if item["source"]:
+            data = self.sources.fetch(item["source"], year, week)
+            content = data["content"].encode("utf-8")
+            # Keep source previews independently of any browser File objects.
+            with closing(self.charts.connect()) as db, db:
+                db.execute("UPDATE import_items SET content = ? WHERE id = ?", (content, item["id"]))
+        rows = parse_file(item["filename"], content)
+        reason = (
+            "review_metadata" if chart is None else import_review_reason(chart, week, item["filename"], rows)
+        )
+        if fields.get("preview_only"):
+            reason = reason or "review_requested"
+        if reason:
+            return {
+                "state": "review",
+                "reason": reason,
+                "count": len(rows),
+                **({"url": data["url"]} if item["source"] else {}),
+                "rows": [
+                    {**row, **{name: fields[name] for name in ("chart", "year", "week")}} for row in rows[:20]
+                ],
+            }
+        try:
+            edition = self.charts.save(chart, year, week, rows, only_new=True, import_item=item["id"])
+        except ImportProblem as error:
+            if str(error) != "review_existing":
+                raise
+            return {"state": "skipped", "count": 0}
+        return {"state": "saved", "edition": edition, "count": len(rows)}
+
+    def finish(self, item, result):
+        with closing(self.charts.connect()) as db, db:
+            db.execute(
+                """UPDATE import_items SET state = ?, result = ?,
+                content = CASE WHEN ? = 'review' THEN content ELSE NULL END WHERE id = ?""",
+                (result["state"], json.dumps(result), result["state"], item["id"]),
+            )
+            pending = db.execute(
+                "SELECT 1 FROM import_items WHERE job = ? AND state = 'pending'", (item["job"],)
+            ).fetchone()
+            db.execute(
+                """UPDATE import_jobs SET updated = ?, state = CASE
+                WHEN ? = 0 THEN 'completed' WHEN state = 'stopping' THEN 'paused' ELSE state END WHERE id = ?""",
+                (time.time(), int(pending is not None), item["job"]),
+            )
+
+    async def run(self):
+        while not self.stopping.is_set():
+            item = await asyncio.to_thread(self.next_item)
+            if item is not None:
+                try:
+                    result = await asyncio.to_thread(self.process, item)
+                except ImportProblem as error:
+                    self.logger.warning("Background chart import failed: %s", error)
+                    result = {"state": "failed", "error": str(error), "row": error.row}
+                except Exception:
+                    self.logger.exception("Background chart import failed unexpectedly")
+                    result = {"state": "failed", "error": "failure"}
+                await asyncio.to_thread(self.finish, item, result)
+            else:
+                try:
+                    await asyncio.wait_for(self.stopping.wait(), timeout=1)
+                except TimeoutError:
+                    pass
+
+    def worker_finished(self, task):
+        if not task.cancelled() and (error := task.exception()) is not None:
+            self.logger.error("Import worker stopped; restart HitRadar", exc_info=error)
+
+    async def shutdown(self):
+        self.stopping.set()
+        try:
+            if self.worker is not None:
+                await self.worker
+        finally:
+            if self.lease is not None:
+                self.resources.close()
+                self.lease = None

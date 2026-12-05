@@ -91,15 +91,17 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
 
     async def check(owner):
         instance = app.create_app()
-        await instance.startup()
-        client = instance.test_client()
-        monkeypatch.setattr(
-            Auth, "account_for_token", lambda *_: {"id": "u", "name": "U", "avatar": False, "owner": owner}
-        )
-        pages = {}
-        for url in ("/", "/import", "/profile", "/settings"):
-            response = await client.get(url, headers={"Cookie": "__Host-hitradar=x"})
-            pages[url] = (response.status_code, await response.get_data(as_text=True))
+        async with instance.test_app():
+            client = instance.test_client()
+            monkeypatch.setattr(
+                Auth,
+                "account_for_token",
+                lambda *_: {"id": "u", "name": "U", "avatar": False, "owner": owner},
+            )
+            pages = {}
+            for url in ("/", "/import", "/profile", "/settings"):
+                response = await client.get(url, headers={"Cookie": "__Host-hitradar=x"})
+                pages[url] = (response.status_code, await response.get_data(as_text=True))
         return pages
 
     pages = asyncio.run(check(True))
@@ -121,9 +123,9 @@ def test_asset_urls_change_after_same_version_rebuild(monkeypatch, tmp_path):
 
     async def stylesheet_url():
         instance = app.create_app()
-        await instance.startup()
-        page = await instance.test_client().get("/")
-        return re.search(r'href="(/static/style.css[^"]*)"', await page.get_data(as_text=True))[1]
+        async with instance.test_app():
+            page = await instance.test_client().get("/")
+            return re.search(r'href="(/static/style.css[^"]*)"', await page.get_data(as_text=True))[1]
 
     first = asyncio.run(stylesheet_url())
     assert asyncio.run(stylesheet_url()) == first
