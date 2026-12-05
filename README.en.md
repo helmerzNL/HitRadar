@@ -150,8 +150,11 @@ MCP runs at **`/mcp` on the same web port 7272**: no separate container or port 
 `/.well-known/oauth-*` through your HTTPS proxy too, preserve `Authorization`, `Origin` and `MCP-Protocol-Version`,
 and do not cache these routes. Remote connectors need a reachable public HTTPS address.
 `HITRADAR_MCP_ENABLED=true` is the initial default; the stored owner setting takes precedence.
-`HITRADAR_MCP_ORIGINS` is only needed for trusted browser clients such as MCP Inspector: list their exact origins,
-separated by commas, never `*`. Ordinary server clients use OAuth without that extra setting.
+HTTPS assistants on a public HTTPS installation need no `HITRADAR_MCP_ORIGINS` configuration. Only local HTTP
+browser tools such as MCP Inspector need their exact origins in that setting, comma-separated, never `*`.
+The proxy must preserve the public `Host`: HitRadar checks it against `HITRADAR_ORIGIN` to prevent DNS rebinding.
+Web cookies cannot authorize MCP calls; every connection needs its own read consent. Multiple connections,
+including grants for the same assistant, can coexist and be revoked individually without disconnecting the others.
 
 ## Screenshots
 
