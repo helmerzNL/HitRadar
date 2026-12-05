@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/static/style.css">
   <title>HitRadar{% if beta %} beta{% endif %}</title>
   <script src="/static/theme.js"></script>
-  <script src="/static/auth.js" defer></script>
+  <script src="/static/auth.js" type="module"></script>
 </head>
 <body>
   <main>
@@ -22,15 +22,16 @@
       {% if mode == 'unconfigured' %}
       <p>{{ messages.auth_unconfigured }}</p>
       {% else %}
-      <h2>{{ messages.auth_setup if mode == 'setup' else messages.auth_login }}</h2>
+      {% set heading = account_copy.join if mode == 'invite' else messages.auth_setup if mode == 'setup' else messages.auth_login %}
+      <h2>{{ heading }}</h2>
       <form id="passkey" method="post" data-phase="{{ mode }}" data-failed="{{ messages.auth_failed }}"
-            data-bad-code="{{ messages.auth_bad_code }}" data-unavailable="{{ messages.auth_unavailable }}"
+            data-bad-code="{{ account_copy.bad_invite if mode == 'invite' else messages.auth_bad_code }}" data-unavailable="{{ messages.auth_unavailable }}"
             data-retry="{{ messages.auth_retry }}">
         {% if mode == 'setup' %}
         <label for="setup-code">{{ messages.auth_code }}</label>
         <input id="setup-code" type="password" maxlength="256" required autocomplete="off">
         {% endif %}
-        <button type="submit">{{ messages.auth_setup if mode == 'setup' else messages.auth_login }}</button>
+        <button type="submit">{{ heading }}</button>
       </form>
       <p id="auth-status" role="status"></p>
       {% endif %}

@@ -91,7 +91,11 @@ def test_pagination_and_indexed_edition_scope(tmp_path):
 
 def test_preview_is_read_only_and_reimport_preserves_entry_id(monkeypatch, tmp_path):
     monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(Auth, "session_valid", lambda _, token: token == "signed-in")
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: {"id": "owner", "owner": True} if token == "signed-in" else None,
+    )
 
     def upload(title):
         return {
@@ -117,7 +121,16 @@ def test_preview_is_read_only_and_reimport_preserves_entry_id(monkeypatch, tmp_p
         headers["Cookie"] = "hitradar-local=signed-in"
         preview = await user.post(base + "preview", headers=headers, **upload("Song"))
         assert preview.status_code == 200, await preview.get_data(as_text=True)
-        assert (await preview.get_json())["rows"][0]["title"] == "Song"
+        assert (await preview.get_json())["rows"] == [
+            {
+                "position": 1,
+                "artist": "Test",
+                "title": "Song",
+                "chart": "Example weekly",
+                "year": 2026,
+                "week": 10,
+            }
+        ]
         assert await (await user.get("/api/charts", headers=headers)).get_json() == []
         saved = await user.post(base + "save", headers=headers, **upload("Song"))
         edition = (await saved.get_json())["edition"]
@@ -137,3 +150,23 @@ def test_import_locale_keys_match():
     assert app.CHART_MESSAGES.keys() == app.MESSAGES.keys()
     for catalog in app.CHART_MESSAGES.values():
         assert catalog.keys() == app.CHART_MESSAGES["en"].keys()
+    assert app.ACCOUNT_MESSAGES.keys() == app.MESSAGES.keys()
+    for catalog in app.ACCOUNT_MESSAGES.values():
+        assert catalog.keys() == app.ACCOUNT_MESSAGES["en"].keys()
+
+
+def test_library_links_track_appearances_to_editions_and_filters_by_week(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    rows = [{"position": 1, "artist": "Example Band", "title": "Evening Song"}]
+    annual = store.save("Annual", 2024, 0, rows)
+    weekly = store.save("Weekly", 2025, 9, rows)
+    appearances = store.library({"q": "BAND evening"}, "year", True, 0)["rows"]
+    assert [(row["edition_id"], row["year"], row["week"]) for row in appearances] == [
+        (weekly, 2025, 9),
+        (annual, 2024, 0),
+    ]
+    assert appearances[0]["track_id"] == appearances[1]["track_id"]
+    chart_id = next(row["chart_id"] for row in store.editions() if row["id"] == annual)
+    assert store.library({"chart": chart_id}, "title", False, 0)["rows"] == [appearances[1]]
+    assert store.library({"week_to": 9}, "position", False, 0)["rows"] == [appearances[0]]

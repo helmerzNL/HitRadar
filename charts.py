@@ -212,6 +212,7 @@ class Charts:
                     position INTEGER NOT NULL, track_id TEXT NOT NULL REFERENCES tracks(id),
                     UNIQUE(edition_id, position)
                 );
+                CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
             """)
 
     def save(self, chart, year, week, rows):
@@ -255,7 +256,7 @@ class Charts:
             return [
                 dict(row)
                 for row in db.execute("""
-                SELECT editions.id, name, year, week FROM editions JOIN charts ON charts.id = editions.chart_id
+                SELECT editions.id, charts.id AS chart_id, name, year, week FROM editions JOIN charts ON charts.id = editions.chart_id
                 ORDER BY charts.name_key, year DESC, week DESC
             """)
             ]
@@ -275,4 +276,51 @@ class Charts:
         return {
             "rows": [dict(row) for row in rows[:PAGE_SIZE]],
             "next": rows[PAGE_SIZE - 1]["position"] if len(rows) > PAGE_SIZE else None,
+        }
+
+    def library(self, filters, sort, descending, offset):
+        order = {
+            "title": "tracks.title_key",
+            "artist": "tracks.artist_key",
+            "chart": "charts.name_key",
+            "year": "editions.year",
+            "week": "editions.week",
+            "position": "entries.position",
+        }[sort]
+        clauses, params = [], []
+        for field, column, comparator in (
+            ("chart", "editions.chart_id", "="),
+            ("year_from", "editions.year", ">="),
+            ("year_to", "editions.year", "<="),
+            ("week_from", "editions.week", ">="),
+            ("week_to", "editions.week", "<="),
+        ):
+            if field in filters:
+                clauses.append(f"{column} {comparator} ?")
+                params.append(filters[field])
+        if "week_from" in filters or "week_to" in filters:
+            clauses.append("editions.week > 0")
+        for word in key(filters.get("q", "")).split():
+            clauses.append("(instr(tracks.artist_key, ?) > 0 OR instr(tracks.title_key, ?) > 0)")
+            params.extend((word, word))
+        where = " AND ".join(clauses) if clauses else "1"
+        direction = "DESC" if descending else "ASC"
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                f"""
+                SELECT entries.id, tracks.id AS track_id, editions.id AS edition_id,
+                    charts.name AS chart, editions.year, editions.week, position, artist, title
+                FROM entries
+                JOIN tracks ON tracks.id = entries.track_id
+                JOIN editions ON editions.id = entries.edition_id
+                JOIN charts ON charts.id = editions.chart_id
+                WHERE {where}
+                ORDER BY {order} {direction}, editions.year DESC, editions.week DESC, entries.position, entries.id
+                LIMIT ? OFFSET ?
+                """,
+                (*params, PAGE_SIZE + 1, offset),
+            ).fetchall()
+        return {
+            "rows": [dict(row) for row in rows[:PAGE_SIZE]],
+            "next": offset + PAGE_SIZE if len(rows) > PAGE_SIZE else None,
         }

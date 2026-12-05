@@ -31,7 +31,7 @@ data = Path(os.environ["HITRADAR_DATA_DIR"])
 stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
 for name, suffix, exclude in (
     ("push.sqlite3", "", ()),
-    ("auth.sqlite3", "-auth", ("sessions", "challenges", "setup_limit")),
+    ("auth.sqlite3", "-auth", ("sessions", "challenges", "setup_limit", "invites")),
     ("charts.sqlite3", "-charts", ()),
 ):
     source = data / name

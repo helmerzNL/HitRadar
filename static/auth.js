@@ -1,4 +1,4 @@
-"use strict";
+import { ceremony, supported } from "./passkey.js";
 
 const form = document.getElementById("passkey");
 if ("serviceWorker" in navigator) {
@@ -8,40 +8,28 @@ if (form) {
   const { phase, failed, badCode, unavailable, retry } = form.dataset;
   const status = document.getElementById("auth-status");
   const button = form.querySelector("button");
-  const create = phase === "setup";
-  const parse = create ? "parseCreationOptionsFromJSON" : "parseRequestOptionsFromJSON";
-  if (!window.isSecureContext || !window.PublicKeyCredential?.[parse]) {
+  const invite = phase === "invite" ? new URLSearchParams(location.hash.slice(1)).get("invite") : null;
+  if (invite) history.replaceState(null, "", location.pathname + location.search);
+  const enabled = supported(phase !== "login") && (phase !== "invite" || invite);
+  if (!enabled) {
     button.disabled = true;
-    status.textContent = unavailable;
+    status.textContent = phase === "invite" && !invite ? badCode : unavailable;
   }
-  const post = (step, body) => fetch(`/api/auth/${phase}/${step}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!enabled) return;
     status.textContent = "";
     button.disabled = true;
     try {
       const code = document.getElementById("setup-code");
-      const response = await post("options", code ? { code: code.value } : {});
-      if (!response.ok) {
-        status.textContent = response.status === 401 && create ? badCode : response.status === 429 ? retry : failed;
-        return;
-      }
+      const fields = code ? { code: code.value } : invite ? { code: invite } : {};
       if (code) code.value = "";
-      const { ticket, options } = await response.json();
-      const publicKey = PublicKeyCredential[parse](options);
-      const credential = await navigator.credentials[create ? "create" : "get"]({ publicKey });
-      if (!credential || !(await post("verify", { ticket, credential: credential.toJSON() })).ok) {
-        status.textContent = failed;
-        return;
-      }
-      location.reload();
+      await ceremony(phase, fields);
+      if (invite) location.replace(`/?lang=${document.documentElement.lang}`);
+      else location.reload();
     } catch (error) {
       console.debug("Passkey ceremony did not complete", error.name);
-      status.textContent = failed;
+      status.textContent = error.status === 401 && phase !== "login" ? badCode : error.status === 429 ? retry : failed;
     } finally {
       button.disabled = false;
     }

@@ -136,6 +136,7 @@ async function getJSON(path) {
 }
 
 async function checkRelease() {
+  if (body.owner !== "true") return;
   try {
     const { available, latest, url, error } = await getJSON("/api/update");
     show("update-error", Boolean(error));

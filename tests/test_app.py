@@ -61,7 +61,9 @@ def test_push_uses_real_encryption_and_test_delivery_policy(monkeypatch, tmp_pat
     monkeypatch.setenv("HITRADAR_VAPID_SUBJECT", "mailto:test@example.com")
     monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("HITRADAR_ORIGIN", "https://hitradar.example.com")
-    monkeypatch.setattr(Auth, "session_valid", lambda *_: True)
+    monkeypatch.setattr(
+        Auth, "account_for_token", lambda *_: {"id": "owner", "name": "Owner", "avatar": False, "owner": True}
+    )
     point = b64(vapid.public_key.public_bytes(Encoding.X962, PublicFormat.UncompressedPoint))
     payload = {
         "subscription": {
