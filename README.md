@@ -131,7 +131,7 @@ filters as you type, with chart, year and week filters and sorting. A week range
   128 columns. Formula cells need values saved by Excel; HitRadar does not evaluate formulas.
   The NPO Radio 2 Top 2000 workbook uses `Notering` for position. Enter the edition year separately; `Jaartal` is
   the track year in that workbook and is not imported.
-- PDF: selectable text in aligned columns, with a recognized heading row and the position in the first column.
+- PDF: selectable text in aligned columns, with a recognized heading row and the position in the first column. The official Dutch Top 40 PDF (two columns, Deze week / Vorige week / Titel / Aantal weken) is also recognized; use chart "Top 40", the year and the issue week.
   Scans, wrapped entries and publisher-specific layouts may need conversion to CSV first.
 
 The limit is 4 MiB and 10,000 entries per file. The browser sends one file per request; the reverse proxy must

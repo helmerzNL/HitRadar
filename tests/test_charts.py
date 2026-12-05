@@ -180,3 +180,15 @@ def test_library_groups_editions_per_track_and_track_stats(tmp_path):
     summary = store.summary()
     assert (summary["tracks"], summary["editions"], summary["entries"]) == (1, 3, 3)
     assert [(row["name"], row["entries"]) for row in summary["charts"]] == [("Annual", 2), ("Weekly", 1)]
+
+
+def test_top40_pdf_import():
+    from pathlib import Path
+
+    rows = parse_file("top40.pdf", Path("tests/fixtures/top40-20261205.pdf").read_bytes())
+    assert [row["position"] for row in rows] == list(range(1, 41))
+    assert rows[0] == {"position": 1, "artist": "jamie miller ft. antonio cipriano", "title": "BABY DOLL"}
+    assert rows[1]["title"] == "CHOOSIN\u2019 TEXAS"
+    assert rows[4]["artist"] == "justice feat. tame impala, sza, king"
+    assert rows[33]["artist"] == "hugel, imael angel & ultra nat\u00e9"
+    assert rows[39] == {"position": 40, "artist": "kensington", "title": "CARRY ON"}

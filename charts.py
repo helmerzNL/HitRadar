@@ -21,6 +21,10 @@ from pypdf.errors import PyPdfError
 FILE_LIMIT = 4 * 1024 * 1024
 ROW_LIMIT = 10_000
 PAGE_SIZE = 50
+LABELS = (
+    "universal(?: music)?|sony music|warner music|because music|flying dog records|thirty knots|8ball music"
+    "|armada music|cloud 9|make the girls dance|nrgy music|eigen beheer|gamma"
+)
 ALIASES = (
     {"position", "positie", "notering", "rank", "pos", "plaats", "posizione", "rang", "platz", "posición"},
     {
@@ -87,10 +91,75 @@ def spreadsheet(data, suffix):
     yield from csv.reader(io.StringIO(text, newline=""), delimiter=separator, strict=True)
 
 
+def top40_segments(page):
+    segments, state = [], {"x": 0.0, "y": 0.0, "scale": 1.0}
+
+    def text(value):
+        if isinstance(value, bytes):
+            return value.decode("cp1252", "replace")
+        if isinstance(value, list):
+            return "".join(text(item) for item in value if isinstance(item, (bytes, str)))
+        return str(value)
+
+    def visit(operator, args, cm, tm):
+        if operator == b"Tm":
+            state.update(x=float(args[4]), y=float(args[5]), scale=float(args[0]))
+        elif operator == b"Td":
+            state["x"] += float(args[0]) * state["scale"]
+            state["y"] += float(args[1]) * state["scale"]
+        elif operator in (b"Tj", b"TJ"):
+            value = text(args[0]).strip()
+            if value:
+                segments.append((state["y"] * cm[3] + cm[5], state["x"] * cm[0] + cm[4], value))
+
+    page.extract_text(visitor_operand_before=visit)
+    return segments
+
+
+def top40_rows(page):
+    segments = top40_segments(page)
+    headers = {}
+    for y, x, value in segments:
+        headers.setdefault(value, []).append((y, x))
+    starts = sorted(x for _, x in headers.get("Deze", []))
+    if len(starts) != 2 or any(len(headers.get(name, [])) < 2 for name in ("Vorige", "Titel", "Aantal")):
+        raise ImportProblem("pdf_layout")
+    top = max(y for y, _ in headers["Deze"])
+    result = []
+    for index, start in enumerate(starts):
+        low, high = start - 10, starts[1] - 10 if index == 0 else float("inf")
+        columns = {"rank": start}
+        for name in ("Vorige", "Titel", "Aantal"):
+            columns[name] = min((x for _, x in headers[name] if low <= x < high), default=None)
+        if None in columns.values():
+            raise ImportProblem("pdf_layout")
+        cells = [(y, x, value) for y, x, value in segments if low <= x < high and y < top - 12]
+        ranks = sorted((c for c in cells if abs(c[1] - start) < 15 and c[2].isdigit()), reverse=True)
+        lines = sorted((c for c in cells if abs(c[1] - columns["Titel"]) < 6), reverse=True)
+        if not ranks or len(lines) != 2 * len(ranks):
+            raise ImportProblem("pdf_layout")
+        for (_, _, rank), (_, _, title), (_, _, artist) in zip(ranks, lines[::2], lines[1::2], strict=True):
+            artist = re.sub(rf"\s+(?:{LABELS})$", "", artist).removesuffix(" ...").strip()
+            main, _, credited = artist.partition(" / ")
+            result.append([rank, credited if credited.startswith(main) else artist, title])
+    if len(result) < 10:
+        raise ImportProblem("pdf_layout")
+    return [["position", "artist", "title"], *result]
+
+
 def pdf_rows(data):
     pdf = PdfReader(io.BytesIO(data))
     if pdf.is_encrypted or len(pdf.pages) > 250:
         raise ImportProblem("pdf_layout")
+    try:
+        yield from classic_pdf_rows(pdf)
+    except ImportProblem as problem:
+        if problem.args != ("pdf_layout",) or len(pdf.pages) != 1:
+            raise
+        yield from top40_rows(pdf.pages[0])
+
+
+def classic_pdf_rows(pdf):
     found_header = False
     for page in pdf.pages:
         contents = page.get_contents()
