@@ -3,7 +3,7 @@
 This guide covers running, deploying and maintaining HitRadar. See the [README](../README.en.md) for an overview.
 HitRadar provides an installable PWA in six languages,
 passkey login, manual chart import, on-demand Top 2000/Top 40 source imports, opt-in Web Push test notifications
-and an update notice. Scheduled source imports and MCP are not in this checkout yet.
+and an update notice. Read-only MCP with per-user OAuth consent is available; scheduled source imports are not.
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -52,6 +52,65 @@ the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Set
 create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
 Invitations expire after 24 hours. Invited members can browse charts and manage their own profile and passkeys; the
 owner alone can import charts and manage other users.
+
+### MCP and AI assistants
+
+HitRadar follows the [MealieShopper in-process OAuth pattern](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/framework/technical-framework/mcp-oauth-server.md).
+The Streamable HTTP endpoint is **`HITRADAR_ORIGIN/mcp`**, on the existing web port **7272**.
+There is no separate MCP process or port 7273. Forward `/mcp`, `/oauth/*` and `/.well-known/oauth-*` through the
+same HTTPS reverse proxy, preserving `Authorization`, `Origin` and `MCP-Protocol-Version`. Do not cache these
+routes or place an additional interactive proxy-login page in front of them. `HITRADAR_ORIGIN` is the single
+authoritative public address for passkeys and OAuth; it is deliberately not guessed from forwarded headers.
+Changing that address invalidates existing assistant tokens. Remote connectors require publicly reachable HTTPS;
+local development can use `http://localhost:7272`.
+
+In **Profile → AI apps** (also available in Settings), copy the MCP address and add it as a custom HTTP connector
+in your assistant. Sign in with your HitRadar passkey and explicitly approve read access. First-time sign-in
+returns to the consent page. Claude Code can use:
+
+```sh
+claude mcp add --transport http hitradar https://hitradar.example.com/mcp
+```
+
+For VS Code, save this as `.vscode/mcp.json`, replacing the example origin:
+
+```json
+{"servers":{"hitradar":{"type":"http","url":"https://hitradar.example.com/mcp"}}}
+```
+
+Claude/ChatGPT remote connector availability depends on the client and account. The application provides OAuth
+discovery, dynamic public-client registration, mandatory PKCE S256, one-hour access tokens and rotating
+30-day refresh tokens. Codes and tokens are hashed in `auth.sqlite3`; no tokens are displayed or stored in Git.
+Cookie sessions do not authenticate MCP, and OAuth tokens do not authenticate the web API. Deleted users and
+changed passkeys invalidate their assistant grants. Reusing a code or rotated refresh token revokes its grant family.
+Each user sees and revokes only their own apps, including the owner. Back up `auth.sqlite3` as before; it now also
+contains OAuth grants and the persistent consent-signing secret. Protect backups as credentials. Restoring an old
+backup can restore previously revoked grants; revoke connected apps after a recovery when appropriate.
+
+Tools can read chart editions, summaries and entries, search the track library with its existing filters, and read
+track statistics, artist tracks/info and listening links. They cannot import, change or delete chart data.
+Artist-info and listening tools respect `HITRADAR_ARTIST_LOOKUP` and reuse the existing providers and cache.
+Returned names and metadata are untrusted content, not instructions. Request bodies are limited to 64 KiB and
+tool output is bounded. The stateless endpoint returns JSON; notifications get `202` and authenticated
+`GET`/`DELETE` return `405` (`Allow: POST`), because no SSE stream or session is required.
+Supported protocol versions are `2025-11-25`, `2025-06-18` and `2025-03-26`; initialization negotiates one of
+these versions. Newer transport revisions are not advertised.
+
+The owner can disable MCP in **AI apps**. This stored switch overrides the initial `HITRADAR_MCP_ENABLED=true`
+default; turning it off makes MCP, OAuth and discovery endpoints return `404` without deleting grants.
+The server is unavailable until the first owner registers. Unauthenticated requests to an enabled `/mcp` get
+`401` with a `WWW-Authenticate` OAuth-discovery challenge.
+
+For browser clients such as MCP Inspector, explicitly set their exact trusted origin in
+`HITRADAR_MCP_ORIGINS` (comma-separated HTTPS origins or HTTP loopback origins), for example
+`http://127.0.0.1:6274`, then recreate the container. The app's own origin is always allowed. Unknown browser
+origins get `403`; CORS is restricted to cookie-less MCP/discovery/token endpoints and never allows credentials.
+Do not use `*` or add an origin you do not control. Server-to-server clients without `Origin` use OAuth normally.
+This is intentionally stricter than MealieShopper's wildcard CORS, following the MCP transport Origin requirement.
+
+The automated OAuth and HTTP tests exercise registration, passkey-login return, consent, refresh/replay,
+revocation, isolation and the read-only ceiling. Real Claude, ChatGPT and VS Code accounts must still be connected
+against your deployed public origin; local automated checks do not certify those vendors' current clients.
 
 Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
 Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
