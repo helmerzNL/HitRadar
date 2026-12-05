@@ -42,17 +42,21 @@ def label(value):
     return None
 
 
-def avatar_bytes(raw):
+def image_bytes(raw, *, transparent=False):
     if not raw or len(raw) > AVATAR_LIMIT:
         raise ValueError("Invalid image length")
     with Image.open(io.BytesIO(raw), formats=("PNG", "JPEG", "WEBP")) as image:
         if image.width * image.height > 8_000_000:
             raise ValueError("Image too large")
-        resized = ImageOps.exif_transpose(image).convert("RGB")
+        resized = ImageOps.exif_transpose(image).convert("RGBA" if transparent else "RGB")
         resized.thumbnail((192, 192))
         target = io.BytesIO()
         resized.save(target, "WEBP")
         return target.getvalue()
+
+
+def avatar_bytes(raw):
+    return image_bytes(raw)
 
 
 class Auth:

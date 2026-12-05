@@ -427,6 +427,24 @@ input:focus-visible, select:focus-visible { border-color: var(--primary); outlin
 [role="status"]:not(:empty) { margin-top: 12px; font-size: var(--text-md); }
 
 /* Track library */
+.chart-catalog { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 16px; margin-top: 16px; }
+.chart-card { min-width: 0; padding: 20px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.chart-card-heading { display: flex; align-items: center; gap: 16px; }
+.chart-card h2 { font-size: var(--text-xl); overflow-wrap: anywhere; }
+.chart-logo { display: inline-grid; place-items: center; width: 64px; height: 64px; flex: none; object-fit: contain; border-radius: var(--radius-control); background: var(--surface-muted); color: var(--primary); font-weight: 700; font-size: var(--text-2xl); }
+.chart-description { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16px; }
+.chart-card dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 16px 0; font-size: var(--text-md); }
+.chart-card dt { color: var(--muted); }
+.chart-card dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.chart-actions, .chart-editor-actions { display: flex; align-items: center; justify-content: end; gap: 12px; }
+.chart-icon-button { display: inline-grid; place-items: center; min-width: var(--control-height); min-height: var(--control-height); padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
+.chart-icon-button svg { width: 24px; height: 24px; fill: currentColor; }
+.chart-import-name { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.chart-edit-page { min-width: 0; }
+#chart-edit-form { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 42rem; }
+#chart-edit-form input, #chart-edit-form select, #chart-edit-form textarea { min-width: 0; max-width: 100%; }
+#chart-description { width: 100%; resize: vertical; padding: 12px; border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; }
+#chart-delete-warning { overflow-wrap: anywhere; }
 .search-field { position: relative; display: block; margin-top: 16px; }
 .search-field svg { position: absolute; top: 50%; left: 14px; width: 20px; height: 20px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .search-field input { padding-left: 44px !important; }

@@ -349,6 +349,11 @@ class Charts:
                 CREATE TABLE IF NOT EXISTS charts (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE
                 );
+                CREATE TABLE IF NOT EXISTS chart_details (
+                    chart_id TEXT PRIMARY KEY REFERENCES charts(id) ON DELETE CASCADE,
+                    display_name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+                    country TEXT NOT NULL DEFAULT '', logo BLOB
+                );
                 CREATE TABLE IF NOT EXISTS editions (
                     id TEXT PRIMARY KEY, chart_id TEXT NOT NULL REFERENCES charts(id),
                     year INTEGER NOT NULL, week INTEGER NOT NULL, UNIQUE(chart_id, year, week)
@@ -494,24 +499,98 @@ class Charts:
             return [
                 dict(row)
                 for row in db.execute("""
-                SELECT editions.id, charts.id AS chart_id, name, year, week FROM editions JOIN charts ON charts.id = editions.chart_id
+                SELECT editions.id, charts.id AS chart_id,
+                    COALESCE(chart_details.display_name, charts.name) AS name,
+                    charts.name AS import_name, year, week
+                FROM editions JOIN charts ON charts.id = editions.chart_id
+                LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 ORDER BY charts.name_key, year DESC, week DESC
             """)
             ]
 
-    def summary(self):
+    def catalog(self, chart_id=None):
         with closing(self.connect()) as db:
-            per_chart = [
+            return [
                 dict(row)
-                for row in db.execute("""
-                SELECT charts.name, COUNT(DISTINCT editions.id) AS editions, COUNT(entries.id) AS entries,
-                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year
+                for row in db.execute(
+                    """
+                SELECT charts.id, COALESCE(chart_details.display_name, charts.name) AS name,
+                    charts.name AS import_name, COALESCE(chart_details.description, '') AS description,
+                    COALESCE(chart_details.country, '') AS country, chart_details.logo IS NOT NULL AS logo,
+                    COUNT(DISTINCT editions.id) AS editions, COUNT(entries.id) AS entries,
+                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
+                    (SELECT week FROM editions WHERE chart_id = charts.id
+                        ORDER BY year, week LIMIT 1) AS first_week,
+                    (SELECT week FROM editions WHERE chart_id = charts.id
+                        ORDER BY year DESC, week DESC LIMIT 1) AS last_week
                 FROM charts
+                LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 LEFT JOIN editions ON editions.chart_id = charts.id
                 LEFT JOIN entries ON entries.edition_id = editions.id
-                GROUP BY charts.id ORDER BY charts.name_key
-            """)
+                WHERE (? IS NULL OR charts.id = ?)
+                GROUP BY charts.id ORDER BY name COLLATE NOCASE, charts.name_key
+            """,
+                    (chart_id, chart_id),
+                )
             ]
+
+    def update_chart(self, chart_id, name, description, country, logo=None, *, remove_logo=False):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM charts WHERE id = ?", (chart_id,)).fetchone():
+                return False
+            db.execute(
+                """INSERT INTO chart_details(chart_id, display_name, description, country)
+                VALUES (?, ?, ?, ?) ON CONFLICT(chart_id) DO UPDATE SET
+                display_name = excluded.display_name, description = excluded.description,
+                country = excluded.country""",
+                (chart_id, name, description, country),
+            )
+            if logo is not None or remove_logo:
+                db.execute("UPDATE chart_details SET logo = ? WHERE chart_id = ?", (logo, chart_id))
+            return True
+
+    def chart_logo(self, chart_id):
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT logo FROM chart_details WHERE chart_id = ?", (chart_id,)).fetchone()
+            return row["logo"] if row else None
+
+    def delete_chart(self, chart_id, confirmation):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT COALESCE(chart_details.display_name, charts.name) AS name,
+                    (SELECT COUNT(*) FROM editions WHERE chart_id = charts.id) AS editions
+                FROM charts LEFT JOIN chart_details ON chart_details.chart_id = charts.id
+                WHERE charts.id = ?""",
+                (chart_id,),
+            ).fetchone()
+            if not row:
+                return False
+            if (
+                confirmation.get("confirmed") is not True
+                or confirmation.get("name") != row["name"]
+                or type(confirmation.get("editions")) is not int
+                or confirmation.get("editions") != row["editions"]
+            ):
+                raise ImportProblem("chart_confirmation")
+            # A background import must not recreate the chart after confirmed deletion.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'import_jobs'").fetchone() and (
+                db.execute("SELECT 1 FROM import_jobs WHERE state != 'completed'").fetchone()
+                or db.execute("SELECT 1 FROM import_items WHERE state = 'review'").fetchone()
+            ):
+                raise ImportProblem("chart_import_busy")
+            db.execute(
+                "DELETE FROM entries WHERE edition_id IN (SELECT id FROM editions WHERE chart_id = ?)",
+                (chart_id,),
+            )
+            db.execute("DELETE FROM editions WHERE chart_id = ?", (chart_id,))
+            db.execute("DELETE FROM charts WHERE id = ?", (chart_id,))
+            return True
+
+    def summary(self):
+        per_chart = self.catalog()
+        with closing(self.connect()) as db:
             tracks = db.execute("SELECT COUNT(*) FROM tracks").fetchone()[0]
         return {
             "charts": per_chart,
@@ -541,10 +620,12 @@ class Charts:
             tracks = self.with_artists(db, rows)
             places = db.execute(
                 """
-                SELECT entries.track_id, charts.name AS chart, editions.year, editions.week, entries.position
+                SELECT entries.track_id, COALESCE(chart_details.display_name, charts.name) AS chart,
+                    editions.year, editions.week, entries.position
                 FROM entries
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
+                LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 JOIN tracks ON tracks.id = entries.track_id
                 WHERE tracks.artist_key = ? OR EXISTS (
                     SELECT 1 FROM track_artists JOIN artists ON artists.id = track_artists.artist_id
@@ -573,10 +654,12 @@ class Charts:
             track = self.with_artists(db, [track])[0]
             places = db.execute(
                 """
-                SELECT charts.name AS chart, editions.year, editions.week, entries.position
+                SELECT COALESCE(chart_details.display_name, charts.name) AS chart,
+                    editions.year, editions.week, entries.position
                 FROM entries
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
+                LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 WHERE entries.track_id = ?
                 ORDER BY charts.name_key, editions.year, editions.week
                 """,
@@ -669,11 +752,12 @@ class Charts:
                 SELECT tracks.id AS track_id, artist, title,
                     COUNT(DISTINCT editions.id) AS editions, MIN(entries.position) AS best,
                     MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
-                    json_group_array(DISTINCT charts.name) AS charts
+                    json_group_array(DISTINCT COALESCE(chart_details.display_name, charts.name)) AS charts
                 FROM entries
                 JOIN tracks ON tracks.id = entries.track_id
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
+                LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 WHERE {where}
                 GROUP BY tracks.id
                 ORDER BY {order} {direction}, tracks.artist_key, tracks.title_key
