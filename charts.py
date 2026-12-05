@@ -383,6 +383,13 @@ class Charts:
                     id TEXT PRIMARY KEY, artist TEXT NOT NULL, title TEXT NOT NULL,
                     artist_key TEXT NOT NULL, title_key TEXT NOT NULL, UNIQUE(artist_key, title_key)
                 );
+                CREATE TABLE IF NOT EXISTS track_metadata (
+                    track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+                    release_date TEXT, genres TEXT NOT NULL DEFAULT '[]', recording_mbid TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending', checked_at REAL,
+                    retry_at REAL NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS track_metadata_retry ON track_metadata(retry_at, track_id);
                 CREATE TABLE IF NOT EXISTS entries (
                     id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id),
                     position INTEGER NOT NULL, track_id TEXT NOT NULL REFERENCES tracks(id),
@@ -411,8 +418,18 @@ class Charts:
                     "SELECT 1 FROM chart_migrations WHERE name = ?", (ARTIST_CREDIT_MIGRATION,)
                 ).fetchone()
                 self.link_artists(db, rematch=rematch)
+                self.queue_metadata(db)
                 if rematch:
                     db.execute("INSERT INTO chart_migrations VALUES (?)", (ARTIST_CREDIT_MIGRATION,))
+
+    @staticmethod
+    def queue_metadata(db):
+        db.execute("""
+            INSERT INTO track_metadata(track_id)
+            SELECT id FROM tracks WHERE NOT EXISTS (
+                SELECT 1 FROM track_metadata WHERE track_id = tracks.id
+            )
+        """)
 
     @staticmethod
     def link_artists(db, *, rematch=False):
@@ -457,7 +474,23 @@ class Charts:
             [row["track_id"] for row in rows],
         ):
             names.setdefault(artist["track_id"], []).append(artist["name"])
-        return [{**row, "artists": names[row["track_id"]]} for row in rows]
+        metadata = {
+            item["track_id"]: dict(item)
+            for item in db.execute(
+                f"""SELECT track_id, release_date, genres, status AS metadata_status, recording_mbid
+                FROM track_metadata WHERE track_id IN ({placeholders})""",
+                [row["track_id"] for row in rows],
+            )
+        }
+        return [
+            {
+                **row,
+                "artists": names[row["track_id"]],
+                **metadata[row["track_id"]],
+                "genres": json.loads(metadata[row["track_id"]]["genres"]),
+            }
+            for row in rows
+        ]
 
     def exists(self, chart, year, week):
         with closing(self.connect()) as db:
@@ -520,6 +553,7 @@ class Charts:
                 batch,
             )
             self.link_artists(db)
+            self.queue_metadata(db)
             db.executemany(
                 """
                 INSERT INTO entries

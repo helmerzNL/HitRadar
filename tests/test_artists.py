@@ -1,5 +1,6 @@
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 import requests
@@ -49,6 +50,10 @@ def test_artist_tracks_and_track_lookup(charts):
         "artist": "Queen",
         "title": "Bohemian Rhapsody",
         "artists": ["Queen"],
+        "release_date": None,
+        "genres": [],
+        "metadata_status": "pending",
+        "recording_mbid": None,
     }
     assert charts.artist_tracks("Nobody") == []
 
@@ -341,3 +346,205 @@ def test_artist_image_needs_exact_name_and_trusted_host(charts):
         ),
     )
     assert evil.image("Eagles") == {"image": None}
+
+
+RECORDING_ID = "b1a9c0e9-d987-4042-ae91-78d6a3267d69"
+
+
+def recording(**changes):
+    return {
+        "id": RECORDING_ID,
+        "title": "Bohemian Rhapsody",
+        "score": 100,
+        "artist-credit": [{"name": "Queen", "artist": {"name": "Queen"}}],
+        "first-release-date": "1975-10-31",
+        "genres": [{"name": "rock", "count": 5}, {"name": "Rock", "count": 1}],
+        **changes,
+    }
+
+
+@pytest.mark.parametrize("release_date", ["1975", "1975-10", "1975-10-31", None])
+def test_metadata_backfills_imports_preserves_precision_and_survives_restart(charts, release_date):
+    detail = recording(**{"first-release-date": release_date})
+    lookup, calls = lookup_with(
+        charts, lambda url, _: Reply({"recordings": [detail]} if url.endswith("/recording") else detail)
+    )
+    assert lookup.backfill_one()
+    track = charts.artist_tracks("Queen")[0]
+    assert track["release_date"] == release_date
+    assert track["genres"] == ["rock"]
+    assert track["metadata_status"] == "ok"
+    assert track["recording_mbid"] == RECORDING_ID
+    assert calls[0][1]["params"]["query"] == 'recording:"Bohemian Rhapsody" AND artist:"Queen"'
+    assert calls[1][1]["params"]["inc"] == "artists+genres"
+    assert calls[0][1]["headers"]["User-Agent"].startswith("HitRadar/")
+    for result in (
+        charts.track(track["track_id"]),
+        charts.track_stats(track["track_id"]),
+        charts.library({}, "title", False, 0)["rows"][0],
+        charts.entries(charts.editions()[0]["id"], "", 0)["rows"][0],
+    ):
+        assert result["release_date"] == release_date and result["genres"] == ["rock"]
+    charts.save("Top 2000", 2024, 0, [{"position": 1, "artist": "Queen", "title": "Bohemian Rhapsody"}])
+    charts.initialize()
+    restarted = Lookup(charts, "0.0.0", get=lambda *_args, **_kwargs: pytest.fail("repeat lookup"))
+    assert not restarted.backfill_one()
+    assert charts.track(track["track_id"])["genres"] == ["rock"]
+    charts.save("Weekly", 2025, 1, [{"position": 1, "artist": "Queen", "title": "New song"}])
+    new = charts.library({"q": "New song"}, "title", False, 0)["rows"][0]
+    assert new["metadata_status"] == "pending"
+
+
+@pytest.mark.parametrize(
+    "results,status",
+    [
+        ([], "missing"),
+        ([recording(title="Bohemian Rhapsody (Live)")], "missing"),
+        ([recording(**{"artist-credit": [{"name": "Queen Mother"}]})], "missing"),
+        ([recording(score=89)], "missing"),
+        ([recording(), recording(id="c1a9c0e9-d987-4042-ae91-78d6a3267d69")], "ambiguous"),
+    ],
+)
+def test_metadata_rejects_wrong_or_ambiguous_recordings(charts, results, status):
+    lookup, calls = lookup_with(charts, lambda *_: Reply({"recordings": results}))
+    assert lookup.backfill_one()
+    track = charts.artist_tracks("Queen")[0]
+    assert track["release_date"] is None and track["genres"] == []
+    assert track["metadata_status"] == status
+    assert len(calls) == 1
+    assert not lookup.backfill_one()
+
+
+def test_metadata_matches_all_collaborators_and_does_not_inherit_artist_genres(charts):
+    lookup, _ = lookup_with(
+        charts,
+        lambda url, _: Reply(
+            {"recordings": [recording()]} if url.endswith("/recording") else recording(genres=[])
+        ),
+    )
+    assert lookup.track_metadata("Queen feat. David Bowie", "Bohemian Rhapsody") == {"status": "missing"}
+    payload = lookup.track_metadata("Queen", "Bohemian Rhapsody")
+    assert payload["status"] == "ok" and payload["genres"] == []
+    collaboration = recording(**{"artist-credit": [{"name": "Queen"}, " & ", {"name": "David Bowie"}]})
+    lookup, _ = lookup_with(
+        charts,
+        lambda url, _: Reply(
+            {"recordings": [collaboration]} if url.endswith("/recording") else collaboration
+        ),
+    )
+    assert lookup.track_metadata("Queen feat. David Bowie", "Bohemian Rhapsody")["status"] == "ok"
+
+
+@pytest.mark.parametrize("release_date", ["1975-13", "1975-02-30", "1975-00-01", "1975-1", "0000"])
+def test_metadata_rejects_invalid_dates(charts, release_date):
+    detail = recording(**{"first-release-date": release_date})
+    lookup, _ = lookup_with(
+        charts, lambda url, _: Reply({"recordings": [detail]} if url.endswith("/recording") else detail)
+    )
+    assert lookup.track_metadata("Queen", "Bohemian Rhapsody")["status"] == "unavailable"
+
+
+def test_metadata_outage_retry_keeps_existing_data_and_disabled_stays_pending(charts, caplog):
+    lookup, _ = lookup_with(
+        charts,
+        lambda url, _: Reply({"recordings": [recording()]} if url.endswith("/recording") else recording()),
+    )
+    lookup.backfill_one()
+    track_id = charts.artist_tracks("Queen")[0]["track_id"]
+    with closing(charts.connect()) as db, db:
+        db.execute("UPDATE track_metadata SET retry_at = 0")
+    failing, calls = lookup_with(charts, lambda *_: Reply({}, 503))
+    assert failing.backfill_one()
+    assert not failing.backfill_one()
+    assert len(calls) == 1
+    track = charts.track(track_id)
+    assert track["release_date"] == "1975-10-31" and track["genres"] == ["rock"]
+    assert track["metadata_status"] == "unavailable"
+    assert "Track metadata lookup unavailable" in caplog.text
+    with closing(charts.connect()) as db, db:
+        db.execute("UPDATE track_metadata SET retry_at = 0")
+    assert lookup.backfill_one()
+    charts.save("Weekly", 2025, 1, [{"position": 1, "artist": "Queen", "title": "New song"}])
+    disabled = Lookup(charts, "0.0.0", enabled=False, get=lambda *_: pytest.fail("disabled lookup"))
+    assert not disabled.backfill_one()
+    new = charts.library({"q": "New song"}, "title", False, 0)["rows"][0]
+    assert new["metadata_status"] == "pending"
+
+
+def test_metadata_upgrade_preserves_tracks_and_queues_legacy_database(charts):
+    with closing(charts.connect()) as db, db:
+        before = [tuple(row) for row in db.execute("SELECT * FROM tracks")]
+        entries = [tuple(row) for row in db.execute("SELECT * FROM entries")]
+        db.execute("DROP TABLE track_metadata")
+    charts.initialize()
+    with closing(charts.connect()) as db:
+        assert [tuple(row) for row in db.execute("SELECT * FROM tracks")] == before
+        assert [tuple(row) for row in db.execute("SELECT * FROM entries")] == entries
+        row = db.execute("SELECT * FROM track_metadata").fetchone()
+        assert row["status"] == "pending" and row["retry_at"] == 0
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    charts.initialize()
+    with closing(charts.connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM track_metadata").fetchone()[0] == 1
+        actual = [
+            " ".join(
+                db.execute("SELECT sql FROM sqlite_master WHERE name = ?", (name,)).fetchone()[0].split()
+            )
+            for name in ("track_metadata", "track_metadata_retry")
+        ]
+    snapshot = Path(__file__).resolve().parents[1] / "docs" / "schema" / "v0.1.47-track-metadata.sql"
+    expected = [
+        " ".join(statement.split()) for statement in snapshot.read_text().split(";") if statement.strip()
+    ]
+    assert actual == expected
+
+
+@pytest.mark.parametrize("response", [[], {"recordings": [None]}, {"recordings": [recording()], "count": 26}])
+def test_metadata_does_not_guess_from_malformed_or_truncated_search(charts, response):
+    lookup, calls = lookup_with(charts, lambda *_: Reply(response))
+    assert lookup.backfill_one()
+    track = charts.artist_tracks("Queen")[0]
+    assert track["metadata_status"] == (
+        "ambiguous" if isinstance(response, dict) and "count" in response else "unavailable"
+    )
+    assert track["release_date"] is None and track["genres"] == []
+    assert len(calls) == 1
+
+
+def test_recording_metadata_shares_artist_lookup_rate_limit(charts, monkeypatch):
+    sleeps = []
+    monkeypatch.setattr("artists.time.sleep", sleeps.append)
+    lookup, _ = lookup_with(
+        charts,
+        lambda url, _: Reply({"recordings": [recording()]} if url.endswith("/recording") else recording()),
+    )
+    lookup.musicbrainz("artist", {})
+    assert lookup.track_metadata("Queen", "Bohemian Rhapsody")["status"] == "ok"
+    assert len(sleeps) == 2 and all(wait >= 1 for wait in sleeps)
+
+
+def test_metadata_search_preserves_punctuation_and_quotes_query_literals(charts):
+    lookup, calls = lookup_with(charts, lambda *_: Reply({"recordings": []}))
+    lookup.track_metadata("Guns N' Roses", 'Don\'t "Stop" \\ Now')
+    assert calls[0][1]["params"]["query"] == (
+        'recording:"Don\'t \\"Stop\\" \\\\ Now" AND artist:"Guns N\' Roses"'
+    )
+
+
+def test_metadata_does_not_mix_data_from_changed_recording(charts, caplog):
+    lookup, _ = lookup_with(
+        charts,
+        lambda url, _: Reply({"recordings": [recording()]} if url.endswith("/recording") else recording()),
+    )
+    lookup.backfill_one()
+    with closing(charts.connect()) as db, db:
+        db.execute("UPDATE track_metadata SET retry_at = 0")
+    different = recording(id="c1a9c0e9-d987-4042-ae91-78d6a3267d69", genres=[{"name": "pop", "count": 1}])
+    lookup, _ = lookup_with(
+        charts, lambda url, _: Reply({"recordings": [different]} if url.endswith("/recording") else different)
+    )
+    assert lookup.backfill_one()
+    track = charts.artist_tracks("Queen")[0]
+    assert track["metadata_status"] == "ambiguous"
+    assert track["genres"] == ["rock"] and track["recording_mbid"] == RECORDING_ID
+    assert "keeping existing data" in caplog.text

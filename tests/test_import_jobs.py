@@ -11,6 +11,7 @@ from test_sources import billboard_csv
 from werkzeug.datastructures import FileStorage
 
 import app
+from artists import Lookup
 from auth import Auth
 from charts import FILE_LIMIT, Charts, ImportProblem
 from import_jobs import ITEM_LIMIT, JOB_LIMIT, PAGE_SIZE, RETENTION, ImportJobs
@@ -18,6 +19,61 @@ from sources import Sources
 
 OWNER = {"Origin": "http://localhost:7272", "Cookie": "hitradar-local=owner"}
 OTHER = {**OWNER, "Cookie": "hitradar-local=other"}
+
+
+def test_import_worker_backfills_existing_and_new_tracks_without_browser(configured, monkeypatch):
+    monkeypatch.setenv("HITRADAR_ARTIST_LOOKUP", "true")
+    charts = Charts(configured / "charts.sqlite3")
+    charts.initialize()
+    charts.save("Legacy", 2024, 0, [{"position": 1, "artist": "Queen", "title": "Bohemian Rhapsody"}])
+    done = threading.Event()
+    processed = []
+    original = Lookup.backfill_one
+
+    def metadata(self, artist, title):
+        return {
+            "status": "ok",
+            "release_date": "1975",
+            "genres": ["rock"],
+            "recording_mbid": "b1a9c0e9-d987-4042-ae91-78d6a3267d69",
+        }
+
+    def backfill(self):
+        result = original(self)
+        if result:
+            processed.append(result)
+            if len(processed) == 2:
+                done.set()
+        return result
+
+    monkeypatch.setattr(Lookup, "track_metadata", metadata)
+    monkeypatch.setattr(Lookup, "backfill_one", backfill)
+
+    async def check():
+        application = app.create_app()
+        async with application.test_app():
+            jobs = application.extensions["import_jobs"]
+            identifier = jobs.create("owner", "upload")
+            jobs.stage(
+                "owner",
+                identifier,
+                "tracks.csv",
+                {"chart": "Top 40", "year": "2025", "week": "1"},
+                (
+                    "position,artist,title\n" + "".join(f"{n},Queen,Radio Ga Ga\n" for n in range(1, 41))
+                ).encode(),
+            )
+            jobs.change("owner", identifier, "start")
+            assert await asyncio.to_thread(done.wait, 10)
+            assert jobs.list("owner", identifier)[0]["items"][0]["state"] == "saved"
+            tracks = charts.artist_tracks("Queen")
+            assert len(tracks) == 2
+            assert all(track["release_date"] == "1975" and track["genres"] == ["rock"] for track in tracks)
+        restarted = app.create_app()
+        async with restarted.test_app():
+            assert not await asyncio.to_thread(restarted.extensions["import_jobs"].lookup.backfill_one)
+
+    asyncio.run(check())
 
 
 @pytest.fixture
