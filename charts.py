@@ -319,11 +319,25 @@ def edition_fields(form):
     return chart, year, int(week or 0)
 
 
+def edition_date(fields, year, week):
+    value = fields.get("chart_date", "")
+    if not value:
+        return None
+    try:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            raise ValueError("Invalid chart date")
+        if date.fromisoformat(value).isocalendar()[:2] != (year, week):
+            raise ValueError("Chart date does not match ISO year/week")
+    except (ValueError, TypeError) as error:
+        raise ImportProblem("edition") from error
+    return value
+
+
 def import_review_reason(chart, week, filename, rows):
-    expected = {"top 40": 40, "top 2000": 2000, "top 4000": 4000}.get(key(chart))
+    expected = {"top 40": 40, "top 2000": 2000, "top 4000": 4000, "billboard hot 100": 100}.get(key(chart))
     if expected is None:
         return "review_unknown"
-    if (key(chart) == "top 40") != bool(week):
+    if (key(chart) in {"top 40", "billboard hot 100"}) != bool(week):
         return "review_metadata"
     if [row["position"] for row in rows] != list(range(1, expected + 1)):
         return "review_incomplete"
@@ -379,6 +393,8 @@ class Charts:
                 CREATE INDEX IF NOT EXISTS track_artists_artist ON track_artists(artist_id, track_id);
                 CREATE INDEX IF NOT EXISTS editions_year_week ON editions(year, week);
             """)
+            if "chart_date" not in {row["name"] for row in db.execute("PRAGMA table_info(editions)")}:
+                db.execute("ALTER TABLE editions ADD COLUMN chart_date TEXT")
             with db:
                 db.execute("BEGIN IMMEDIATE")
                 self.link_artists(db)
@@ -429,7 +445,8 @@ class Charts:
                 is not None
             )
 
-    def save(self, chart, year, week, rows, *, only_new=False, import_item=None):
+    def save(self, chart, year, week, rows, *, only_new=False, import_item=None, chart_date=None):
+        chart_date = edition_date({"chart_date": chart_date}, year, week)
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             if (
@@ -455,12 +472,20 @@ class Charts:
             )
             chart_id = db.execute("SELECT id FROM charts WHERE name_key = ?", (key(chart),)).fetchone()[0]
             db.execute(
-                "INSERT INTO editions VALUES (?, ?, ?, ?) ON CONFLICT(chart_id, year, week) DO NOTHING",
+                """INSERT INTO editions(id, chart_id, year, week) VALUES (?, ?, ?, ?)
+                ON CONFLICT(chart_id, year, week) DO NOTHING""",
                 (uuid4().hex, chart_id, year, week),
             )
             edition_id = db.execute(
                 "SELECT id FROM editions WHERE chart_id = ? AND year = ? AND week = ?", (chart_id, year, week)
             ).fetchone()[0]
+            if chart_date is not None:
+                existing = db.execute(
+                    "SELECT chart_date FROM editions WHERE id = ?", (edition_id,)
+                ).fetchone()[0]
+                if existing is not None and existing != chart_date:
+                    raise ImportProblem("edition")
+                db.execute("UPDATE editions SET chart_date = ? WHERE id = ?", (chart_date, edition_id))
             batch = [
                 (uuid4().hex, row["artist"], row["title"], key(row["artist"]), key(row["title"]))
                 for row in rows
@@ -501,7 +526,7 @@ class Charts:
                 for row in db.execute("""
                 SELECT editions.id, charts.id AS chart_id,
                     COALESCE(chart_details.display_name, charts.name) AS name,
-                    charts.name AS import_name, year, week
+                    charts.name AS import_name, year, week, chart_date
                 FROM editions JOIN charts ON charts.id = editions.chart_id
                 LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 ORDER BY charts.name_key, year DESC, week DESC
@@ -621,7 +646,7 @@ class Charts:
             places = db.execute(
                 """
                 SELECT entries.track_id, COALESCE(chart_details.display_name, charts.name) AS chart,
-                    editions.year, editions.week, entries.position
+                    editions.year, editions.week, editions.chart_date, entries.position
                 FROM entries
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
@@ -638,7 +663,7 @@ class Charts:
         by_track = {}
         for place in places:
             by_track.setdefault(place["track_id"], []).append(
-                {k: place[k] for k in ("chart", "year", "week", "position")}
+                {k: place[k] for k in ("chart", "year", "week", "chart_date", "position")}
             )
         for track in tracks:
             track["appearances"] = by_track.get(track["track_id"], [])
@@ -655,7 +680,7 @@ class Charts:
             places = db.execute(
                 """
                 SELECT COALESCE(chart_details.display_name, charts.name) AS chart,
-                    editions.year, editions.week, entries.position
+                    editions.year, editions.week, editions.chart_date, entries.position
                 FROM entries
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id

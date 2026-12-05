@@ -351,8 +351,10 @@ Saved, skipped and failed items release their staged bytes immediately; reviews 
 Staging, paused and completed jobs expire after **7 days without a job mutation**, with cleanup on status reads,
 job creation and application startup. Remove an inactive batch explicitly to release its previews sooner.
 Worst-case uploaded payload capacity remains 960 MiB (4 × 60 × 4 MiB), plus SQLite/preview overhead.
-Source jobs initially store only edition metadata, never a downloaded archive. Downloads remain sequential;
-only reviews retain their normalized CSV. A validated Top 40 CSV has 40 rows with artist/title capped at 300
+Top 40 and Top 2000 source jobs initially store only edition metadata. Downloads remain sequential;
+only reviews retain their normalized CSV. UTData jobs instead stage every selected normalized edition from
+the bounded archive at creation, so restart and confirmation use the same snapshot.
+A validated Top 40 CSV has 40 rows with artist/title capped at 300
 characters each (under 100 KiB UTF-8 per edition); preview-all mode retains these for every selected edition.
 Budget separately for these reviews, their 20-row previews, the imported library and backups.
 SQLite reuses freed pages but does not automatically shrink its file. Backups also retain staged
@@ -415,3 +417,31 @@ regression test covers **20,000 existing tracks** across ten 2,000-entry edition
 and protected group names, and checks every original track, edition and entry remains unchanged. A second
 startup leaves the artist records and links unchanged too. This backfill handles tracks without artist links;
 it does not replace links already present or rematch an existing library against later parsing-rule changes.
+### Billboard Hot 100 via UTData
+
+Choose **Billboard Hot 100 · UTData** and an inclusive chart-date range, or **Entire available archive**.
+The app fetches the fixed HTTPS CSV URL
+`https://raw.githubusercontent.com/utdata/rwd-billboard-data/main/data-out/hot-100-current.csv`;
+it never downloads charts directly from Billboard. The archive response limit is **50 MiB (52,428,800 bytes)**,
+enforced while streaming even without a Content-Length header. Ordinary uploads and other source responses
+retain their **4 MiB** limit; this does not raise the app or proxy's upload limit.
+Existing source timeouts (5 seconds connect, 20 seconds read), redirect refusal and request pacing still apply.
+
+Discovery is cached for one hour. The archive can be unordered: rows are grouped by `chart_week` (the source
+date), with `current_week`, `performer` and `title` mapped to position, artist and title. Unknown headers,
+invalid dates or two dates mapping to the same ISO year/week reject discovery rather than silently merging editions.
+Published chart dates up to seven days ahead are accepted because a chart may be published before its dated edition.
+Each edition must have exactly the unique positions 1–100 and valid artist/title fields. Duplicate, missing or
+invalid positions fail that edition without renumbering or saving any of its entries; the rest of the batch continues.
+The source is a third-party archive, not an official Billboard API. Known historical errors can fail validation.
+
+Creating a batch stages its selected normalized edition snapshots transactionally in `charts.sqlite3`.
+Resume, process restart and manual confirmation use those snapshots without fetching the archive again.
+The original chart date is stored in `editions.chart_date` and shown in reviews, artist/track appearances and
+chart history. Year/week filters use its ISO week-year, not its calendar year: `2021-01-02` is ISO year 2020,
+week 53. Existing editions are skipped; source-review forms cannot change the edition identity or accept
+invalid Billboard data. The existing four-batch capacity, seven-day retention and per-edition pause/resume apply.
+
+Existing chart databases gain the nullable `chart_date` column at startup without changing older editions.
+Backups made before this schema update are rejected by the existing exact-schema restore check; create a new
+backup after updating, or restore an old backup using the matching older app version before updating.

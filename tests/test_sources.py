@@ -1,6 +1,8 @@
 import asyncio
+import csv
 import io
 import json
+from datetime import date, timedelta
 
 import pytest
 import requests
@@ -9,7 +11,7 @@ from werkzeug.datastructures import FileStorage
 import app
 from auth import Auth
 from charts import ImportProblem, edition_fields, parse_file
-from sources import NPO, TOP40, Sources
+from sources import ARCHIVE_LIMIT, BILLBOARD_ARCHIVE, NPO, TOP40, Sources, billboard_archive
 
 
 def npo_catalog():
@@ -63,6 +65,113 @@ def weekly_page(year=2022, week=53, count=40):
         '<h2 class="top40-list__item__title">Departed</h2><p class="top40-list__item__credit">Artist</p></div>'
         "</body></html>"
     ).encode()
+
+
+def billboard_csv(dates, *, broken=None, large=False):
+    buffer = io.StringIO(newline="")
+    writer = csv.writer(buffer)
+    writer.writerow(("chart_week", "current_week", "title", "performer", "last_week"))
+    for chart_date in dates:
+        for rank in range(1, 101):
+            writer.writerow(
+                (
+                    chart_date,
+                    1 if broken == chart_date and rank == 100 else rank,
+                    "T" * 290 if large else f'Song {rank}, "live"',
+                    "A" * 290 if large else "Artist Featuring Guest",
+                    "NA",
+                )
+            )
+    return ("\ufeff" + buffer.getvalue()).encode("utf-8")
+
+
+def test_billboard_archive_above_upload_limit_splits_unsorted_dates_and_caches(monkeypatch):
+    dates = [(date(2021, 1, 2) + timedelta(weeks=n)).isoformat() for n in range(75)]
+    content = billboard_csv(reversed(dates), large=True)
+    assert 4 * 1024 * 1024 < len(content) < ARCHIVE_LIMIT
+    downloads = []
+
+    def download(_, url):
+        downloads.append(url)
+        assert url == BILLBOARD_ARCHIVE
+        return content
+
+    monkeypatch.setattr(Sources, "download", download)
+    sources = Sources("test")
+    assert sources.catalog("billboard") == {"chart": "Billboard Hot 100", "dates": dates}
+    items = sources.billboard_items(dates[0], dates[-1])
+    assert len(items) == 75
+    assert (items[0]["year"], items[0]["week"], items[0]["chart_date"]) == ("2020", "53", "2021-01-02")
+    for item in items:
+        assert len(item["content"]) < 4 * 1024 * 1024
+        assert [row["position"] for row in parse_file("edition.csv", item["content"])] == list(range(1, 101))
+    assert downloads == [BILLBOARD_ARCHIVE]
+
+
+def test_billboard_preserves_credits_and_marks_only_invalid_editions():
+    dates = ["2021-01-02", "2021-01-09", "2021-01-16"]
+    editions = billboard_archive(billboard_csv(dates, broken=dates[1]))
+    assert editions[dates[1]] == {"source_error": "source_layout"}
+    assert list(editions) == dates
+    row = parse_file("edition.csv", editions[dates[0]]["content"])[0]
+    assert row == {"position": 1, "artist": "Artist Featuring Guest", "title": 'Song 1, "live"'}
+    incomplete = billboard_csv([dates[0]]).splitlines(keepends=True)
+    assert billboard_archive(b"".join(incomplete[:-1]))[dates[0]] == {"source_error": "source_layout"}
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"date,rank,song,artist\n2021-01-02,1,Song,Artist\n",
+        b"chart_week,current_week,title,performer\n2021-02-30,1,Song,Artist\n",
+        b"chart_week,current_week,title,performer\n",
+        billboard_csv(["2021-01-02", "2021-01-03"]),
+    ],
+)
+def test_billboard_rejects_unknown_layout_invalid_dates_and_week_collisions(content):
+    with pytest.raises(ImportProblem, match="source_layout"):
+        billboard_archive(content)
+
+
+@pytest.mark.parametrize(
+    "start,end",
+    [
+        (None, "2021-01-09"),
+        (1, "2021-01-09"),
+        ("2021-1-2", "2021-01-09"),
+        ("2021-02-30", "2021-03-01"),
+        ("2021-01-09", "2021-01-02"),
+        ("2020-12-31", "2021-01-09"),
+        ("2021-01-02", "2021-01-10"),
+        ("2021-01-03", "2021-01-08"),
+    ],
+)
+def test_billboard_rejects_invalid_or_empty_selections(monkeypatch, start, end):
+    monkeypatch.setattr(Sources, "download", lambda *_: billboard_csv(["2021-01-02", "2021-01-09"]))
+    with pytest.raises(ImportProblem, match="edition"):
+        Sources("test").billboard_items(start, end)
+
+
+@pytest.mark.parametrize("archive", [False, True])
+@pytest.mark.parametrize("excess", [0, 1])
+def test_archive_download_limit_is_exact_and_does_not_raise_ordinary_limit(monkeypatch, archive, excess):
+    limit = ARCHIVE_LIMIT if archive else 4 * 1024 * 1024
+    response = requests.Response()
+    response.status_code = 200
+    response.raw = io.BytesIO(b"x" * (limit + excess))
+
+    def get(url, **options):
+        assert options["allow_redirects"] is False
+        assert options["timeout"] == (5, 20) and options["stream"] is True
+        return response
+
+    monkeypatch.setattr(requests, "get", get)
+    url = BILLBOARD_ARCHIVE if archive else f"{NPO}/top2000"
+    if excess:
+        with pytest.raises(ImportProblem, match="source_archive_size" if archive else "source_layout"):
+            Sources("test").download(url)
+    else:
+        assert len(Sources("test").download(url)) == limit
 
 
 def test_sources_discover_archives_normalize_and_reuse_catalog(monkeypatch):
