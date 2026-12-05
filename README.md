@@ -1,140 +1,136 @@
+<div align="center">
+
+<img src="static/icon-192.png" alt="Logo van HitRadar" width="128">
+
 # HitRadar
 
-HitRadar is a self-hosted chart application in development. This foundation provides an installable PWA in six languages,
-passkey login, manual chart import, opt-in Web Push test notifications and an update notice.
-Automatic source imports and MCP are not in this checkout yet.
-The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
-tracks that scope.
+**Elke hitlijst op je radar.**
 
-## Local setup
+Hitlijsten zoals de [Top 2000](https://www.nporadio2.nl/top2000), de Top 40 of je eigen lijstjes verzamelen,
+organiseren en analyseren op één plek. Importeer edities uit PDF, Excel of CSV, zoek door alle noteringen heen
+en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van hitlijsten houdt en de app zelf host.
 
-With Python 3.15.2 and uv 0.13.13:
+🇳🇱 **Nederlands** · 🇬🇧 [English](README.en.md)
+
+[![Platform](https://img.shields.io/badge/platform-iOS%20%7C%20Android%20%7C%20Web-blue)](#installatie-zelf-hosten)
+[![Self-hosted](https://img.shields.io/badge/self--hosted-Docker-2496ED?logo=docker&logoColor=white)](#installatie-zelf-hosten)
+[![Talen](https://img.shields.io/badge/languages-NL%20%7C%20EN%20%7C%20IT%20%7C%20FR%20%7C%20DE%20%7C%20ES-lightgrey)](#wat-kan-het)
+
+[![Laatste commit](https://img.shields.io/github/last-commit/helmerzNL/HitRadar/beta)](https://github.com/helmerzNL/HitRadar/commits/beta)
+[![Commitactiviteit](https://img.shields.io/github/commit-activity/m/helmerzNL/HitRadar/beta)](https://github.com/helmerzNL/HitRadar/graphs/commit-activity)
+[![Forks](https://img.shields.io/github/forks/helmerzNL/HitRadar?style=social)](https://github.com/helmerzNL/HitRadar/forks)
+[![Sterren](https://img.shields.io/github/stars/helmerzNL/HitRadar?style=social)](https://github.com/helmerzNL/HitRadar/stargazers)
+[![Issues](https://img.shields.io/github/issues/helmerzNL/HitRadar)](https://github.com/helmerzNL/HitRadar/issues)
+[![Bijdragers](https://img.shields.io/github/contributors/helmerzNL/HitRadar)](https://github.com/helmerzNL/HitRadar/graphs/contributors)
+
+[![Release](https://img.shields.io/github/v/release/helmerzNL/HitRadar)](https://github.com/helmerzNL/HitRadar/releases/latest)
+[![Beta](https://img.shields.io/github/v/release/helmerzNL/HitRadar?include_prereleases&label=beta&color=orange)](https://github.com/helmerzNL/HitRadar/releases)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-flux76-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/flux76)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-flux76-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/flux76)
+
+[Beheerhandleiding (EN)](docs/operations.md) · [Wijzigingen](docs/releases) · [Een fout melden](https://github.com/helmerzNL/HitRadar/issues/new)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/home-dark.png">
+  <img src="docs/screenshots/nl/home.png" alt="HitRadar: overzicht van alle tracks met tellers voor hitlijsten, edities, unieke tracks en noteringen, plus zoeken, filters en de hoogste notering per nummer" width="900">
+</picture>
+
+</div>
+
+---
+
+> [!NOTE]
+> HitRadar is volop in ontwikkeling. De basis staat: hitlijsten importeren, doorzoeken en per nummer of artiest
+> bekijken. Automatische imports, meldingen bij nieuwe noteringen en een MCP-server voor AI-assistenten volgen nog.
+
+## Wat kan het?
+
+- **Hitlijsten importeren** – sleep tot 20 bestanden tegelijk (PDF, XLS, XLSX of CSV) naar de app. Je kiest per
+  bestand de naam van de hitlijst, het jaar en eventueel de week, bekijkt eerst een voorbeeld en importeert daarna.
+  Hitlijsten liggen niet vast: Top 2000, Top 4000, Top 40 of je eigen lijst, alles kan.
+- **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
+  op hitlijst, jaren en weken.
+- **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
+- **Artiestenpagina** – achtergrondinformatie van [MusicBrainz](https://musicbrainz.org), een artiestfoto, hoezen,
+  een fragment van 30 seconden en links naar Spotify, YouTube Music en Apple Music.
+- **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans.
+- **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
+- **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
+- **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/nl/track.png" alt="Trackpagina van Hey Jude met hoes, fragment, statistieken per hitlijst en alle noteringen"></td>
+    <td width="50%"><img src="docs/screenshots/nl/artist.png" alt="Artiestenpagina van The Beatles met foto, genres, links en de tracks uit je bibliotheek"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Per nummer</b>: noteringen, hoogste en gemiddelde positie</td>
+    <td align="center"><b>Per artiest</b>: info, fragmenten en noteringen</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/nl/import.png" alt="Importpagina met een sleepvlak en twee CSV-bestanden met hitlijstnaam, jaar en week"></td>
+    <td width="50%"><img src="docs/screenshots/nl/home-dark.png" alt="Het trackoverzicht in de donkere weergave"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Importeren</b>: meerdere bestanden tegelijk</td>
+    <td align="center"><b>Donkere weergave</b></td>
+  </tr>
+</table>
+
+## Installatie (zelf hosten)
+
+Je hebt een Linux-host met Docker (amd64 of arm64) en een reverse proxy met HTTPS nodig. Passkeys werken alleen
+via HTTPS (of `localhost`).
+
+1. Haal de repository op je server binnen en maak je eigen `.env`:
+
+   ```sh
+   git clone -b beta https://github.com/helmerzNL/HitRadar.git && cd HitRadar
+   cp .env.example .env
+   ```
+2. Vul in `.env` minimaal in:
+   - `HITRADAR_ORIGIN` – het publieke HTTPS-adres, bijvoorbeeld `https://hitradar.example.com`;
+   - `DATA_PATH` – een absolute map op de host voor de gegevens, bijvoorbeeld `/srv/hitradar`;
+   - `HITRADAR_SETUP_CODE` – een willekeurige code voor de eerste eigenaar. Maak er een met:
+
+     ```sh
+     python -c "import secrets; print(secrets.token_urlsafe(32))"
+     ```
+
+3. Kies het kanaal met `HITRADAR_TAG`: `latest` (stabiel) of `beta` (met een eigen `DATA_PATH`). Zolang er nog
+   geen stabiele release is, gebruik je `beta`.
+4. Start HitRadar:
+
+   ```sh
+   docker compose pull app
+   docker compose up -d --wait app
+   ```
+
+5. Laat je reverse proxy naar poort `7272` van de host wijzen en open het adres uit `HITRADAR_ORIGIN`. Vul de
+   setupcode in en maak je passkey aan. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
+6. Installeer de app via de installatieoptie van je browser, of op iPhone/iPad via **Deel → Zet op beginscherm**.
+
+Controleren of alles draait: `GET /healthz` geeft `{"status":"ok"}` en `GET /api/version` toont de versie.
+Stoppen doe je met `docker compose stop app`; bijwerken met `sh scripts/update.sh`, dat eerst een back-up maakt.
+
+Web Push, updates en terugdraaien, back-ups en lokale ontwikkeling staan in de
+[beheerhandleiding](docs/operations.md) (Engels).
+
+## Lokaal ontwikkelen
+
+Met Python 3.15 en [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uv sync --locked
 uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 ```
 
-Open `http://localhost:7272` and stop with Ctrl+C. `GET /healthz` returns `{"status":"ok"}`;
-`GET /api/version` reports the running version, build and channel.
+Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om de eerste passkey aan te
+maken. Activeer de git-hooks met `python scripts/setup_hooks.py`. Nieuwe functies gaan via een pull request naar `beta`.
 
-## Deploy and install
+## Steun het project
 
-Use a Linux Docker host (amd64 or arm64). Copy `.env.example` to `.env`, set the public HTTPS origin, and set
-`DATA_PATH` to an absolute path on the Docker host, outside the Dockhand checkout (for example `/srv/hitradar-beta`).
-Compose creates a missing directory and initializes its ownership for UID/GID `10001` before the app starts. For an
-existing directory, keep the same path and ensure it is writable by that user; existing data is not re-owned.
-Compose publishes the web port (`7272` by default) on all host IPv4 interfaces. Point the HTTPS reverse proxy
-at the Docker host's IP and published port, and use the host firewall to restrict direct access to trusted clients
-or the proxy. With a published image available, run `docker compose pull app` and `docker compose up -d --wait app`;
-stop with `docker compose stop app`. To build this checkout before the first image is published, run
-`docker build -t ghcr.io/helmerznl/hitradar:dev .` and set `HITRADAR_TAG=dev` before `docker compose up -d --wait app`.
-
-### First sign-in
-
-Open the exact HTTPS URL configured as `HITRADAR_ORIGIN`; plain HTTP on a LAN IP cannot use passkeys.
-For a new installation or an upgrade without an owner, generate a random setup code locally:
-
-```sh
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
-Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then enter it on the setup screen and save a passkey.
-For local development, set the same variable in your shell before starting Hypercorn and use `localhost`.
-After registration the code cannot enroll another owner and can be removed from the deployment configuration.
-Keep access to your passkey (for example via a synced password manager). Under **Settings → Passkeys**, choose a name
-and confirm with an existing passkey before enrolling another one. There is no password fallback or automated recovery.
-A server backup retains public credentials, not the authenticators' private keys.
-
-Open the profile menu to change your display name or upload a PNG, JPEG or WebP profile photo (up to 512 KiB;
-the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
-create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
-Invitations expire after 24 hours. Invited members can browse charts and manage their own profile and passkeys; the
-owner alone can import charts and manage other users.
-
-Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
-Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
-the service worker does not cache application responses.
-Refreshing loads the current server build: pages and static assets use `Cache-Control: no-store`, and CSS/JavaScript
-URLs include a content fingerprint that changes even when a rebuild keeps the same version or commit.
-The reverse proxy must preserve these cache headers and must not force caching for HitRadar.
-
-### Web Push
-
-Generate and store a VAPID key once, outside Git:
-
-```sh
-uv run --locked python -c 'import base64; from py_vapid import Vapid; v = Vapid(); v.generate_keys(); print(base64.urlsafe_b64encode(v.private_key.private_numbers().private_value.to_bytes(32)).decode().rstrip("="))'
-```
-
-Set the generated text as `HITRADAR_VAPID_PRIVATE_KEY`: 43 base64url characters without padding, encoding a 32-byte
-P-256 private key. This is not the passkey setup code. Set `HITRADAR_VAPID_SUBJECT=mailto:operator@example.com`
-using your own contact, or use an HTTPS contact URL. Leave both settings empty to disable Web Push. Keep the same key
-across normal updates. Users enable or disable their device subscription explicitly.
-This foundation sends only test notifications, to supported Apple, Mozilla and Google browser push services. It does not
-keep device endpoints server-side or send chart alerts yet. Reverse proxies must allow 8 KiB request bodies on
-`/api/push/test`; that route is limited to five test sends per minute per installation and a five-second provider timeout.
-
-## Artist info and previews
-
-Opening an artist queries MusicBrainz (rate limited to one request per second, cached 30 days in `charts.sqlite3`) and
-the iTunes Search API for a 30-second preview and cover art, and Deezer for the artist image, all on the native
-`/artist` page. Only the artist and track names leave the container. Set
-`HITRADAR_ARTIST_LOOKUP=false` to disable both.
-
-## Updates and rollback
-
-Stable instances check the latest stable GitHub Release and show a dismissible popup for a newer version, with a link to
-release notes. A dismissal applies to that version on that device. The check sends only a fixed user agent (no instance
-or user data); set `HITRADAR_UPDATE_CHECK=false` to turn it off. Beta does not announce stable builds as an update.
-The popup never pulls or restarts anything. An installed PWA offers a reload separately after the server changes.
-
-1. Note the running version from `/api/version` and save a copy of `.env` off-host. Make sure the previous version is
-   available as a pinned registry image before updating.
-2. Keep `HITRADAR_TAG=latest` for stable, `beta` for beta (with a separate `DATA_PATH`), or set a pinned release tag such
-   as `v0.1.0`. Run `sh scripts/update.sh` from the deployment checkout. The script validates Compose, takes an online
-   SQLite backup if needed, pulls, recreates, waits for health, and reports what is running.
-3. If an update fails, inspect `docker compose logs app`, put the previous tag in `.env`, then run
-   `docker compose pull app` and `docker compose up -d --wait app`. Verify `/api/version` and `/healthz`. Restore data
-   only if required for the version you are returning to. When rolling back from 0.1.10 to an older version, restore
-   the pre-update `auth.sqlite3` backup: older versions cannot read the new account schema.
-
-## Data and backups
-
-One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
-`DATA_PATH/auth.sqlite3` holds profiles, passkeys and login state, and `DATA_PATH/charts.sqlite3` holds imported charts.
-Host backups under `DATA_PATH/backups/` include chart data, profiles and public credentials but not active sessions, challenges,
-pending invitations or setup codes. Copy the backups and separate `.env` to
-protected off-host storage. To restore, stop the app, preserve the current databases and their sidecar files separately,
-and install the corresponding backups under their original names with UID/GID `10001` before restarting.
-
-## Releases
-
-Feature PRs go to `beta`; only promotions go to `main`. Every branch push and pull request builds and smoke-tests
-Docker images for `linux/amd64` and `linux/arm64`. Validation builds are not published. Only pushes to `beta`
-automatically publish to GHCR (`beta` and `beta-<sha>`).
-
-For each version bump, write `docs/releases/vX.Y.Z.md` with `## Nederlands` and `## English` sections. CI checks
-that both sections contain notes. Run the publish workflow manually with reviewed `docs/releases/<tag>.md`
-to publish an immutable version from `main` (`vX.Y.Z`, also `latest`) or a prerelease from `beta` (`vX.Y.Z-beta.N`).
-Both languages are required for each release tag, and the same Markdown is used in the GitHub Release.
-## Import charts
-
-After signing in, drop or select up to 20 files. For each file, enter a chart name and year, plus an ISO week
-for weekly editions. Click **Preview**, then check the first 20 rows and the total. **Import** appears only after
-a successful preview. Each file is validated in full before any entries are saved. A chart appearance is linked
-to its chart edition (year and optional week); a track can appear in more than one edition. The home table
-filters as you type, with chart, year and week filters and sorting. A week range only matches weekly editions.
-
-- CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
-- Excel (`.xls` and `.xlsx`): first worksheet with the same three headings. For `.xlsx`, place them within the first
-  128 columns. Formula cells need values saved by Excel; HitRadar does not evaluate formulas.
-  The NPO Radio 2 Top 2000 workbook uses `Notering` for position. Enter the edition year separately; `Jaartal` is
-  the track year in that workbook and is not imported.
-- PDF: selectable text in aligned columns, with a recognized heading row and the position in the first column.
-  Scans, wrapped entries and publisher-specific layouts may need conversion to CSV first.
-
-The limit is 4 MiB and 10,000 entries per file. The browser sends one file per request; the reverse proxy must
-allow a request body of at least **4,210,688 bytes** on `/api/charts/import/`. Reimporting an edition updates the
-positions in the file and keeps their IDs; positions absent from the file are not deleted. Tracks are matched
-by normalized artist and title, not fuzzy matching.
+Vind je HitRadar handig? Een ⭐ op GitHub helpt, net als een kop koffie via
+[Buy me a coffee](https://buymeacoffee.com/flux76) of [Ko-fi](https://ko-fi.com/flux76).
