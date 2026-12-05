@@ -2,7 +2,6 @@ const { ceremony, supported } = await import(`./passkey.js${new URL(import.meta.
 
 const byId = (id) => document.getElementById(id);
 const copy = byId("account-copy").dataset;
-const settings = byId("settings-dialog");
 
 async function request(path, body) {
   const options = body === undefined ? { cache: "no-store" } : { method: "POST" };
@@ -54,13 +53,7 @@ async function refresh() {
   }
 }
 
-for (const button of document.querySelectorAll("[data-dialog]")) {
-  button.addEventListener("click", () => {
-    byId("profile-menu").open = false;
-    byId(button.dataset.dialog).showModal();
-    if (settings.open) refresh().catch(() => { byId("keys-status").textContent = copy.failed; });
-  });
-}
+if (byId("account-keys")) refresh().catch(() => { byId("keys-status").textContent = copy.failed; });
 
 const menu = byId("profile-menu");
 document.addEventListener("click", (event) => { if (!menu.contains(event.target)) menu.open = false; });

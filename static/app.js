@@ -1,6 +1,6 @@
 "use strict";
 
-const byId = (id) => document.getElementById(id);
+const byId = (id) => document.getElementById(id) ?? { dataset: {}, hidden: false, disabled: false, textContent: "", addEventListener() {} };
 const copy = byId("copy").dataset;
 const body = document.body.dataset;
 const status = (key) => { byId("push-status").textContent = copy[key]; };

@@ -86,6 +86,33 @@ def test_refresh_does_not_cache_pages_or_application_assets(monkeypatch, tmp_pat
     asyncio.run(check())
 
 
+def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+
+    async def check(owner):
+        instance = app.create_app()
+        await instance.startup()
+        client = instance.test_client()
+        monkeypatch.setattr(
+            Auth, "account_for_token", lambda *_: {"id": "u", "name": "U", "avatar": False, "owner": owner}
+        )
+        pages = {}
+        for url in ("/", "/import", "/profile", "/settings"):
+            response = await client.get(url, headers={"Cookie": "__Host-hitradar=x"})
+            pages[url] = (response.status_code, await response.get_data(as_text=True))
+        return pages
+
+    pages = asyncio.run(check(True))
+    assert all(status == 200 for status, _ in pages.values())
+    assert 'id="chart-files"' in pages["/import"][1] and 'id="chart-files"' not in pages["/"][1]
+    assert 'id="profile-form"' in pages["/profile"][1] and 'id="add-passkey"' in pages["/settings"][1]
+    assert 'class="sidenav"' in pages["/"][1] and 'href="/import?lang=' in pages["/"][1]
+    assert "<dialog class=\"account-dialog\"" not in pages["/"][1]
+    member = asyncio.run(check(False))
+    assert member["/import"][0] in {401, 403}
+    assert 'href="/import?lang=' not in member["/"][1]
+
+
 def test_asset_urls_change_after_same_version_rebuild(monkeypatch, tmp_path):
     shutil.copytree(app.ROOT / "static", tmp_path / "static")
     monkeypatch.setattr(app, "ROOT", tmp_path)

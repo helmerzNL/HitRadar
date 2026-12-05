@@ -10,7 +10,7 @@
   <title>HitRadar{% if beta %} beta{% endif %}</title>
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
-  <script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>
+  {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
@@ -36,14 +36,14 @@
             <span class="avatar" aria-hidden="true">{{ account.name[:1] | upper }}</span>{% endif %}
             <div><strong>{{ account.name }}</strong><small>{{ account_copy.owner if account.owner else account_copy.member }}</small></div>
           </div>
-          <button class="user-menu__item" type="button" data-dialog="profile-dialog">
+          <a class="user-menu__item" href="/profile?lang={{ locale }}">
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
             {{ account_copy.profile }}
-          </button>
-          <button class="user-menu__item" type="button" data-dialog="settings-dialog">
+          </a>
+          <a class="user-menu__item" href="/settings?lang={{ locale }}">
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
             {{ account_copy.settings }}
-          </button>
+          </a>
           <div class="user-menu__separator"></div>
           <button class="user-menu__item" id="logout" type="button" data-error="{{ messages.auth_failed }}">
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
@@ -54,86 +54,28 @@
       </details>
     </div>
   </header>
+  <div class="shell">
+  <nav class="sidenav" aria-label="{{ account_copy.menu }}">
+    <a class="sidenav__item{% if not page %} is-active{% endif %}" href="/?lang={{ locale }}"{% if not page %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <span>{{ account_copy.tracks }}</span>
+    </a>
+    {% if account.owner %}
+    <a class="sidenav__item{% if page == 'import' %} is-active{% endif %}" href="/import?lang={{ locale }}"{% if page == 'import' %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+      <span>{{ charts.import }}</span>
+    </a>
+    {% endif %}
+  </nav>
   <main class="page">
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page == "profile" %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <section class="box" id="reload" hidden>
       <h2>{{ messages.reload_title }}</h2>
       <button id="reload-now" type="button">{{ messages.reload }}</button>
     </section>
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
   </main>
-
-  <dialog class="account-dialog" id="profile-dialog" aria-labelledby="profile-title">
-    <div class="dialog-head">
-      <h2 id="profile-title">{{ account_copy.profile }}</h2>
-      <form method="dialog"><button class="secondary">{{ account_copy.close }}</button></form>
-    </div>
-    <div class="dialog-body">
-      <form class="stack box" id="profile-form">
-        {% if account.avatar %}<img class="avatar avatar--lg" src="/api/auth/avatar" alt="">{% else %}
-        <span class="avatar avatar--lg" aria-hidden="true">{{ account.name[:1] | upper }}</span>{% endif %}
-        <label>{{ account_copy.display }} <input name="name" required maxlength="60" value="{{ account.name }}"></label>
-        <label>{{ account_copy.photo }} <input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
-        {% if account.avatar %}<label class="check"><input name="removePhoto" type="checkbox"> {{ account_copy.remove_photo }}</label>{% endif %}
-        <div><button type="submit">{{ account_copy.save }}</button></div>
-        <p id="profile-status" role="status"></p>
-      </form>
-    </div>
-  </dialog>
-
-  <dialog class="account-dialog" id="settings-dialog" aria-labelledby="settings-title">
-    <div class="dialog-head">
-      <h2 id="settings-title">{{ account_copy.settings }}</h2>
-      <form method="dialog"><button class="secondary">{{ account_copy.close }}</button></form>
-    </div>
-    <div class="dialog-body">
-      <section class="box">
-        <h3>{{ messages.language }}</h3>
-        <nav class="lang-switch" aria-label="{{ messages.language }}">
-          {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
-          <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
-          {% endfor %}
-        </nav>
-      </section>
-      <section class="box">
-        <h3>{{ account_copy.passkeys }}</h3>
-        <ul id="account-keys"></ul>
-        <form class="stack" id="add-passkey">
-          <label>{{ account_copy.key_name }} <input name="name" maxlength="60" required></label>
-          <div><button type="submit">{{ account_copy.add_key }}</button></div>
-        </form>
-        <p id="keys-status" role="status"></p>
-      </section>
-      {% if account.owner %}
-      <section class="box">
-        <h3>{{ account_copy.users }}</h3>
-        <ul id="account-users"></ul>
-        <h4>{{ account_copy.pending }}</h4>
-        <ul id="account-invites"></ul>
-        <form class="stack" id="create-invite">
-          <label>{{ account_copy.display }} <input name="name" maxlength="60" required></label>
-          <div><button type="submit">{{ account_copy.invite }}</button></div>
-        </form>
-        <label id="invite-result" hidden>{{ account_copy.invite_link }} <input id="invite-url" readonly></label>
-        <p id="users-status" role="status"></p>
-      </section>
-      {% endif %}
-      <section class="box">
-        <h3>{{ messages.install }}</h3>
-        <p>{{ messages.install_help }}</p>
-        <div class="stack"><button id="install" type="button" hidden>{{ messages.install }}</button></div>
-      </section>
-      <section class="box">
-        <h3>{{ messages.push }}</h3>
-        <p id="push-status" aria-live="polite">{{ messages.push_help }}</p>
-        <div class="stack">
-          <button id="subscribe" type="button" hidden>{{ messages.enable }}</button>
-          <button id="unsubscribe" type="button" class="secondary" hidden>{{ messages.disable }}</button>
-          <button id="test-push" type="button" class="secondary" hidden>{{ messages.test }}</button>
-        </div>
-      </section>
-    </div>
-  </dialog>
+  </div>
 
   <dialog id="release" aria-labelledby="release-title">
     <div class="dialog-body">
