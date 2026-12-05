@@ -110,6 +110,8 @@ before any entries are saved. Browse the saved edition and search by title or ar
 - CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
 - Excel (`.xls` and `.xlsx`): first worksheet with the same three headings. For `.xlsx`, place them within the first
   128 columns. Formula cells need values saved by Excel; HitRadar does not evaluate formulas.
+  The NPO Radio 2 Top 2000 workbook uses `Notering` for position. Enter the edition year separately; `Jaartal` is
+  the track year in that workbook and is not imported.
 - PDF: selectable text in aligned columns, with a recognized heading row and the position in the first column.
   Scans, wrapped entries and publisher-specific layouts may need conversion to CSV first.
 

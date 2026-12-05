@@ -21,7 +21,7 @@ FILE_LIMIT = 4 * 1024 * 1024
 ROW_LIMIT = 10_000
 PAGE_SIZE = 50
 ALIASES = (
-    {"position", "positie", "rank", "pos", "plaats", "posizione", "rang", "platz", "posición"},
+    {"position", "positie", "notering", "rank", "pos", "plaats", "posizione", "rang", "platz", "posición"},
     {
         "artist",
         "artiest",

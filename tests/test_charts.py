@@ -62,8 +62,8 @@ def test_duplicate_csv_positions_refuse_entire_file():
 def test_xlsx_reads_first_sheet_and_handles_empty_cells():
     workbook = Workbook()
     sheet = workbook.active
-    sheet.append(["Positie", None, "Titel", "Artiest"])
-    sheet.append([1, None, "Test Song", "Test Artist"])
+    sheet.append(["index", "Notering", "Titel", "Artiest", "Jaartal", None, "Memo"])
+    sheet.append([0, 1, "Test Song", "Test Artist", 2005, None, "Ignored"])
     workbook.create_sheet().append(["Not a hit list"])
     buffer = io.BytesIO()
     workbook.save(buffer)
