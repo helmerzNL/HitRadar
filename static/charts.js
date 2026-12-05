@@ -44,13 +44,22 @@
       tbody = table.createTBody();
       target.append(table);
     }
-    for (const row of rows) {
+    for (const entry of rows) {
+      // Import previews carry one chart entry instead of library aggregates.
+      const row = entry.charts ? entry : {
+        ...entry,
+        charts: [entry.chart],
+        editions: 1,
+        best: entry.position,
+        first_year: entry.year,
+        last_year: entry.year,
+      };
       const tr = tbody.insertRow();
       const title = tr.insertCell();
       title.className = "track-title";
-      const trackLink = document.createElement("a");
+      const trackLink = document.createElement(row.track_id ? "a" : "span");
       trackLink.className = "artist-link";
-      trackLink.href = "/track?id=" + row.track_id;
+      if (row.track_id) trackLink.href = "/track?id=" + row.track_id;
       trackLink.textContent = row.title;
       title.append(trackLink);
       const artistCell = tr.insertCell();
