@@ -206,6 +206,7 @@ def create_app():
             "/track",
             "/import",
             "/profile",
+            "/profile/ai",
             "/settings",
             "/sw.js",
             "/manifest.webmanifest",
@@ -243,6 +244,10 @@ def create_app():
     @app.get("/profile")
     async def profile_page():
         return await home(page="profile")
+
+    @app.get("/profile/ai")
+    async def profile_ai_page():
+        return await home(page="profile-ai")
 
     @app.get("/settings")
     async def settings_page():

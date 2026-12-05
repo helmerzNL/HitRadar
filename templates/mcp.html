@@ -1,31 +1,66 @@
-<section class="box stack" id="mcp-apps"
-         data-failed="{{ messages.auth_failed }}" data-confirm="{{ mcp_copy.confirm }}"
-         data-revoke="{{ mcp_copy.revoke }}" data-empty="{{ mcp_copy.empty }}"
-         data-saved="{{ account_copy.saved }}" data-disabled="{{ mcp_copy.disabled }}">
-  <h2>{{ mcp_copy.title }}</h2>
-  <p>{{ mcp_copy.access }} {{ mcp_copy.limits }}</p>
-  <label>{{ mcp_copy.url }} <input id="mcp-url" readonly></label>
-  <button type="button" class="secondary" id="mcp-copy">{{ mcp_copy["copy"] }}</button>
-  <p id="mcp-warning" role="status" hidden>{{ mcp_copy.https }}</p>
-  <details>
-    <summary>{{ mcp_copy.connect }}</summary>
-    <p>{{ mcp_copy.connect_help }}</p>
-    <p>Claude Code: <code id="mcp-cli"></code></p>
-    <p>VS Code: <code id="mcp-vscode"></code></p>
-    <p>{{ mcp_copy.origins }}</p>
-  </details>
-  <details>
-    <summary>{{ mcp_copy.tools }}</summary>
-    <ul id="mcp-tools"></ul>
-  </details>
-  <h3>{{ mcp_copy.connected }}</h3>
-  <p>{{ mcp_copy.revoke_help }}</p>
-  <ul id="mcp-connections"></ul>
+<div class="account-stack" id="mcp-apps"
+     data-failed="{{ messages.auth_failed }}" data-confirm="{{ mcp_copy.confirm }}"
+     data-revoke="{{ mcp_copy.revoke }}" data-empty="{{ mcp_copy.empty }}"
+     data-saved="{{ account_copy.saved }}" data-disabled="{{ mcp_copy.disabled }}"
+     data-no-owner="{{ mcp_copy.no_owner }}" data-loading="{{ mcp_copy.loading }}"
+     data-copied="{{ mcp_copy.copied }}" data-revoked="{{ mcp_copy.revoked }}"
+     data-read-only="{{ mcp_copy.read_only }}" data-tool-titles="{{ mcp_copy.tool_titles | tojson | forceescape }}">
   {% if account.owner %}
-  <form class="stack" id="mcp-settings">
-    <label class="check"><input type="checkbox" name="enabled"> {{ mcp_copy.enabled }}</label>
-    <button type="submit">{{ account_copy.save }}</button>
-  </form>
+  <section class="box stack" id="mcp-owner" aria-labelledby="mcp-owner-title">
+    <h2 id="mcp-owner-title">{{ mcp_copy.owner_config }}</h2>
+    <form class="stack" id="mcp-settings">
+      <label class="check"><input type="checkbox" name="enabled" disabled> {{ mcp_copy.enabled }}</label>
+      <label for="mcp-origin">{{ mcp_copy.public_origin }}</label>
+      <input id="mcp-origin" readonly aria-describedby="mcp-origin-help">
+      <p id="mcp-origin-help">{{ mcp_copy.origin_help }}</p>
+      <div><button type="submit" disabled>{{ account_copy.save }}</button></div>
+      <p id="mcp-settings-status" role="status"></p>
+    </form>
+  </section>
   {% endif %}
-  <p id="mcp-status" role="status"></p>
-</section>
+  <section class="box stack" id="mcp-connect" aria-labelledby="mcp-connect-title">
+    <h2 id="mcp-connect-title">{{ mcp_copy.connect }}</h2>
+    <p>{{ mcp_copy.access }}</p>
+    <p id="mcp-status" role="status">{{ mcp_copy.loading }}</p>
+    <div id="mcp-retry-action" hidden><button type="button" class="secondary" id="mcp-retry">{{ mcp_copy.retry }}</button></div>
+    <div class="stack" id="mcp-connect-body" hidden>
+      <label for="mcp-url">{{ mcp_copy.url }}</label>
+      <div class="mcp-url-row">
+        <input id="mcp-url" readonly>
+        <button type="button" class="secondary" id="mcp-copy">{{ mcp_copy["copy"] }}</button>
+      </div>
+      <p id="mcp-copy-status" role="status"></p>
+      <p id="mcp-warning" role="status" hidden>{{ mcp_copy.https }}</p>
+      <details class="mcp-guide">
+        <summary>Claude</summary>
+        <p>{{ mcp_copy.claude_help }}</p>
+      </details>
+      <details class="mcp-guide">
+        <summary>Claude Code</summary>
+        <p>{{ mcp_copy.cli_help }}</p>
+        <pre class="mcp-code"><code id="mcp-cli"></code></pre>
+      </details>
+      <details class="mcp-guide">
+        <summary>ChatGPT</summary>
+        <p>{{ mcp_copy.chatgpt_help }}</p>
+      </details>
+      <details class="mcp-guide">
+        <summary>GitHub Copilot / VS Code</summary>
+        <p>{{ mcp_copy.vscode_help }}</p>
+        <pre class="mcp-code"><code id="mcp-vscode"></code></pre>
+      </details>
+      <p>{{ mcp_copy.origins }}</p>
+    </div>
+  </section>
+  <section class="box stack" id="mcp-tools-card" aria-labelledby="mcp-tools-title" hidden>
+    <h2 id="mcp-tools-title">{{ mcp_copy.tools }}</h2>
+    <p>{{ mcp_copy.limits }}</p>
+    <ul id="mcp-tools"></ul>
+  </section>
+  <section class="box stack" id="mcp-connections-card" aria-labelledby="mcp-connections-title" hidden>
+    <h2 id="mcp-connections-title">{{ mcp_copy.connected }}</h2>
+    <p>{{ mcp_copy.revoke_help }}</p>
+    <ul id="mcp-connections"></ul>
+    <p id="mcp-connections-status" role="status"></p>
+  </section>
+</div>
