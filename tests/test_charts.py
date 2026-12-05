@@ -170,3 +170,6 @@ def test_library_links_track_appearances_to_editions_and_filters_by_week(tmp_pat
     chart_id = next(row["chart_id"] for row in store.editions() if row["id"] == annual)
     assert store.library({"chart": chart_id}, "title", False, 0)["rows"] == [appearances[1]]
     assert store.library({"week_to": 9}, "position", False, 0)["rows"] == [appearances[0]]
+    summary = store.summary()
+    assert (summary["tracks"], summary["editions"], summary["entries"]) == (1, 2, 2)
+    assert [(row["name"], row["entries"]) for row in summary["charts"]] == [("Annual", 1), ("Weekly", 1)]

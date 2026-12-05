@@ -62,6 +62,10 @@ for (const button of document.querySelectorAll("[data-dialog]")) {
   });
 }
 
+const menu = byId("profile-menu");
+document.addEventListener("click", (event) => { if (!menu.contains(event.target)) menu.open = false; });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape") menu.open = false; });
+
 function formAction(id, statusId, action) {
   const form = byId(id);
   if (!form) return;

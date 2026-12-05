@@ -34,10 +34,11 @@
     if (!tbody) {
       const table = document.createElement("table");
       const header = table.createTHead().insertRow();
-      for (const label of [copy.position, copy.title, copy.artist, copy.chart, copy.year, copy.week]) {
+      for (const [label, numeric] of [[copy.position, true], [copy.title], [copy.artist], [copy.chart], [copy.year, true], [copy.week, true]]) {
         const cell = document.createElement("th");
         cell.scope = "col";
         cell.textContent = label;
+        if (numeric) cell.className = "num";
         header.append(cell);
       }
       tbody = table.createTBody();
@@ -45,8 +46,20 @@
     }
     for (const row of rows) {
       const tr = tbody.insertRow();
-      for (const value of [row.position, row.title, row.artist, row.chart, row.year, row.week || "—"]) {
-        tr.insertCell().textContent = value;
+      const position = tr.insertCell();
+      position.className = "num";
+      const badge = document.createElement("span");
+      badge.className = "pos";
+      badge.textContent = row.position;
+      position.append(badge);
+      tr.insertCell().textContent = row.title;
+      tr.cells[1].className = "track-title";
+      tr.insertCell().textContent = row.artist;
+      tr.insertCell().textContent = row.chart;
+      for (const value of [row.year, row.week || "—"]) {
+        const cell = tr.insertCell();
+        cell.className = "num";
+        cell.textContent = value;
       }
     }
   }
@@ -89,7 +102,48 @@
     }
   }
 
+  async function loadSummary() {
+    const data = await json("/api/charts/summary");
+    const stats = el("chart-stats");
+    stats.replaceChildren(
+      ...[[copy.statCharts, data.charts.length], [copy.statEditions, data.editions],
+        [copy.statTracks, data.tracks], [copy.statEntries, data.entries]].map(([label, value]) => {
+        const item = document.createElement("div");
+        const number = document.createElement("strong");
+        number.textContent = value.toLocaleString();
+        const text = document.createElement("span");
+        text.textContent = label;
+        item.append(number, text);
+        return item;
+      }),
+    );
+    const details = el("chart-contents");
+    details.hidden = !data.charts.length;
+    const table = document.createElement("table");
+    const head = table.createTHead().insertRow();
+    for (const [label, numeric] of [[copy.chart], [copy.year, true], [copy.statEditions, true], [copy.statEntries, true]]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      if (numeric) cell.className = "num";
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const row of data.charts) {
+      const tr = body.insertRow();
+      const years = row.first_year === row.last_year ? row.first_year : row.first_year + "–" + row.last_year;
+      tr.insertCell().textContent = row.name;
+      for (const value of [years ?? "—", row.editions, row.entries]) {
+        const cell = tr.insertCell();
+        cell.className = "num";
+        cell.textContent = typeof value === "number" ? value.toLocaleString() : value;
+      }
+    }
+    el("chart-contents-table").replaceChildren(table);
+  }
+
   async function loadEditions() {
+    loadSummary().catch(() => {});
     const selected = chart.value;
     editions = await json("/api/charts");
     const options = new Map(editions.map((row) => [row.chart_id, row.name]));
@@ -154,9 +208,10 @@
   const picker = el("chart-files");
   picker?.addEventListener("change", () => { addFiles(picker.files); picker.value = ""; });
   const drop = el("chart-drop");
-  for (const name of ["dragover", "drop"]) {
+  for (const name of ["dragover", "dragleave", "drop"]) {
     drop?.addEventListener(name, (event) => {
       event.preventDefault();
+      drop.classList.toggle("is-over", name === "dragover");
       if (name === "drop") addFiles(event.dataTransfer.files);
     });
   }

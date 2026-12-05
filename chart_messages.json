@@ -1,5 +1,6 @@
 {
   "en": {
+    "contents": "Library contents", "stat_charts": "Charts", "stat_editions": "Editions", "stat_tracks": "Unique tracks", "stat_entries": "Entries", "stat_empty": "No charts imported yet.",
     "import": "Import charts", "help": "Add up to 20 PDF, XLS, XLSX or CSV files (4 MiB each). Import appears after a successful preview.",
     "choose": "Drop files here or choose files", "chart": "Chart name", "year": "Year", "week": "Week (optional)",
     "preview": "Preview", "save": "Import", "remove": "Remove", "library": "Chart editions", "edition": "Edition",
@@ -13,6 +14,7 @@
     "queue_full": "At most 20 files can be queued.", "no_results": "No entries to display."
   },
   "nl": {
+    "contents": "Inhoud van de bibliotheek", "stat_charts": "Hitlijsten", "stat_editions": "Edities", "stat_tracks": "Unieke tracks", "stat_entries": "Noteringen", "stat_empty": "Nog geen hitlijsten geïmporteerd.",
     "import": "Hitlijsten importeren", "help": "Voeg tot 20 PDF-, XLS-, XLSX- of CSV-bestanden toe (4 MiB per bestand). Importeren verschijnt na een geslaagd voorbeeld.",
     "choose": "Sleep bestanden hierheen of kies bestanden", "chart": "Naam hitlijst", "year": "Jaar", "week": "Week (optioneel)",
     "preview": "Voorbeeld", "save": "Importeren", "remove": "Verwijderen", "library": "Hitlijst­edities", "edition": "Editie",
@@ -26,6 +28,7 @@
     "queue_full": "Er passen maximaal 20 bestanden in de wachtrij.", "no_results": "Geen noteringen om te tonen."
   },
   "it": {
+    "contents": "Contenuto della libreria", "stat_charts": "Classifiche", "stat_editions": "Edizioni", "stat_tracks": "Brani unici", "stat_entries": "Posizioni", "stat_empty": "Nessuna classifica importata.",
     "import": "Importa classifiche", "help": "Aggiungi fino a 20 file PDF, XLS, XLSX o CSV (4 MiB ciascuno). Controlla ogni anteprima prima di salvare.",
     "choose": "Trascina o seleziona i file", "chart": "Nome della classifica", "year": "Anno", "week": "Settimana (facoltativa)",
     "preview": "Anteprima", "save": "Importa", "remove": "Rimuovi", "library": "Edizioni", "edition": "Edizione",
@@ -39,6 +42,7 @@
     "queue_full": "La coda può contenere al massimo 20 file.", "no_results": "Nessuna voce da mostrare."
   },
   "fr": {
+    "contents": "Contenu de la bibliothèque", "stat_charts": "Classements", "stat_editions": "Éditions", "stat_tracks": "Titres uniques", "stat_entries": "Entrées", "stat_empty": "Aucun classement importé.",
     "import": "Importer des classements", "help": "Ajoutez jusqu’à 20 fichiers PDF, XLS, XLSX ou CSV (4 Mio chacun). Vérifiez chaque aperçu avant d’enregistrer.",
     "choose": "Déposez ou sélectionnez vos fichiers", "chart": "Nom du classement", "year": "Année", "week": "Semaine (facultative)",
     "preview": "Aperçu", "save": "Importer", "remove": "Retirer", "library": "Éditions", "edition": "Édition",
@@ -52,6 +56,7 @@
     "queue_full": "La file est limitée à 20 fichiers.", "no_results": "Aucune entrée à afficher."
   },
   "de": {
+    "contents": "Inhalt der Bibliothek", "stat_charts": "Hitlisten", "stat_editions": "Ausgaben", "stat_tracks": "Eindeutige Titel", "stat_entries": "Einträge", "stat_empty": "Noch keine Hitlisten importiert.",
     "import": "Charts importieren", "help": "Füge bis zu 20 PDF-, XLS-, XLSX- oder CSV-Dateien hinzu (je 4 MiB). Prüfe jede Vorschau vor dem Speichern.",
     "choose": "Dateien hier ablegen oder auswählen", "chart": "Name der Chartliste", "year": "Jahr", "week": "Woche (optional)",
     "preview": "Vorschau", "save": "Importieren", "remove": "Entfernen", "library": "Chartausgaben", "edition": "Ausgabe",
@@ -65,6 +70,7 @@
     "queue_full": "Es können höchstens 20 Dateien vorgemerkt werden.", "no_results": "Keine Einträge zum Anzeigen."
   },
   "es": {
+    "contents": "Contenido de la biblioteca", "stat_charts": "Listas", "stat_editions": "Ediciones", "stat_tracks": "Canciones únicas", "stat_entries": "Entradas", "stat_empty": "Aún no se importó ninguna lista.",
     "import": "Importar listas", "help": "Añade hasta 20 archivos PDF, XLS, XLSX o CSV (4 MiB por archivo). Revisa cada vista previa antes de guardar.",
     "choose": "Suelta o selecciona archivos", "chart": "Nombre de la lista", "year": "Año", "week": "Semana (opcional)",
     "preview": "Vista previa", "save": "Importar", "remove": "Quitar", "library": "Ediciones", "edition": "Edición",
