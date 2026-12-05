@@ -12,7 +12,7 @@ from werkzeug.datastructures import FileStorage
 import app
 from auth import Auth
 from charts import FILE_LIMIT, Charts, ImportProblem
-from import_jobs import JOB_LIMIT, RETENTION, ImportJobs
+from import_jobs import ITEM_LIMIT, JOB_LIMIT, PAGE_SIZE, RETENTION, ImportJobs
 from sources import Sources
 
 OWNER = {"Origin": "http://localhost:7272", "Cookie": "hitradar-local=owner"}
@@ -22,6 +22,14 @@ OTHER = {**OWNER, "Cookie": "hitradar-local=other"}
 @pytest.fixture
 def configured(monkeypatch, tmp_path):
     monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Sources,
+        "catalog",
+        lambda _, source: {
+            "years": list(range(1965 if source == "top40" else 1999, 2026)),
+            "latest_week": 52,
+        },
+    )
     monkeypatch.setattr(
         Auth,
         "account_for_token",
@@ -163,6 +171,219 @@ def test_uploaded_batch_runs_without_browser_and_recovers_review(monkeypatch, co
                 )
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("years", [2, 40])
+def test_one_start_processes_multiple_complete_years_with_bounded_status(monkeypatch, configured, years):
+    total = years * 52
+    done, receipts = finished_after(monkeypatch, total)
+    entered, release = threading.Event(), threading.Event()
+    fetched = []
+
+    def fetch(_, source, year, week):
+        fetched.append((year, week))
+        if len(fetched) == 61:
+            entered.set()
+            assert release.wait(20)
+        if (year, week) == (1966, 13):
+            raise ImportProblem("source_missing")
+        data = source_data(year, week)
+        if (year, week) == (1966, 14):
+            data["content"] = csv(39).decode()
+        return data
+
+    monkeypatch.setattr(Sources, "fetch", fetch)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            store = instance.extensions["import_jobs"].charts
+            store.save("Top 40", 1965, 1, [{"position": 1, "artist": "Original", "title": "Keep"}])
+            client = instance.test_client(use_cookies=False)
+            response = await client.post(
+                "/api/charts/jobs",
+                headers=OWNER,
+                json={**selection(1, 52), "year_from": 1965, "year_to": 1965 + years - 1},
+            )
+            assert response.status_code == 201
+            identifier = (await response.get_json())["id"]
+            assert await asyncio.to_thread(entered.wait, 20)
+            status_response = await client.get("/api/charts/jobs", headers=OWNER)
+            job = (await status_response.get_json())[0]
+            assert (job["total"], job["done"], job["saved"], job["skipped"]) == (total, 61, 60, 1)
+            assert len(job["items"]) == PAGE_SIZE and job["next"] == PAGE_SIZE
+            assert job["current"] == "Top 40-1966-10.csv"
+            assert len(await status_response.get_data()) < 16000
+            path = f"/api/charts/jobs/{identifier}"
+            assert (await client.get(path, headers=OTHER)).status_code == 404
+            assert (await client.get(path)).status_code == 401
+            assert (
+                await client.get(path, headers={**OWNER, "Cookie": "hitradar-local=member"})
+            ).status_code == 403
+            assert (await client.get(path + "?offset=-1", headers=OWNER)).status_code == 400
+            assert (await client.get(path + "?offset=1000000", headers=OWNER)).status_code == 400
+            page = await (await client.get(path + "?offset=60", headers=OWNER)).get_json()
+            assert page["offset"] == 60 and page["items"][1]["state"] == "running"
+            release.set()
+            # One request queued every year; no browser polling or per-year starts drive work.
+            assert await asyncio.to_thread(done.wait, 180)
+            job = await (await client.get(path, headers=OWNER)).get_json()
+            assert job["state"] == "completed" and job["done"] == job["total"] == total
+            assert (job["saved"], job["skipped"], job["review"], job["failed"]) == (total - 3, 1, 1, 1)
+            assert job["entries"] == (total - 3) * 40 and len(job["items"]) == PAGE_SIZE
+            assert len(fetched) == total - 1 and len(receipts) == total
+            assert fetched == sorted(fetched)
+            page = await (await client.get(path + "?offset=60", headers=OWNER)).get_json()
+            missing, review = page["items"][4:6]
+            assert missing["state"] == "failed" and missing["error"] == "source_missing"
+            assert review["state"] == "review" and review["reason"] == "review_incomplete"
+            assert len(review["rows"]) == 20
+            # Paged-out uncertain content is still confirmable and counts update globally.
+            assert (
+                await client.post(
+                    path + f"/items/{review['id']}/save",
+                    headers=OWNER,
+                    form=review["fields"],
+                )
+            ).status_code == 200
+            job = await (await client.get(path, headers=OWNER)).get_json()
+            assert (job["review"], job["saved"], job["entries"]) == (0, total - 2, (total - 3) * 40 + 39)
+            with closing(store.connect()) as db:
+                assert db.execute("SELECT COUNT(*) FROM import_jobs").fetchone()[0] == 1
+                assert (
+                    db.execute("SELECT COUNT(*) FROM import_items WHERE content IS NOT NULL").fetchone()[0]
+                    == 0
+                )
+
+    try:
+        asyncio.run(check())
+    finally:
+        release.set()
+
+
+def test_source_archive_bounds_latest_week_and_independent_upload_limit(monkeypatch, configured):
+    monkeypatch.setattr(ImportJobs, "next_item", lambda _: None)
+    monkeypatch.setattr(
+        Sources,
+        "catalog",
+        lambda _, source: {
+            "years": list(range(1965, 2027)),
+            "latest_week": 48,
+        },
+    )
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            path = "/api/charts/jobs"
+            full = {**selection(1, 53), "year_from": 1965, "year_to": 2026}
+            for invalid in [
+                {"year_from": 1964},
+                {"year_to": 2027},
+                {"year_to": 9999},
+                {"year_from": 2026, "year_to": 1965},
+                {"week_from": 0},
+                {"week_to": 54},
+                {"week_from": 53, "week_to": 1},
+                {"preview_only": 1},
+                {"year_from": 2026, "week_from": 49},
+            ]:
+                response = await client.post(path, headers=OWNER, json={**full, **invalid})
+                assert response.status_code == 400, invalid
+            assert (await client.post(path, headers=OTHER, json=full)).status_code == 201
+            job = (await (await client.get(path, headers=OTHER)).get_json())[0]
+            expected = 61 * 53 + 48
+            assert job["total"] == expected and job["done"] == 0 and len(job["items"]) == PAGE_SIZE
+            last = await (
+                await client.get(f"{path}/{job['id']}?offset={expected - 1}", headers=OTHER)
+            ).get_json()
+            assert last["items"][0]["fields"]["week"] == "48" and last["next"] is None
+            assert (
+                await client.post(f"{path}/{job['id']}/files", headers=OTHER, **upload())
+            ).status_code == 409
+            identifier = (await (await client.post(path, headers=OWNER, json={"kind": "upload"})).get_json())[
+                "id"
+            ]
+            for _ in range(ITEM_LIMIT):
+                assert (
+                    await client.post(f"{path}/{identifier}/files", headers=OWNER, **upload())
+                ).status_code == 201
+            assert (
+                await client.post(f"{path}/{identifier}/files", headers=OWNER, **upload())
+            ).status_code == 409
+            status = await (await client.get(f"{path}/{identifier}", headers=OWNER)).get_json()
+            assert status["total"] == ITEM_LIMIT == 60 and len(status["items"]) == PAGE_SIZE
+
+    asyncio.run(check())
+
+
+def test_source_catalog_failure_does_not_create_partial_job(monkeypatch, configured):
+    def unavailable(*_):
+        raise ImportProblem("source_unavailable")
+
+    monkeypatch.setattr(Sources, "catalog", unavailable)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            response = await client.post("/api/charts/jobs", headers=OWNER, json=selection())
+            assert (
+                response.status_code == 502 and (await response.get_json())["error"] == "source_unavailable"
+            )
+            assert await (await client.get("/api/charts/jobs", headers=OWNER)).get_json() == []
+
+    asyncio.run(check())
+
+
+def test_large_legacy_job_recovers_without_reexpansion_or_losing_reviews(tmp_path):
+    charts = Charts(tmp_path / "charts.sqlite3")
+    charts.initialize()
+    sources = Sources("test")
+    sources.fetch = lambda source, year, week: source_data(year, week)
+    jobs = ImportJobs(charts, sources, app.app.logger)
+    jobs.initialize()
+    fields = [
+        {"source": "top40", "chart": "Top 40", "year": str(year), "week": str(week)}
+        for year in (2024, 2025)
+        for week in range(1, 53)
+    ]
+    job = jobs.create("owner", "source", fields)
+    item = jobs.next_item()
+    jobs.process(item)  # Atomic saved receipt, before finish.
+    with closing(charts.connect()) as db, db:
+        # Match the pre-upgrade tables: the new index has not been installed.
+        db.execute("DROP INDEX import_item_states")
+        review_id = db.execute("SELECT id FROM import_items WHERE ordinal = 70").fetchone()[0]
+        db.execute(
+            "UPDATE import_items SET state = 'review', content = ?, result = ? WHERE id = ?",
+            (
+                csv(),
+                json.dumps({"state": "review", "count": 40, "rows": [], "reason": "review_requested"}),
+                review_id,
+            ),
+        )
+    pending = jobs.next_item()
+    assert pending["ordinal"] == 1
+    jobs.resources.close()
+    recovered = ImportJobs(charts, sources, app.app.logger)
+    recovered.initialize()
+    try:
+        page = recovered.list("owner", job, 60)[0]
+        assert page["state"] == "queued" and page["total"] == 104 and page["done"] == 2
+        assert page["saved"] == 1 and page["review"] == 1 and page["entries"] == 40
+        assert page["items"][10]["id"] == review_id and page["items"][10]["state"] == "review"
+        assert recovered.review("owner", job, review_id, "preview", fields[70])["count"] == 40
+        item = recovered.next_item()
+        assert item["id"] == pending["id"]
+        recovered.finish(item, recovered.process(item))
+        while (item := recovered.next_item()) is not None:
+            recovered.finish(item, recovered.process(item))
+        assert recovered.list("owner")[0]["done"] == 104
+        assert recovered.list("owner")[0]["review"] == 1
+    finally:
+        recovered.resources.close()
 
 
 def test_source_batch_skips_before_fetch_and_runs_without_polling(monkeypatch, configured):

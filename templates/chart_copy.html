@@ -5,6 +5,8 @@
   {% for name in ('bulk_import', 'batch_saved', 'batch_skipped', 'batch_review', 'batch_failed', 'batch_entries', 'batch_done', 'batch_stopped', 'batch_stopping', 'batch_staging', 'batch_staging_help', 'batch_background', 'batch_resume', 'batch_dismiss', 'batch_full', 'batch_missing', 'batch_state', 'review_requested', 'review_unknown', 'review_metadata', 'review_incomplete', 'review_pdf') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}
+  data-batch-previous="{{ charts.batch_previous }}"
+  data-batch-next="{{ charts.batch_next }}"
   data-source-failed="{{ charts.source_failed }}"
   data-source-selection="{{ charts.source_selection }}"
   data-source-range-adjusted="{{ charts.source_range_adjusted }}"
