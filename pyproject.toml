@@ -1,10 +1,12 @@
 [project]
 name = "hitradar"
-version = "0.1.7"
+version = "0.1.8"
 requires-python = ">=3.15.2,<3.16"
 dependencies = [
     "cryptography==51.0.1",
+    "defusedxml==0.7.1",
     "hypercorn==0.18.0",
+    "openpyxl==3.1.5",
     "py-vapid==1.9.6",
     "pywebpush==2.5.0",
     "pypdf==7.2.0",

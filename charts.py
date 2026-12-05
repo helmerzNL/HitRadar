@@ -7,8 +7,13 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 from uuid import uuid4
+from xml.etree.ElementTree import ParseError
+from zipfile import BadZipFile, ZipFile
 
 import xlrd
+from defusedxml.common import DefusedXmlException
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
@@ -43,6 +48,26 @@ def key(text):
 
 
 def spreadsheet(data, suffix):
+    if suffix == ".xlsx":
+        stream = io.BytesIO(data)
+        with ZipFile(stream) as archive:
+            parts = archive.infolist()
+            if len(parts) > 1024 or sum(part.file_size for part in parts) > 64 * 1024 * 1024:
+                raise ImportProblem("size")
+        stream.seek(0)
+        book = load_workbook(stream, read_only=True, data_only=True, keep_links=False)
+        try:
+            if not book.worksheets:
+                raise ImportProblem("empty")
+            sheet = book.worksheets[0]
+            sheet.reset_dimensions()
+            for index, row in enumerate(sheet.iter_rows(max_col=128, values_only=True)):
+                if index > ROW_LIMIT:
+                    raise ImportProblem("too_many")
+                yield ["" if value is None else value for value in row]
+        finally:
+            book.close()
+        return
     if suffix == ".xls":
         book = xlrd.open_workbook(file_contents=data, on_demand=True)
         try:
@@ -83,7 +108,7 @@ def pdf_rows(data):
 
 def parse_file(filename, data):
     suffix = Path(filename).suffix.lower()
-    if suffix not in {".csv", ".xls", ".pdf"}:
+    if suffix not in {".csv", ".xls", ".xlsx", ".pdf"}:
         raise ImportProblem("format")
     if len(data) > FILE_LIMIT:
         raise ImportProblem("size")
@@ -122,7 +147,19 @@ def parse_file(filename, data):
                 raise ImportProblem("duplicate", line)
             seen.add(position)
             result.append({"position": position, "artist": artist, "title": title})
-    except (csv.Error, UnicodeError, xlrd.XLRDError, PyPdfError, IndexError, EOFError) as error:
+    except (
+        csv.Error,
+        UnicodeError,
+        xlrd.XLRDError,
+        PyPdfError,
+        IndexError,
+        EOFError,
+        BadZipFile,
+        InvalidFileException,
+        DefusedXmlException,
+        ParseError,
+        KeyError,
+    ) as error:
         raise ImportProblem("unreadable") from error
     if not result:
         raise ImportProblem("empty")

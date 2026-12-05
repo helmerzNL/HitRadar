@@ -3,6 +3,7 @@ import io
 import struct
 
 import pytest
+from openpyxl import Workbook
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from werkzeug.datastructures import FileStorage
@@ -56,6 +57,25 @@ def test_duplicate_csv_positions_refuse_entire_file():
     with pytest.raises(ImportProblem, match="duplicate") as error:
         parse_file("test.csv", b"Positie;Artiest;Titel\n1;Example;Song\n1;Other;Track\n")
     assert error.value.row == 3
+
+
+def test_xlsx_reads_first_sheet_and_handles_empty_cells():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["Positie", None, "Titel", "Artiest"])
+    sheet.append([1, None, "Test Song", "Test Artist"])
+    workbook.create_sheet().append(["Not a hit list"])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    workbook.close()
+    assert parse_file("Toplijst.XLSX", buffer.getvalue()) == [
+        {"position": 1, "artist": "Test Artist", "title": "Test Song"}
+    ]
+
+
+def test_invalid_xlsx_is_reported_as_unreadable():
+    with pytest.raises(ImportProblem, match="unreadable"):
+        parse_file("invalid.xlsx", b"Position,Artist,Title")
 
 
 def test_pagination_and_indexed_edition_scope(tmp_path):
