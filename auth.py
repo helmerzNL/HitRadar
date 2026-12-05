@@ -1,4 +1,3 @@
-import asyncio
 import hashlib
 import hmac
 import io
@@ -25,6 +24,8 @@ from webauthn.helpers.structs import (
     ResidentKeyRequirement,
     UserVerificationRequirement,
 )
+
+from backups import finish_thread
 
 SESSION_AGE = 86400
 CHALLENGE_AGE = 300
@@ -148,10 +149,10 @@ class Auth:
         return self.account_for_token(token) is not None
 
     async def signed_in(self):
-        return await asyncio.to_thread(self.session_valid, request.cookies.get(self.cookie))
+        return await finish_thread(self.session_valid, request.cookies.get(self.cookie))
 
     async def account(self):
-        return await asyncio.to_thread(self.account_for_token, request.cookies.get(self.cookie))
+        return await finish_thread(self.account_for_token, request.cookies.get(self.cookie))
 
     async def require_account(self, *, owner=False):
         account = await self.account()
@@ -441,9 +442,9 @@ class Auth:
                 abort(400)
             if phase in {"add", "authorize"}:
                 await self.require_account()
-            if phase in {"setup", "invite"} and not await asyncio.to_thread(self.reserve_setup):
+            if phase in {"setup", "invite"} and not await finish_thread(self.reserve_setup):
                 return jsonify(error="try_again"), 429
-            status, result = await asyncio.to_thread(
+            status, result = await finish_thread(
                 self.issue, phase, payload.get("code"), payload.get("name"), request.cookies.get(self.cookie)
             )
             return (jsonify(result) if status == 200 else jsonify(error=result)), status
@@ -458,7 +459,7 @@ class Auth:
                 abort(400)
             if phase in {"add", "authorize"}:
                 await self.require_account()
-            token = await asyncio.to_thread(
+            token = await finish_thread(
                 self.finish, phase, ticket, credential, request.cookies.get(self.cookie)
             )
             if not token:
@@ -481,7 +482,7 @@ class Auth:
         @app.get("/api/auth/settings")
         async def settings():
             account = await self.require_account()
-            return jsonify(await asyncio.to_thread(self.settings, account["id"]))
+            return jsonify(await finish_thread(self.settings, account["id"]))
 
         @app.post("/api/auth/profile")
         async def profile():
@@ -490,13 +491,13 @@ class Auth:
             name = label(payload.get("name")) if isinstance(payload, dict) else None
             if not name:
                 abort(400)
-            await asyncio.to_thread(self.update_profile, account["id"], name)
+            await finish_thread(self.update_profile, account["id"], name)
             return jsonify(ok=True)
 
         @app.get("/api/auth/avatar")
         async def photo():
             account = await self.require_account()
-            image = await asyncio.to_thread(self.photo, account["id"])
+            image = await finish_thread(self.photo, account["id"])
             return Response(image, mimetype="image/webp") if image else abort(404)
 
         @app.post("/api/auth/avatar")
@@ -506,7 +507,7 @@ class Auth:
             try:
                 if len(raw) > AVATAR_LIMIT:
                     abort(413)
-                await asyncio.to_thread(self.photo, account["id"], change=True, raw=raw or None)
+                await finish_thread(self.photo, account["id"], change=True, raw=raw or None)
             except UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError:
                 abort(400)
             return jsonify(ok=True)
@@ -518,19 +519,19 @@ class Auth:
             name = label(data.get("name")) if isinstance(data, dict) else None
             if not name:
                 abort(400)
-            return jsonify(url=await asyncio.to_thread(self.invite, name))
+            return jsonify(url=await finish_thread(self.invite, name))
 
         @app.post("/api/auth/<any(users,invites):kind>/<identifier>/remove")
         async def remove(kind, identifier):
             await self.require_account(owner=True)
             handler = self.remove_user if kind == "users" else self.cancel_invite
-            if not await asyncio.to_thread(handler, identifier):
+            if not await finish_thread(handler, identifier):
                 abort(404)
             return jsonify(ok=True)
 
         @app.post("/api/auth/logout")
         async def logout():
-            await asyncio.to_thread(self.revoke, request.cookies.get(self.cookie))
+            await finish_thread(self.revoke, request.cookies.get(self.cookie))
             response = jsonify(ok=True)
             response.delete_cookie(
                 self.cookie, path="/", secure=self.secure, httponly=True, samesite="Strict"

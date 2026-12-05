@@ -48,6 +48,19 @@
         <p id="keys-status" role="status"></p>
       </section>
       {% if account.owner %}
+      <section class="box stack" id="backup-panel">
+        <h3>{{ backup_copy.title }}</h3>
+        <p>{{ backup_copy.help }}</p>
+        <div><button id="backup-create" type="button">{{ backup_copy.create }}</button></div>
+        <form class="stack" id="backup-upload">
+          <label>{{ backup_copy.upload }} <input name="file" type="file" accept=".zip,application/zip" required></label>
+          <div><button type="submit">{{ backup_copy.upload }}</button></div>
+        </form>
+        <ul id="backup-list" class="backup-list"></ul>
+        <p id="backup-status" role="status" aria-live="polite"></p>
+        <a id="backup-login" href="/?lang={{ locale }}" hidden>{{ backup_copy.login }}</a>
+        <div id="backup-copy" hidden {% for key, value in backup_copy.items() %}data-{{ key }}="{{ value }}" {% endfor %}></div>
+      </section>
       <section class="box">
         <h3>{{ account_copy.users }}</h3>
         <ul id="account-users"></ul>

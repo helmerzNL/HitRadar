@@ -207,6 +207,13 @@ Stoppen doe je met `docker compose stop app`; bijwerken met `sh scripts/update.s
 Web Push, updates en terugdraaien, back-ups en lokale ontwikkeling staan in de
 [beheerhandleiding](docs/operations.md) (Engels).
 
+## Back-up en herstel
+
+De eigenaar kan via **Instellingen → Back-up en herstel** ZIP-back-ups maken, downloaden, uploaden en herstellen.
+Databases, profielfoto's en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
+Herstellen vraagt bevestiging, maakt eerst een veiligheidsback-up en vereist daarna opnieuw aanmelden.
+Zie [de operationele handleiding](docs/operations.md#browser-zip-backups) voor limieten en herstelvoorwaarden.
+
 ## Lokaal ontwikkelen
 
 Met Python 3.15 en [uv](https://docs.astral.sh/uv/):

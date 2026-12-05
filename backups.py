@@ -1,0 +1,403 @@
+import asyncio
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import stat
+import tempfile
+from contextlib import asynccontextmanager, closing
+from datetime import UTC, datetime
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+
+ZIP_LIMIT = 1024 * 1024 * 1024
+EXPANDED_LIMIT = 2 * ZIP_LIMIT
+ENTRY_LIMIT = 10_000
+DATABASES = {"auth.sqlite3", "charts.sqlite3", "push.sqlite3"}
+REQUIRED_DATABASES = {"auth.sqlite3", "charts.sqlite3"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}
+NAME = re.compile(r"hitradar-\d{8}T\d{12}Z\.zip")
+TRANSIENT_AUTH = (
+    "sessions",
+    "challenges",
+    "setup_limit",
+    "invites",
+    "oauth_tokens",
+    "oauth_codes",
+    "oauth_families",
+)
+
+
+class BackupProblem(Exception):
+    pass
+
+
+class Maintenance:
+    """Drain requests and whole import items before replacing shared data."""
+
+    def __init__(self):
+        self.condition = asyncio.Condition()
+        self.readers = 0
+        self.busy = False
+
+    async def enter(self, *, wait=False):
+        async with self.condition:
+            if wait:
+                await self.condition.wait_for(lambda: not self.busy)
+            elif self.busy:
+                raise BackupProblem("busy")
+            self.readers += 1
+
+    async def leave(self):
+        async with self.condition:
+            self.readers -= 1
+            self.condition.notify_all()
+
+    @asynccontextmanager
+    async def shared(self):
+        await self.enter(wait=True)
+        try:
+            yield
+        finally:
+            await self.leave()
+
+    @asynccontextmanager
+    async def exclusive(self):
+        async with self.condition:
+            if self.busy:
+                raise BackupProblem("busy")
+            self.busy = True
+        try:
+            async with self.condition:
+                await self.condition.wait_for(lambda: self.readers == 0)
+            yield
+        finally:
+            async with self.condition:
+                self.busy = False
+                self.condition.notify_all()
+
+
+async def finish_thread(function, *args, **kwargs):
+    # A disconnected browser must not release maintenance while its disk operation is still running.
+    task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    cancelled = False
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+    result = task.result()
+    if cancelled:
+        raise asyncio.CancelledError
+    return result
+
+
+def data_name(name):
+    if not isinstance(name, str):
+        return False
+    parts = name.split("/")
+    return (
+        bool(name)
+        and "\\" not in name
+        and ":" not in name
+        and all(part and not part.startswith(".") and part == part.rstrip(" .") for part in parts)
+        and parts[0].casefold() not in {"backup", "backups"}
+        and (name in DATABASES or Path(name).suffix.lower() in IMAGE_SUFFIXES)
+        and all(not re.match(r"(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)", part) for part in parts)
+        and all(ord(char) >= 32 for char in name)
+        and not any(char in name for char in '<>"|?*')
+    )
+
+
+def readonly(path):
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+def schema(db):
+    return {
+        (kind, name): re.sub(r"\s+", " ", sql.strip())
+        for kind, name, sql in db.execute(
+            "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'"
+        )
+    }
+
+
+def scrub(db):
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    db.execute("PRAGMA secure_delete=ON")
+    for table in TRANSIENT_AUTH:
+        if table in tables:
+            db.execute(f"DELETE FROM {table}")
+    db.commit()
+
+
+class Backups:
+    def __init__(self, data, version):
+        self.data = data
+        self.folder = data / "backup"
+        self.version = version
+
+    def initialize(self):
+        if self.folder.is_symlink():
+            raise BackupProblem("unsafe_path")
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for folder in self.data.glob(".restore-*"):
+            if folder.is_dir() and not folder.is_symlink():
+                self.recover(folder)
+
+    def path(self, name):
+        if not isinstance(name, str) or not NAME.fullmatch(name):
+            raise BackupProblem("missing")
+        path = self.folder / name
+        if path.is_symlink() or not path.is_file():
+            raise BackupProblem("missing")
+        return path
+
+    def list(self):
+        return [
+            {"name": path.name, "size": path.stat().st_size}
+            for path in sorted(self.folder.glob("hitradar-*.zip"), reverse=True)
+            if NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()
+        ]
+
+    def files(self):
+        found = []
+        for root, dirs, files in self.data.walk():
+            dirs[:] = [
+                name for name in dirs if name not in {"backup", "backups"} and not name.startswith(".")
+            ]
+            if any((root / name).is_symlink() for name in dirs):
+                raise BackupProblem("unsafe_path")
+            for name in files:
+                path = root / name
+                relative = path.relative_to(self.data).as_posix()
+                if not data_name(relative):
+                    continue
+                if path.is_symlink() or not path.is_file():
+                    raise BackupProblem("unsafe_path")
+                found.append((relative, path))
+        if not REQUIRED_DATABASES <= {name for name, _ in found}:
+            raise BackupProblem("database")
+        if len(found) >= ENTRY_LIMIT:
+            raise BackupProblem("size")
+        if len({name.casefold() for name, _ in found}) != len(found):
+            raise BackupProblem("unsafe_path")
+        return sorted(found)
+
+    @staticmethod
+    def digest(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    def publish(self, source):
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        target = self.folder / f"hitradar-{stamp}.zip"
+        # No partially written archive is ever listed or downloaded.
+        os.link(source, target)
+        return {"name": target.name, "size": target.stat().st_size}
+
+    def create(self):
+        with tempfile.TemporaryDirectory(prefix=".backup-", dir=self.folder) as temporary:
+            staging = Path(temporary)
+            metadata = {}
+            total = 0
+            archive = staging / "archive.zip"
+            with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as zipped:
+                for name, source in self.files():
+                    if name in DATABASES:
+                        copy = staging / name
+                        with closing(readonly(source)) as original, closing(sqlite3.connect(copy)) as db:
+                            original.backup(db)
+                            if name == "auth.sqlite3":
+                                scrub(db)
+                            if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                                raise BackupProblem("database")
+                        source = copy
+                    size = source.stat().st_size
+                    total += size
+                    if total > EXPANDED_LIMIT:
+                        raise BackupProblem("size")
+                    metadata[name] = {"size": size, "sha256": self.digest(source)}
+                    zipped.write(source, name)
+                zipped.writestr(
+                    "manifest.json",
+                    json.dumps(
+                        {
+                            "application": "HitRadar",
+                            "format": 1,
+                            "version": self.version,
+                            "created": datetime.now(UTC).isoformat(),
+                            "files": metadata,
+                        }
+                    ),
+                )
+            if archive.stat().st_size > ZIP_LIMIT:
+                raise BackupProblem("size")
+            return self.publish(archive)
+
+    def validate(self, archive, destination):
+        try:
+            with ZipFile(archive) as zipped:
+                entries = zipped.infolist()
+                names = [item.filename for item in entries]
+                if len(entries) > ENTRY_LIMIT or sum(item.file_size for item in entries) > EXPANDED_LIMIT:
+                    raise BackupProblem("size")
+                folded = {name.casefold() for name in names}
+                if (
+                    len(entries) <= 1
+                    or len(folded) != len(names)
+                    or any(
+                        "/".join(name.split("/")[:index]).casefold() in folded
+                        for name in names
+                        for index in range(1, len(name.split("/")))
+                    )
+                    or any(
+                        item.is_dir()
+                        or item.flag_bits & 1
+                        or stat.S_IFMT(item.external_attr >> 16) not in {0, stat.S_IFREG}
+                        or item.compress_type not in {0, ZIP_DEFLATED}
+                        for item in entries
+                    )
+                    or "manifest.json" not in names
+                    or zipped.getinfo("manifest.json").file_size > 1024 * 1024
+                ):
+                    raise BackupProblem("invalid")
+                manifest = json.loads(zipped.read("manifest.json"))
+                if not isinstance(manifest, dict) or manifest.get("application") != "HitRadar":
+                    raise BackupProblem("invalid")
+                version = manifest.get("version", "")
+                if (
+                    manifest.get("format") != 1
+                    or not isinstance(version, str)
+                    or not re.fullmatch(r"\d+\.\d+\.\d+", version)
+                    or tuple(map(int, version.split("."))) > tuple(map(int, self.version.split(".")))
+                ):
+                    raise BackupProblem("incompatible")
+                files = manifest.get("files")
+                if (
+                    not isinstance(files, dict)
+                    or set(files) != set(names) - {"manifest.json"}
+                    or not REQUIRED_DATABASES <= set(files)
+                ):
+                    raise BackupProblem("invalid")
+                for name, metadata in files.items():
+                    if not data_name(name) or not isinstance(metadata, dict):
+                        raise BackupProblem("invalid")
+                    item = zipped.getinfo(name)
+                    if metadata.get("size") != item.file_size:
+                        raise BackupProblem("invalid")
+                    target = destination.joinpath(*name.split("/"))
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with zipped.open(item) as source, target.open("xb") as output:
+                        shutil.copyfileobj(source, output, 1024 * 1024)
+                    if self.digest(target) != metadata.get("sha256"):
+                        raise BackupProblem("invalid")
+                    if name in DATABASES:
+                        self.validate_database(name, target)
+                return files
+        except (BadZipFile, ValueError, TypeError, KeyError, NotImplementedError, EOFError) as error:
+            raise BackupProblem("invalid") from error
+
+    def validate_database(self, name, path):
+        try:
+            with closing(readonly(path)) as db:
+                if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                    raise BackupProblem("database")
+                if db.execute("PRAGMA foreign_key_check").fetchone():
+                    raise BackupProblem("database")
+                live = self.data / name
+                if live.is_file():
+                    with closing(readonly(live)) as current:
+                        if schema(db) != schema(current):
+                            raise BackupProblem("incompatible")
+                elif name != "push.sqlite3" or schema(db) != {
+                    ("table", "push_tests"): "CREATE TABLE push_tests (sent_at INTEGER NOT NULL)"
+                }:
+                    raise BackupProblem("incompatible")
+                if (
+                    name == "auth.sqlite3"
+                    and not db.execute(
+                        "SELECT 1 FROM accounts JOIN passkeys ON accounts.id = passkeys.account_id "
+                        "WHERE accounts.id = 'owner'"
+                    ).fetchone()
+                ):
+                    raise BackupProblem("owner")
+        except sqlite3.DatabaseError as error:
+            raise BackupProblem("database") from error
+
+    def upload(self, source):
+        if source.stat().st_size > ZIP_LIMIT:
+            raise BackupProblem("size")
+        with tempfile.TemporaryDirectory(prefix=".validate-", dir=self.folder) as temporary:
+            self.validate(source, Path(temporary))
+        return self.publish(source)
+
+    def safe_target(self, name):
+        if not data_name(name):
+            raise BackupProblem("unsafe_path")
+        target = self.data.joinpath(*name.split("/"))
+        if target.is_symlink() or any(
+            parent.is_symlink() or (parent.exists() and not parent.is_dir())
+            for parent in target.parents
+            if parent.is_relative_to(self.data)
+        ):
+            raise BackupProblem("unsafe_path")
+        return target
+
+    def recover(self, folder):
+        journal = folder / "journal.json"
+        if journal.is_file() and not (folder / "committed").exists():
+            entries = json.loads(journal.read_text(encoding="utf-8"))
+            for name, existed in entries.items():
+                target = self.safe_target(name)
+                original = folder / "original" / name
+                if original.is_file():
+                    target.unlink(missing_ok=True)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(original, target)
+                elif not existed:
+                    target.unlink(missing_ok=True)
+        shutil.rmtree(folder)
+
+    def restore(self, backup_name):
+        archive = self.path(backup_name)
+        folder = Path(tempfile.mkdtemp(prefix=".restore-", dir=self.data))
+        try:
+            incoming = folder / "incoming"
+            incoming.mkdir()
+            files = self.validate(archive, incoming)
+            with closing(sqlite3.connect(incoming / "auth.sqlite3")) as db:
+                scrub(db)
+            with closing(sqlite3.connect(incoming / "charts.sqlite3")) as db, db:
+                db.execute("UPDATE import_items SET state = 'pending' WHERE state = 'running'")
+                db.execute("UPDATE import_jobs SET state = 'paused' WHERE state != 'completed'")
+            safety = self.create()
+            existing = dict(self.files())
+            names = sorted(set(existing) | set(files))
+            targets = {name: self.safe_target(name) for name in names}
+            for name in DATABASES & existing.keys():
+                with closing(sqlite3.connect(existing[name])) as db:
+                    if db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] != 0:
+                        raise BackupProblem("busy")
+                for suffix in ("-wal", "-shm", "-journal"):
+                    if Path(str(existing[name]) + suffix).exists():
+                        raise BackupProblem("busy")
+            (folder / "journal.json").write_text(
+                json.dumps({name: name in existing for name in names}), encoding="utf-8"
+            )
+            for name, target in targets.items():
+                if name in existing:
+                    original = folder / "original" / name
+                    original.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(target, original)
+                if name in files:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(incoming / name, target)
+            (folder / "committed").touch()
+        except BaseException:
+            self.recover(folder)
+            raise
+        self.recover(folder)
+        return safety
