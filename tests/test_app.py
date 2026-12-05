@@ -153,6 +153,16 @@ def test_spotlight_pages_keep_real_track_identity_and_accessible_controls(monkey
             assert app.CHART_MESSAGES[locale]["spotlight_artist"] in html
             assert 'id="artist-info" role="status"' in html
             assert 'id="artist-audio"' in html and 'id="artist-timeline"' in html
+            assert html.index("/static/chart_history.js?") < html.index("/static/artist.js?")
+            for key in (
+                "chart_journey",
+                "chart_journey_help",
+                "chart_journey_description",
+                "more",
+                "entries_shown",
+            ):
+                assert f'data-{key.replace("_", "-")}="' in html
+                assert unescape(app.CHART_MESSAGES[locale][key]) in unescape(html)
             track = await client.get(f"/track?id={track_id}&lang={locale}")
             html = await track.get_data(as_text=True)
             assert track.status_code == 200
@@ -161,6 +171,7 @@ def test_spotlight_pages_keep_real_track_identity_and_accessible_controls(monkey
             assert 'for="track-history-chart"' in html and 'id="track-appearances"' in html
             assert 'class="record-disc"' in html and 'id="track-audio"' in html
             assert app.CHART_MESSAGES[locale]["chart_journey"] in html
+            assert html.index("/static/chart_history.js?") < html.index("/static/track.js?")
             assert "Midnight Frequency" not in html
         assert (await client.get("/track?id=" + "0" * 32)).status_code == 404
 

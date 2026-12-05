@@ -56,60 +56,8 @@
   }
 
   function history(appearances) {
-    const select = el("track-history-chart");
-    const names = [...new Set(appearances.map((row) => row.chart))];
-    if (!names.length) return;
-    select.replaceChildren(...names.map((name) => {
-      const option = node("option", "", name);
-      option.value = name;
-      return option;
-    }));
-
-    function plot() {
-      const rows = appearances.filter((row) => row.chart === select.value)
-        .sort((a, b) => a.year - b.year || a.week - b.week);
-      const max = rows.reduce((value, row) => Math.max(value, row.position), 2);
-      const svg = (tag, attributes, text) => {
-        const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-        for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
-        if (text !== undefined) element.textContent = text;
-        return element;
-      };
-      const graph = svg("svg", {
-        class: "history-chart", viewBox: "0 0 640 240", role: "img",
-        "aria-labelledby": "history-chart-title history-chart-description",
-      });
-      graph.append(
-        svg("title", { id: "history-chart-title" }, copy.chartJourney + " · " + select.value),
-        svg("desc", { id: "history-chart-description" }, copy.chartJourneyDescription),
-      );
-      const x = (index) => rows.length === 1 ? 332 : 48 + index / (rows.length - 1) * 568;
-      const y = (position) => 28 + (position - 1) / (max - 1) * 156;
-      for (const position of new Set([1, Math.round((max + 1) / 2), max])) {
-        graph.append(
-          svg("path", { class: "history-chart__grid", d: `M48 ${y(position)}H616` }),
-          svg("text", { x: 4, y: y(position) + 4 }, "#" + position),
-        );
-      }
-      graph.append(svg("polyline", {
-        class: "history-chart__line",
-        points: rows.map((row, index) => `${x(index)},${y(row.position)}`).join(" "),
-      }));
-      const step = Math.max(1, Math.ceil((rows.length - 1) / 4));
-      rows.forEach((row, index) => {
-        if (rows.length <= 40 || index === 0 || index === rows.length - 1) {
-          graph.append(svg("circle", { class: "history-chart__point", cx: x(index), cy: y(row.position), r: 4 }));
-        }
-        if (index % step === 0 || index === rows.length - 1) {
-          const label = row.year + (row.week ? " / " + row.week : "");
-          graph.append(svg("text", { x: x(index), y: 218, "text-anchor": "middle" }, label));
-        }
-      });
-      el("track-history-plot").replaceChildren(graph);
-    }
-
-    select.addEventListener("change", plot);
-    plot();
+    if (!appearances.length) return;
+    window.HitRadarChartHistory(el("track-history-chart"), el("track-history-plot"), appearances, copy, "track-history");
     el("track-history").hidden = false;
   }
 

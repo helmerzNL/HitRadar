@@ -633,6 +633,10 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .progress span { display: block; height: 100%; width: var(--progress, 0%); background: var(--primary); }
 .player__label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
 .track-card .table-wrap { margin-top: 0; }
+.track-card > * { min-width: 0; }
+.artist-track-history { display: grid; gap: 12px; }
+.artist-places-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.artist-places caption { text-align: left; font-weight: 600; padding-block: 0 8px; overflow-wrap: anywhere; }
 .artist-places { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .artist-places th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .artist-places td { padding: 6px 12px; border-bottom: 1px solid var(--border); }
