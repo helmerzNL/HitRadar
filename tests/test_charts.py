@@ -157,7 +157,15 @@ def test_import_locale_keys_match():
         assert catalog.keys() == app.ACCOUNT_MESSAGES["en"].keys()
 
 
-def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path):
+@pytest.mark.parametrize(
+    "credit,names",
+    [
+        ("Queen & David Bowie", ["Queen", "David Bowie"]),
+        ("Afrojack, Aloe Blacc", ["Afrojack", "Aloe Blacc"]),
+        ("Afrojack, Sia & David Guetta", ["Afrojack", "Sia", "David Guetta"]),
+    ],
+)
+def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path, credit, names):
     monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(
         Auth,
@@ -176,7 +184,7 @@ def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path
                 form={"chart": "Collaboration chart", "year": "2025", "week": ""},
                 files={
                     "file": FileStorage(
-                        stream=io.BytesIO(b"Position;Artist;Title\n1;Queen & David Bowie;Under Pressure\n"),
+                        stream=io.BytesIO(f"Position;Artist;Title\n1;{credit};Under Pressure\n".encode()),
                         filename="chart.csv",
                     )
                 },
@@ -186,8 +194,8 @@ def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path
             row = (await (await client.get(f"/api/charts/{edition}/entries", headers=headers)).get_json())[
                 "rows"
             ][0]
-            assert row["artists"] == ["Queen", "David Bowie"]
-            for name in ("Queen", "David Bowie"):
+            assert row["artists"] == names
+            for name in names:
                 tracks = await (
                     await client.get("/api/artists/tracks", query_string={"name": name}, headers=headers)
                 ).get_json()
@@ -195,9 +203,11 @@ def test_import_exposes_individual_artist_links_and_tracks(monkeypatch, tmp_path
             page = await client.get("/track", query_string={"id": row["track_id"]}, headers=headers)
             assert page.status_code == 200
             html = await page.get_data(as_text=True)
-            assert 'href="/artist?name=Queen&amp;lang=en"' in html
-            assert 'href="/artist?name=David%20Bowie&amp;lang=en"' in html
-            assert 'href="/artist?name=Queen%20%26%20David%20Bowie"' not in html
+            from urllib.parse import quote
+
+            for name in names:
+                assert f'href="/artist?name={quote(name)}&amp;lang=en"' in html
+            assert f'href="/artist?name={quote(credit)}&amp;lang=en"' not in html
 
     asyncio.run(check())
 
