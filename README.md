@@ -103,11 +103,13 @@ Both languages are required for each release tag, and the same Markdown is used 
 ## Import charts
 
 After signing in, drop or select up to 20 files. For each file, enter a chart name and year, plus an ISO week
-for weekly editions. Check the first 20 rows and the total, then click **Import**. Each file is validated in full
+for weekly editions. Click **Preview**, then check the first 20 rows and the total. **Import** appears only after
+a successful preview. Each file is validated in full
 before any entries are saved. Browse the saved edition and search by title or artist.
 
 - CSV: UTF-8 or Windows-1252; use `Position,Artist,Title` or `Positie;Artiest;Titel` as column headings.
-- XLS: legacy Excel (`.xls`), first worksheet, same three headings. `.xlsx` is not supported.
+- Excel (`.xls` and `.xlsx`): first worksheet with the same three headings. For `.xlsx`, place them within the first
+  128 columns. Formula cells need values saved by Excel; HitRadar does not evaluate formulas.
 - PDF: selectable text in aligned columns, with a recognized heading row and the position in the first column.
   Scans, wrapped entries and publisher-specific layouts may need conversion to CSV first.
 
