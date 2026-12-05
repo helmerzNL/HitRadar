@@ -133,6 +133,11 @@ filters as you type, with chart, year and week filters and sorting. A week range
 
 On **Import charts**, choose **Top 2000** or **Top 40**, an inclusive year range, and for Top 40 an inclusive
 week range. The selected weeks are fetched for each selected year. Use the same start/end to fetch one edition.
+Choose the **Start year (oldest)** first, then the **End year (newest, included)**; for example, 2014 to 2025
+selects 12 annual editions. Earlier end years are unavailable. Raising the start beyond the end also raises the
+end, with a visible notice. Week endpoints likewise stay ordered when either changes. The live edition count
+includes both endpoints; fetching is disabled for empty/invalid weeks or a selection exceeding the remaining
+queue capacity. Weeks apply to every selected year, not a continuous cross-year date interval.
 The queue holds at most 60 editions, enough for the full Top 2000 archive or a Top 40 year; split larger ranges
 into batches. Top 2000 years are discovered from the official NPO Radio 2 page (currently 1999–2025).
 Top 40 uses the official weekly archive from 1965 through the latest published year/week.

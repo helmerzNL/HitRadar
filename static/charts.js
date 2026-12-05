@@ -16,6 +16,38 @@
   const imports = new Map();
   const saveAll = el("chart-save-all");
   const sourceForm = el("chart-source-form");
+  let sourceReady = false;
+
+  function updateSourceRange(changed) {
+    if (!sourceReady || sourceForm.dataset.busy) return;
+    const fields = sourceForm.elements;
+    const from = Number(fields.year_from.value);
+    let adjusted = false;
+    if (from > Number(fields.year_to.value)) {
+      fields.year_to.value = fields.year_from.value;
+      adjusted = true;
+    }
+    for (const option of fields.year_to.options) option.disabled = Number(option.value) < from;
+    if (fields.source.value === "top40") {
+      const start = Number(fields.week_from.value);
+      const end = Number(fields.week_to.value);
+      if (Number.isInteger(start) && Number.isInteger(end) && start >= 1 && start <= 53 && end >= 1 && end <= 53 && start > end) {
+        if (changed === fields.week_to) fields.week_from.value = end;
+        else fields.week_to.value = start;
+        adjusted = true;
+      }
+    }
+    if (changed) {
+      el("chart-source-status").textContent = "";
+      el("chart-range-notice").textContent = adjusted ? copy.sourceRangeAdjusted : "";
+    }
+    const valid = sourceForm.checkValidity();
+    const weeks = fields.source.value === "top40" ? Number(fields.week_to.value) - Number(fields.week_from.value) + 1 : 1;
+    const total = (Number(fields.year_to.value) - from + 1) * weeks;
+    const full = valid && total + queue.children.length > 60;
+    el("chart-range-summary").textContent = !valid ? copy.sourceRangeError : message(copy.sourceSelection, total) + (full ? " " + copy.sourceBatchFull : "");
+    sourceForm.querySelector("button[type=submit]").disabled = !valid || full;
+  }
 
   function updateSaveAll() {
     if (saveAll) saveAll.hidden = !Array.from(imports.keys()).some((form) => !form.querySelector(".chart-save").hidden);
@@ -274,10 +306,12 @@
         imports.delete(form);
         form.remove();
         updateSaveAll();
+        updateSourceRange();
       });
       if (placeholder) placeholder.replaceWith(form);
       else queue.append(form);
       updateSaveAll();
+      updateSourceRange();
     }
   }
 
@@ -296,6 +330,9 @@
 
   async function loadSource() {
     if (!sourceForm) return;
+    sourceReady = false;
+    el("chart-range-summary").textContent = "";
+    el("chart-range-notice").textContent = "";
     const result = el("chart-source-status");
     const controls = Array.from(sourceForm.querySelectorAll("input, select, button"));
     controls.forEach((input) => { input.disabled = true; });
@@ -316,6 +353,9 @@
         label.hidden = source !== "top40";
         label.querySelector("input").disabled = source !== "top40";
       }
+      el("chart-week-help").hidden = source !== "top40";
+      sourceReady = true;
+      updateSourceRange();
     } catch (error) {
       result.textContent = error.message;
       sourceForm.elements.source.disabled = false;
@@ -323,6 +363,9 @@
   }
 
   sourceForm?.elements.source.addEventListener("change", loadSource);
+  sourceForm?.addEventListener("input", (event) => {
+    if (event.target.name !== "source") updateSourceRange(event.target);
+  });
   sourceForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const fields = new FormData(sourceForm);
@@ -333,7 +376,7 @@
     const weekTo = source === "top40" ? Number(fields.get("week_to")) : 0;
     const result = el("chart-source-status");
     if (from > to || weekFrom > weekTo) {
-      result.textContent = copy.editionError;
+      result.textContent = copy.sourceRangeError;
       return;
     }
     const total = (to - from + 1) * (weekTo - weekFrom + 1);
@@ -375,7 +418,7 @@
             remove.type = "button";
             remove.className = "secondary";
             remove.textContent = copy.remove;
-            remove.addEventListener("click", () => pending.remove());
+            remove.addEventListener("click", () => { pending.remove(); updateSourceRange(); });
             pending.append(remove);
           }
         }
@@ -385,6 +428,7 @@
       controls.forEach((input) => { input.disabled = false; });
       delete sourceForm.dataset.busy;
       el("chart-files").disabled = false;
+      updateSourceRange();
     }
   });
 
