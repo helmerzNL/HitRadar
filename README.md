@@ -55,6 +55,9 @@ owner alone can import charts and manage other users.
 Use the browser's install option to open HitRadar in its own window. On iOS/iPadOS 16.4 or newer, add it to the Home
 Screen and open it there to opt into push. This is a PWA, not an App Store binary. It requires a network connection;
 the service worker does not cache application responses.
+Refreshing loads the current server build: pages and static assets use `Cache-Control: no-store`, and CSS/JavaScript
+URLs include a content fingerprint that changes even when a rebuild keeps the same version or commit.
+The reverse proxy must preserve these cache headers and must not force caching for HitRadar.
 
 ### Web Push
 

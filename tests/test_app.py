@@ -1,6 +1,8 @@
 import asyncio
 import base64
 import logging
+import re
+import shutil
 import sqlite3
 import struct
 import subprocess
@@ -44,12 +46,67 @@ def test_installation_assets_and_locales(monkeypatch, tmp_path):
             assert image.startswith(b"\x89PNG\r\n\x1a\n")
             assert struct.unpack_from("!II", image, 16) == tuple(map(int, icon["sizes"].split("x")))
         worker = await client.get("/sw.js")
-        assert worker.headers["Cache-Control"] == "no-cache"
+        assert worker.headers["Cache-Control"] == "no-store"
         assert "HitRadar build abcde" in await worker.get_data(as_text=True)
         assert (await (await client.get("/api/version")).get_json())["channel"] == "beta"
         assert (await client.get("/api/update")).status_code == 401
 
     asyncio.run(check())
+
+
+def test_refresh_does_not_cache_pages_or_application_assets(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        client = instance.test_client()
+        login = await client.get("/")
+        login_html = await login.get_data(as_text=True)
+        assert login.headers["Cache-Control"] == "no-store"
+        monkeypatch.setattr(
+            Auth,
+            "account_for_token",
+            lambda *_: {"id": "owner", "name": "Owner", "avatar": False, "owner": True},
+        )
+        page = await client.get("/")
+        page_html = await page.get_data(as_text=True)
+        assert page.headers["Cache-Control"] == "no-store"
+        for html in (login_html, page_html):
+            assets = re.findall(r'(?:href|src)="(/static/[^"]+\.(?:css|js)[^"]*)"', html)
+            assert assets
+            for url in assets:
+                assert re.search(r"\?v=[a-f0-9]{64}$", url)
+                response = await client.get(url)
+                assert response.status_code == 200
+                assert response.headers["Cache-Control"] == "no-store"
+        for url in ("/static/passkey.js", "/sw.js", "/manifest.webmanifest"):
+            assert (await client.get(url)).headers["Cache-Control"] == "no-store"
+
+    asyncio.run(check())
+
+
+def test_asset_urls_change_after_same_version_rebuild(monkeypatch, tmp_path):
+    shutil.copytree(app.ROOT / "static", tmp_path / "static")
+    monkeypatch.setattr(app, "ROOT", tmp_path)
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("HITRADAR_COMMIT", "same-commit")
+
+    async def stylesheet_url():
+        instance = app.create_app()
+        await instance.startup()
+        page = await instance.test_client().get("/")
+        return re.search(r'href="(/static/style.css[^"]*)"', await page.get_data(as_text=True))[1]
+
+    first = asyncio.run(stylesheet_url())
+    assert asyncio.run(stylesheet_url()) == first
+    with (tmp_path / "static" / "style.css").open("a", encoding="utf-8") as stylesheet:
+        stylesheet.write("\nbody { color: red; }\n")
+    second = asyncio.run(stylesheet_url())
+    assert second != first
+    with (tmp_path / "static" / "passkey.js").open("a", encoding="utf-8") as module:
+        module.write("\n// Changed module dependency\n")
+    assert asyncio.run(stylesheet_url()) != second
 
 
 def test_push_uses_real_encryption_and_test_delivery_policy(monkeypatch, tmp_path):

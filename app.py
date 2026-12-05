@@ -7,6 +7,7 @@ import re
 import sqlite3
 import time
 from contextlib import closing
+from hashlib import sha256
 from ipaddress import ip_address
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -104,6 +105,18 @@ def deliver_test(subscription, private_key, subject, text):
 def create_app():
     app = Quart(__name__)
     app.config.update(MAX_CONTENT_LENGTH=FILE_LIMIT + 16 * 1024, MAX_FORM_PARTS=5)
+    asset_version = sha256(
+        b"".join(
+            path.read_bytes()
+            for path in sorted((ROOT / "static").iterdir())
+            if path.suffix in {".css", ".js"}
+        )
+    ).hexdigest()
+
+    @app.context_processor
+    def asset_context():
+        return {"asset_version": asset_version}
+
     origin = os.environ.get("HITRADAR_ORIGIN", "http://localhost:7272").rstrip("/")
     parsed_origin = urlsplit(origin)
     if parsed_origin.hostname:
@@ -173,8 +186,10 @@ def create_app():
                 abort(413)
 
     @app.after_request
-    async def prevent_chart_cache(response):
-        if request.path.startswith("/api/charts"):
+    async def prevent_app_cache(response):
+        if request.path in {"/", "/sw.js", "/manifest.webmanifest"} or request.path.startswith(
+            ("/api/charts", "/static/")
+        ):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -326,7 +341,6 @@ def create_app():
     async def service_worker():
         response = await app.make_response(await render_template("sw.js", build=build))
         response.content_type = "text/javascript"
-        response.headers["Cache-Control"] = "no-cache"
         return response
 
     @app.get("/manifest.webmanifest")
