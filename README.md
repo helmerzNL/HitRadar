@@ -84,9 +84,11 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans. Klik naast je profielmenu op de actieve
   vlag voor alle talen met hun eigen naam; de huidige pagina en filters blijven behouden.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
-- **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
+- **Veilig inloggen** – passkeys, wachtwoord met verplichte authenticator-MFA en optioneel OpenID Connect.
+  De eigenaar nodigt gebruikers uit en kan inloggen met wachtwoord uitschakelen zonder accounts buiten te sluiten.
+  [Authenticatie en herstel](docs/authentication.md).
 - **Je AI-assistent aansluiten** – doorzoek hitlijsten, tracks, artiesten en statistieken via MCP met OAuth en
-  je passkey. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
+  je account. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
   Zie ook [MCP instellen](docs/operations.md#mcp-and-ai-assistants).
 - **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
 
@@ -141,7 +143,7 @@ beheerinterface.
 
 1. Open **Profiel → AI-apps** op `/profile/ai` (Instellingen verwijst daarheen) en kopieer het MCP-adres.
 2. Voeg dat adres als eigen HTTP-connector toe aan je assistent, bijvoorbeeld `https://hitradar.example.com/mcp`.
-3. Log in met je HitRadar-passkey en geef expliciet toestemming via OAuth.
+3. Log in op je HitRadar-account en geef expliciet toestemming via OAuth.
 
 Voor Claude Code:
 
@@ -314,7 +316,8 @@ via HTTPS (of `localhost`).
    ```
 
 5. Laat je reverse proxy naar poort `7272` van de host wijzen en open het adres uit `HITRADAR_ORIGIN`. Vul de
-   setupcode in en maak je passkey aan. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
+   setupcode in en maak een passkey of wachtwoord met authenticator-MFA aan. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
+   Zie [authenticatie](docs/authentication.md) voor optionele OIDC en het apart bewaren van de MFA-versleutelingssleutel.
 6. Installeer de app via de installatieoptie van je browser, of op iPhone/iPad via **Deel → Zet op beginscherm**.
 
 Controleren of alles draait: `GET /healthz` geeft `{"status":"ok"}` en `GET /api/version` toont de versie.
@@ -339,7 +342,7 @@ uv sync --locked
 uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 ```
 
-Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om de eerste passkey aan te
+Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om een eerste passkey of wachtwoord met MFA aan te
 maken. Activeer de git-hooks met `python scripts/setup_hooks.py`. Nieuwe functies gaan via een pull request naar `beta`.
 
 De [databasebenchmark](docs/performance.md) beschrijft de prestaties bij twee miljoen noteringen,

@@ -2,7 +2,7 @@
 
 This guide covers running, deploying and maintaining HitRadar. See the [README](../README.en.md) for an overview.
 HitRadar provides an installable PWA in six languages,
-passkey login, manual chart import, on-demand Top 2000/Top 40 source imports, opt-in Web Push test notifications
+passkey/password-with-MFA/optional OIDC login, manual chart import, on-demand Top 2000/Top 40 source imports, opt-in Web Push test notifications
 and an update notice. Read-only MCP with per-user OAuth consent is available; scheduled source imports are not.
 Chart-history analysis is available on **Analyze**, with private saved definitions and bounded SVG/table results.
 See [analysis semantics, API, limits and isolated acceptance setup](analyses.md). Owners import from the Charts header.
@@ -44,15 +44,19 @@ For a new installation or an upgrade without an owner, generate a random setup c
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then enter it on the setup screen and save a passkey.
+Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then enter it on the setup screen and save a passkey
+or a password with mandatory authenticator MFA.
 For local development, set the same variable in your shell before starting Hypercorn and use `localhost`.
 After registration the code cannot enroll another owner and can be removed from the deployment configuration.
 Keep access to your passkey (for example via a synced password manager). Under **Settings → Passkeys**, choose a name
-and confirm with an existing passkey before enrolling another one. There is no password fallback or automated recovery.
+and confirm with an existing passkey or password + MFA before enrolling another one.
+The same tab manages password/MFA and optional OIDC. The owner can persistently disable/re-enable password login,
+with remaining-method guards for every account. See [authentication and recovery](authentication.md).
+There is no automated recovery.
 A server backup retains public credentials, not the authenticators' private keys.
 
 Settings uses the same tab navigation as the profile page. **General** contains appearance, language and the AI
-connection link; **Passkeys** manages sign-in keys; **App and notifications** contains installation and Web Push.
+connection link; **Passkeys** manages all sign-in methods; **App and notifications** contains installation and Web Push.
 The owner additionally sees **User management** and **Backups**. Only the selected tab's controls are loaded.
 Tab links preserve the selected language and work without JavaScript; browser Back/Forward returns to the previous tab.
 
@@ -81,7 +85,7 @@ they also work without JavaScript. Escape and clicks outside dismiss the dropdow
 Open the profile menu to change your display name or upload a PNG, JPEG or WebP profile photo (up to 512 KiB;
 the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
 create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
-Invitations expire after 24 hours. Invited members can browse charts and manage their own profile and passkeys; the
+Invitations expire after 24 hours. Invited members can browse charts and manage their own profile and sign-in methods; the
 owner alone can import and edit charts, delete charts and manage other users.
 
 ### Chart overview and management
@@ -169,7 +173,7 @@ Changing that address invalidates existing assistant tokens. Remote connectors r
 local development can use `http://localhost:7272`.
 
 In **Profile → AI apps** at `/profile/ai?lang=en` (Settings links to this tab), copy the MCP address and add it as a custom HTTP connector
-in your assistant. Sign in with your HitRadar passkey and explicitly approve read access. First-time sign-in
+in your assistant. Sign in to your HitRadar account and explicitly approve read access. First-time sign-in
 returns to the consent page. Claude Code can use:
 
 ```sh
@@ -186,7 +190,8 @@ Claude/ChatGPT remote connector availability depends on the client and account. 
 discovery, dynamic public-client registration, mandatory PKCE S256, one-hour access tokens and rotating
 30-day refresh tokens. Codes and tokens are hashed in `auth.sqlite3`; no tokens are displayed or stored in Git.
 Cookie sessions do not authenticate MCP, and OAuth tokens do not authenticate the web API. Deleted users and
-changed passkeys invalidate their assistant grants. Reusing a code or rotated refresh token revokes its grant family.
+changed passkeys, password/MFA, linked OIDC identities or password-login policy invalidate assistant grants.
+Reusing a code or rotated refresh token revokes its grant family.
 Each user sees and revokes only their own apps, including the owner. Back up `auth.sqlite3` as before; it now also
 contains OAuth grants and the persistent consent-signing secret. Protect backups as credentials. Browser ZIP
 backup/restore removes grants and tokens; manually restoring an older SQLite backup can restore previously revoked
@@ -338,7 +343,9 @@ menu offers a reload separately; the notice does not appear below the page conte
 ## Data and backups
 
 One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
-`DATA_PATH/auth.sqlite3` holds profiles, passkeys and login state, and `DATA_PATH/charts.sqlite3` holds imported charts.
+`DATA_PATH/auth.sqlite3` holds profiles, passkeys, encrypted password/MFA credentials, external identities,
+saved login policy and login state; `DATA_PATH/auth.key` (or `HITRADAR_AUTH_KEY`) encrypts MFA secrets.
+`DATA_PATH/charts.sqlite3` holds imported charts.
 ### Browser ZIP backups
 
 The owner opens **Settings → Backup and restore** to create a backup, download it, upload an existing ZIP,
@@ -358,18 +365,20 @@ The reverse proxy must allow at least a **1 GiB request body** on `/api/backups/
 timeouts for upload and backup/restore. Other upload limits are unchanged. Reserve free disk space for the ZIPs,
 expanded incoming databases and a complete automatic safety backup. Archives are not automatically deleted.
 They are not encrypted: protect the data directory and copy downloads to protected off-host storage.
-Back up deployment configuration separately; this feature does not include `.env` or VAPID/private passkey keys.
+Back up deployment configuration and `auth.key` separately; this feature does not include `.env`, `auth.key`,
+OIDC client secrets or VAPID/private passkey keys.
 
 Restore requires owner access, the configured origin and an explicit browser confirmation. It validates all paths,
 checksums, SQLite integrity and schema compatibility before replacing anything. Backups from a newer application
-version or a different database schema are rejected; an owner with a stored passkey is required.
+version or a different database schema are rejected; an owner with a usable sign-in method is required.
+Stored MFA secrets must decrypt using the installation's authentication key before replacement.
 HitRadar creates another timestamped ZIP of the current state before restoration.
 Requests and the import worker drain before replacement; new data requests temporarily return `503` with
 `Retry-After: 5`, while `/healthz` remains available. Imports already processing finish first.
 Restored incomplete batches are paused and can be resumed explicitly.
 
 After restoration, all web sessions, pending invitations/challenges and OAuth grants/tokens are cleared.
-Sign in again with a passkey present in the restored backup, **on the same hostname**;
+Sign in again with a method present in the restored backup, **on the same hostname**;
 authenticator private keys are not part of the backup. Reconnect assistants after signing in.
 The app need not restart. Replacement failures roll back the original files; an interrupted replacement journal
 is recovered on the next startup, before any database is opened. The automatic safety ZIP remains available in `backup/`.

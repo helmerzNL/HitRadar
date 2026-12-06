@@ -520,7 +520,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const raw = fs.readFileSync("static/account.js", "utf8");
-const source = raw.slice(raw.indexOf("\n") + 1);
+const source = raw.split("\n").filter(line => !line.includes("await import(")).join("\n");
 class Element {
   constructor() { this.children = []; this.dataset = {}; this.events = {}; this.textContent = ""; }
   addEventListener(event, callback) { this.events[event] = callback; }
@@ -539,6 +539,7 @@ async function check(tab, owner, fail = false) {
   let requests = 0;
   const warnings = [];
   const context = {
+    authorize: async () => {},
     Blob, console: { warn: (...args) => warnings.push(args) },
     document: {
       getElementById: id => ids[id] || null, addEventListener() {},

@@ -13,6 +13,8 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
+from cryptography.fernet import Fernet, InvalidToken
+
 ZIP_LIMIT = 1024 * 1024 * 1024
 EXPANDED_LIMIT = 2 * ZIP_LIMIT
 ENTRY_LIMIT = 10_000
@@ -21,6 +23,8 @@ REQUIRED_DATABASES = {"auth.sqlite3", "charts.sqlite3"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}
 NAME = re.compile(r"hitradar-\d{8}T\d{12}Z\.zip")
 TRANSIENT_AUTH = (
+    "method_flows",
+    "method_limits",
     "sessions",
     "challenges",
     "setup_limit",
@@ -139,6 +143,7 @@ class Backups:
         self.data = data
         self.folder = data / "backup"
         self.version = version
+        self.auth = None
 
     def initialize(self):
         if self.folder.is_symlink():
@@ -317,14 +322,49 @@ class Backups:
                     ("table", "push_tests"): "CREATE TABLE push_tests (sent_at INTEGER NOT NULL)"
                 }:
                     raise BackupProblem("incompatible")
-                if (
-                    name == "auth.sqlite3"
-                    and not db.execute(
+                if name == "auth.sqlite3":
+                    password_owner = False
+                    passwords = []
+                    if db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='password_credentials'"
+                    ).fetchone():
+                        passwords = db.execute(
+                            "SELECT account_id, secret FROM password_credentials"
+                        ).fetchall()
+                        if passwords:
+                            try:
+                                key = (
+                                    os.environ.get("HITRADAR_AUTH_KEY")
+                                    or (self.data / "auth.key").read_bytes()
+                                )
+                                cipher = Fernet(key)
+                                for account_id, encrypted in passwords:
+                                    cipher.decrypt(encrypted)
+                                    password_owner |= account_id == "owner"
+                            except (OSError, ValueError, InvalidToken) as error:
+                                raise BackupProblem("auth_key") from error
+                    enabled = (
+                        db.execute(
+                            "SELECT value FROM auth_method_settings WHERE key='password_enabled'"
+                        ).fetchone()
+                        if passwords
+                        else None
+                    )
+                    password_owner = password_owner and enabled and enabled[0] == "true"
+                    passkey_owner = db.execute(
                         "SELECT 1 FROM accounts JOIN passkeys ON accounts.id = passkeys.account_id "
                         "WHERE accounts.id = 'owner'"
                     ).fetchone()
-                ):
-                    raise BackupProblem("owner")
+                    oidc_owner = False
+                    if not passkey_owner and not password_owner and self.auth and self.auth.oidc:
+                        oidc_owner = db.execute(
+                            "SELECT 1 FROM external_identities WHERE account_id='owner' AND issuer=?",
+                            (self.auth.oidc["ISSUER"],),
+                        ).fetchone()
+                        if oidc_owner:
+                            oidc_owner = self.auth.provider_ready()
+                    if not (passkey_owner or password_owner or oidc_owner):
+                        raise BackupProblem("owner")
         except sqlite3.DatabaseError as error:
             raise BackupProblem("database") from error
 

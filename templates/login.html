@@ -10,6 +10,7 @@
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <script src="/static/navigation.js?v={{ asset_version }}" defer></script>
   <script src="/static/auth.js?v={{ asset_version }}" type="module"></script>
+  <script src="/static/security.js?v={{ asset_version }}" type="module"></script>
 </head>
 <body>
   <main class="auth-page">
@@ -34,6 +35,7 @@
           <button type="submit">{{ heading }}</button>
         </form>
         <p id="auth-status" role="status"></p>
+        <section id="security-methods" class="stack" data-phase="{{ mode }}"></section>
         {% endif %}
         <p class="auth-note">{{ messages.install_help }}</p>
       </section>

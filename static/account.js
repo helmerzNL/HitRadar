@@ -1,4 +1,5 @@
 const { ceremony, supported } = await import(`./passkey.js${new URL(import.meta.url).search}`);
+const { authorize } = await import(`./security.js${new URL(import.meta.url).search}`);
 
 const byId = (id) => document.getElementById(id);
 const copy = byId("account-copy").dataset;
@@ -90,8 +91,8 @@ formAction("profile-form", "profile-status", async (form) => {
   location.reload();
 });
 formAction("add-passkey", "keys-status", async (form) => {
-  if (!supported(true) || !supported(false)) throw Object.assign(new Error("WebAuthn unavailable"), { userMessage: copy.unavailable });
-  await ceremony("authorize");
+  if (!supported(true)) throw Object.assign(new Error("WebAuthn unavailable"), { userMessage: copy.unavailable });
+  await authorize();
   await ceremony("add", { name: form.elements.name.value });
   form.reset();
   await refresh();
