@@ -1,0 +1,46 @@
+name: Database performance
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [beta, main]
+    paths:
+      - "charts.py"
+      - "library_*.py"
+      - "app.py"
+      - "artists.py"
+      - "backups.py"
+      - "Dockerfile"
+      - ".python-version"
+      - "static/charts.js"
+      - "static/artist.js"
+      - "static/track.js"
+      - "scripts/benchmark_database.py"
+      - "tests/test_database_performance.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/database-performance.yml"
+permissions:
+  contents: read
+jobs:
+  database-performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.13"
+      - run: uv sync --locked
+      - name: Guard plans and filter semantics
+        run: uv run --locked python -m pytest -q tests/test_database_performance.py
+      - name: Enforce the two-million-entry latency budgets
+        run: |
+          uv run --locked python scripts/benchmark_database.py \
+            --database "$RUNNER_TEMP/hitradar-database-benchmark/charts.sqlite3" \
+            --prepare --enforce --output "$RUNNER_TEMP/database-performance.json"
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: database-performance
+          path: ${{ runner.temp }}/database-performance.json
+          if-no-files-found: warn

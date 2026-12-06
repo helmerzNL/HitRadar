@@ -10,6 +10,7 @@ import tempfile
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 ZIP_LIMIT = 1024 * 1024 * 1024
@@ -373,6 +374,8 @@ class Backups:
             with closing(sqlite3.connect(incoming / "charts.sqlite3")) as db, db:
                 db.execute("UPDATE import_items SET state = 'pending' WHERE state = 'running'")
                 db.execute("UPDATE import_jobs SET state = 'paused' WHERE state != 'completed'")
+                # A restored revision must never collide with a cached post-backup import.
+                db.execute("UPDATE library_state SET token = ?", (uuid4().hex,))
             safety = self.create()
             existing = dict(self.files())
             names = sorted(set(existing) | set(files))

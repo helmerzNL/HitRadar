@@ -251,6 +251,9 @@ uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 Open `http://localhost:7272` and stop with Ctrl+C. Set `HITRADAR_SETUP_CODE` in your shell to create the first
 passkey. Enable the git hooks with `python scripts/setup_hooks.py`. New features go to `beta` through a pull request.
 
+The [database benchmark](docs/performance.md) documents two-million-entry performance,
+measurement methods and the first upgrade's startup, memory and storage implications.
+
 ## Support the project
 
 Like HitRadar? A ⭐ on GitHub helps, as does a coffee via [Buy me a coffee](https://buymeacoffee.com/flux76) or
