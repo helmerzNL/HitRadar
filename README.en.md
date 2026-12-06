@@ -40,9 +40,10 @@ each track and artist performed over the years. For chart lovers who host the ap
 ---
 
 > [!NOTE]
-> HitRadar is in active development. The foundation is in place: import charts, search them and explore them per
-> track or artist, bulk-import Top 2000 and Top 40 editions, and give AI assistants read-only access through MCP.
-> MCP is available in `beta`. Scheduled imports and alerts for new chart entries are still coming.
+> HitRadar v1.0.0 is the first stable release: import, search and analyze charts, bulk-import editions
+> and give AI assistants read-only access through MCP.
+> Use `latest` or `v1.0.0` for stable; `beta` remains the development channel.
+> Scheduled imports and alerts for new chart entries are still coming.
 
 ## What can it do?
 

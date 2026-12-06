@@ -40,9 +40,10 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 ---
 
 > [!NOTE]
-> HitRadar is volop in ontwikkeling. De basis staat: hitlijsten importeren, doorzoeken en per nummer of artiest
-> bekijken, Top 2000- en Top 40-edities in bulk importeren en AI-assistenten alleen-lezen-toegang geven via MCP.
-> MCP is beschikbaar in `beta`. Periodieke imports en meldingen bij nieuwe noteringen volgen nog.
+> HitRadar v1.0.0 is de eerste stabiele release: hitlijsten importeren, doorzoeken en analyseren,
+> edities in bulk importeren en AI-assistenten alleen-lezen-toegang geven via MCP.
+> Gebruik `latest` of `v1.0.0` voor stabiel; `beta` blijft het ontwikkelkanaal.
+> Periodieke imports en meldingen bij nieuwe noteringen volgen nog.
 
 ## Wat kan het?
 
