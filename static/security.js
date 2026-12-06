@@ -154,6 +154,12 @@ async function enrollment(form, phase) {
   const panel = node("section");
   panel.className = "stack";
   panel.append(node(phase === "setup" ? "h2" : "h3", copy.enroll), node("p", copy.enrollHelp));
+  const qr = node("img");
+  qr.className = "mfa-qr";
+  qr.src = pending.qr;
+  qr.alt = copy.qrAlt;
+  qr.width = qr.height = 240;
+  panel.append(qr);
   const secret = node("code", pending.secret);
   const link = node("a", copy.openAuthenticator);
   link.href = pending.uri;

@@ -26,6 +26,9 @@ There is no password-only authenticated session and no email-based identity link
   Usernames contain 3–64 lowercase ASCII letters/digits/dots/underscores/hyphens,
   start with a letter/digit, and are unique; they are not profile display names.
 - TOTP uses PyOTP: SHA-1, six digits, 30 seconds, with a ±1-step clock window.
+  Scan the locally generated SVG QR code with your authenticator, or enter the
+  secret manually. The QR uses Segno, as in DiscVault, and encodes exactly the
+  displayed `otpauth` link; no external service receives the secret.
   Confirm a five-minute enrollment using the displayed secret or `otpauth` link.
   Failed confirmation consumes enrollment; start again with a new secret.
   Enrollment, login and reauthentication consume the counter atomically.

@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pyotp
 import pytest
 import requests
+import segno
 from authlib.common.errors import AuthlibBaseError
 from cryptography.fernet import Fernet
 from joserfc import jwt
@@ -20,7 +21,7 @@ from joserfc.jwk import RSAKey
 
 import app
 import auth
-from auth_methods import PASSWORDS, BoundedOAuth, MethodError
+from auth_methods import PASSWORDS, BoundedOAuth, MethodError, totp_qr_data_uri
 from backups import BackupProblem, Backups
 from oauth import OAuth
 
@@ -28,6 +29,29 @@ ORIGIN = "https://hitradar.example"
 ISSUER = "https://identity.example"
 SETUP = "test-only-owner-setup-" * 3
 PASSWORD = "test-only-passphrase-with-entropy"
+
+
+@pytest.mark.parametrize("username", ["owner-user", "a" * 64])
+def test_totp_qr_encodes_the_provisioning_uri_locally(username, monkeypatch):
+    secret = pyotp.random_base32()
+    uri = pyotp.TOTP(secret).provisioning_uri(username, issuer_name="HitRadar")
+    make = segno.make
+    encoded = []
+
+    def capture(content, **options):
+        encoded.append(content)
+        assert options == {"error": "m"}
+        return make(content, **options)
+
+    monkeypatch.setattr("auth_methods.segno.make", capture)
+    image = totp_qr_data_uri(uri)
+    assert encoded == [uri]
+    assert image.startswith("data:image/svg+xml;base64,")
+    svg = base64.b64decode(image.split(",", 1)[1]).decode()
+    assert '<svg xmlns="http://www.w3.org/2000/svg"' in svg
+    assert "<path" in svg
+    assert "#000" in svg and "#fff" in svg
+    assert "<script" not in svg and "href=" not in svg
 
 
 @pytest.fixture
@@ -1276,6 +1300,10 @@ def test_password_http_origin_cookies_limits_and_no_session_before_mfa(tmp_path,
             assert started.headers["Cache-Control"] == "no-store"
             assert "Secure" in started.headers["Set-Cookie"] and "HttpOnly" in started.headers["Set-Cookie"]
             pending = await started.get_json()
+            assert pending["qr"] == totp_qr_data_uri(pending["uri"])
+            assert pending["uri"] == pyotp.TOTP(pending["secret"]).provisioning_uri(
+                body["username"], issuer_name="HitRadar"
+            )
             assert (await client.get("/api/auth/settings")).status_code == 401
             finished = await client.post(
                 "/api/auth/password/finish",

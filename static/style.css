@@ -884,3 +884,4 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
   .sidenav.is-collapsed .sidenav__footer { padding-inline: 2px; font-size: 11px; }
   .sidenav__item.is-active::before { content: ""; position: absolute; top: 10px; bottom: 10px; left: -7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--primary); }
 }
+.mfa-qr { width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; background: #fff; image-rendering: pixelated; }
