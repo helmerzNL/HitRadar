@@ -537,6 +537,15 @@ def create_app():
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
+        language_links = {
+            code: request.path
+            + "?"
+            + urlencode(
+                [(name, value) for name, value in request.args.items(multi=True) if name != "lang"]
+                + [("lang", code)]
+            )
+            for code, _ in LANGUAGES
+        }
         account = await auth.account()
         joining = request.args.get("join") == "1"
         if not account or joining:
@@ -546,6 +555,8 @@ def create_app():
                 locale=locale,
                 messages=MESSAGES[locale],
                 account_copy=ACCOUNT_MESSAGES[locale],
+                languages=LANGUAGES,
+                language_links=language_links,
                 mode="invite"
                 if joining
                 else "login"
@@ -576,15 +587,7 @@ def create_app():
             settings_tab=settings_tab,
             statistics=await finish_thread(charts.statistics) if settings_tab == "about" else None,
             languages=LANGUAGES,
-            language_links={
-                code: request.path
-                + "?"
-                + urlencode(
-                    [(name, value) for name, value in request.args.items(multi=True) if name != "lang"]
-                    + [("lang", code)]
-                )
-                for code, _ in LANGUAGES
-            },
+            language_links=language_links,
             chart_detail=chart_detail,
             chart_editions=chart_editions,
             countries=COUNTRIES,

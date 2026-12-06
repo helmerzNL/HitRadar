@@ -370,6 +370,45 @@ def test_language_menu_preserves_page_filters_and_build_details(monkeypatch, tmp
     asyncio.run(check())
 
 
+@pytest.mark.parametrize("mode", ["login", "setup", "invite", "unconfigured"])
+def test_login_uses_shared_flag_menu_inside_card(monkeypatch, tmp_path, mode):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("HITRADAR_SETUP_CODE", "x" * 32 if mode == "setup" else "")
+    monkeypatch.setattr(Auth, "owner", lambda *_: {"id": "owner"} if mode == "login" else None)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client()
+            for locale in app.MESSAGES:
+                query = {"lang": locale, "next": "/oauth/authorize?client_id=example"}
+                if mode == "invite":
+                    query["join"] = "1"
+                response = await client.get("/", query_string=query)
+                html = await response.get_data(as_text=True)
+                assert response.status_code == 200
+                card = html.split('<section class="auth-card">', 1)[1].split("</section>", 1)[0]
+                menu = card.split('id="language-menu"', 1)[1].split("</details>", 1)[0]
+                summary = menu.split("</summary>", 1)[0]
+                assert f"#{locale}" in summary
+                assert f'aria-label="{app.MESSAGES[locale]["language"]}"' in summary
+                assert menu.count('class="language-flag"') == 7
+                assert menu.count('aria-current="page"') == 1
+                assert 'class="lang-switch"' not in html
+                assert "/static/navigation.js?v=" in html
+                if mode != "unconfigured":
+                    assert f'data-phase="{mode}"' in card
+                for code, name in app.LANGUAGES:
+                    match = re.search(r'<a [^>]*href="([^"]+)" lang="' + code + '"', menu)
+                    assert match
+                    target = urlsplit(unescape(match[1]))
+                    assert target.path == "/"
+                    assert parse_qs(target.query) == {**{k: [v] for k, v in query.items()}, "lang": [code]}
+                    assert name in menu and f"#{code}" in menu
+
+    asyncio.run(check())
+
+
 def test_navigation_collapse_persistence_and_language_menu_keyboard_behavior():
     node = shutil.which("node")
     if not node:
@@ -447,6 +486,27 @@ for (const stored of [null, "true", "false"]) {
     assert.equal(language.open, false);
   }
 }
+const language = new Element();
+const events = {};
+vm.runInNewContext(fs.readFileSync("static/navigation.js", "utf8"), {
+  Intl,
+  document: {
+    documentElement: { lang: "en" },
+    getElementById: (id) => id === "language-menu" ? language : null,
+    querySelectorAll: () => [],
+    addEventListener: (name, handler) => events[name] = handler,
+  },
+});
+language.open = true;
+language.events.toggle();
+events.click({ target: language });
+assert.equal(language.open, true);
+events.keydown({ key: "Escape" });
+assert.equal(language.open, false);
+assert.equal(language.focused, true);
+language.open = true;
+events.click({ target: {} });
+assert.equal(language.open, false);
 """
     subprocess.run([node, "-e", script], cwd=Path(__file__).resolve().parents[1], check=True)
 
