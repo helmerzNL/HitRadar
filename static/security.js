@@ -60,6 +60,14 @@ const status = node("p");
 status.setAttribute("role", "status");
 status.setAttribute("aria-live", "polite");
 
+function restartSetup() {
+  document.getElementById("setup-gate").hidden = false;
+  document.getElementById("setup-choices").hidden = true;
+  document.getElementById("setup-method-screen").hidden = true;
+  document.getElementById("setup-back").disabled = false;
+  document.getElementById("setup-code").focus();
+}
+
 export async function authorize() {
   const settings = await fetch("/api/auth/settings", { cache: "no-store" }).then((r) => {
     if (!r.ok) throw new Error(copy.failed);
@@ -141,6 +149,7 @@ async function enrollment(form, phase) {
   form.hidden = true;
   if (phase === "setup") {
     for (const choice of document.querySelectorAll("#setup-choices input")) choice.disabled = true;
+    document.getElementById("setup-back").disabled = true;
   }
   const panel = node("section");
   panel.className = "stack";
@@ -170,18 +179,16 @@ async function enrollment(form, phase) {
       clearTimeout(expiry);
       status.textContent = copy.restartEnrollment;
       if (phase === "setup") {
-        document.getElementById("setup-gate").hidden = false;
-        document.getElementById("setup-choices").hidden = true;
+        restartSetup();
       }
     }
   };
   panel.append(confirmation);
-  root.append(panel);
+  form.parentElement.append(panel);
   const expiry = setTimeout(() => {
     panel.remove(); form.hidden = false; status.textContent = copy.restartEnrollment;
     if (phase === "setup") {
-      document.getElementById("setup-gate").hidden = false;
-      document.getElementById("setup-choices").hidden = true;
+      restartSetup();
     }
   }, 300000);
   otp.focus();
@@ -241,7 +248,7 @@ function providerForm(parent, phase, config, grant, onSaved) {
       // Setup grants are consumed by attempts, including failed discovery.
       if (phase === "setup") {
         form.hidden = true;
-        document.getElementById("setup-gate").hidden = false;
+        restartSetup();
       }
     } finally { save.disabled = false; }
   };
@@ -272,6 +279,16 @@ async function render() {
     passwordPanel = node("section"); oidcPanel = node("section");
     passwordPanel.className = oidcPanel.className = "stack";
     passwordPanel.hidden = oidcPanel.hidden = true;
+    const screen = node("section");
+    screen.id = "setup-method-screen";
+    screen.className = "stack";
+    screen.hidden = true;
+    const heading = node("h2");
+    heading.tabIndex = -1;
+    const next = node("button", copy.next);
+    next.type = "button";
+    next.disabled = true;
+    next.id = "setup-next";
     const choices = [
       ["passkey", copy.passkey, passkeyPanel, true],
       ["password", copy.passwordChoice, passwordPanel, passwordEnabled],
@@ -282,7 +299,7 @@ async function render() {
       const radio = node("input");
       Object.assign(radio, { type: "radio", name: "setup-method", value, disabled: !available });
       radio.addEventListener("change", () => {
-        for (const [, , other] of choices) other.hidden = other !== panel;
+        next.disabled = false;
         status.textContent = "";
       });
       label.className = "setup-choice";
@@ -290,6 +307,30 @@ async function render() {
       chooser.append(label);
     }
     if (!passwordEnabled) chooser.append(node("p", copy.passwordUnavailable));
+    chooser.append(next);
+    next.addEventListener("click", () => {
+      const selected = chooser.querySelector("input:checked");
+      if (!selected || selected.disabled) return;
+      for (const [value, text, panel] of choices) {
+        panel.hidden = value !== selected.value;
+        if (value === selected.value) heading.textContent = text;
+      }
+      chooser.hidden = true;
+      screen.hidden = false;
+      status.textContent = "";
+      heading.focus();
+    });
+    const back = node("button", copy.back);
+    back.type = "button";
+    back.id = "setup-back";
+    back.addEventListener("click", () => {
+      screen.hidden = true;
+      chooser.hidden = false;
+      for (const [, , panel] of choices) panel.hidden = true;
+      status.textContent = "";
+      chooser.querySelector("input:checked")?.focus();
+    });
+    screen.append(heading, passkeyPanel, passwordPanel, oidcPanel, back);
     oidcPanel.append(node("p", copy.oidcSetupHelp));
     const oidcStart = button(copy.oidcLogin, () => redirectOidc("setup"));
     oidcStart.disabled = !oidcEnabled;
@@ -308,6 +349,9 @@ async function render() {
         configurationForm = oidcPanel.querySelector("form");
         gate.hidden = true;
         chooser.hidden = false;
+        screen.hidden = true;
+        back.disabled = false;
+        next.disabled = true;
         for (const input of chooser.querySelectorAll("input")) {
           input.disabled = input.value === "password" && !passwordEnabled;
           input.checked = false;
@@ -321,7 +365,7 @@ async function render() {
       }
       finally { gateButton.disabled = false; }
     };
-    root.append(chooser, passwordPanel, oidcPanel);
+    root.append(chooser, screen);
   } else root.append(node("h2", copy.title));
   if (passwordEnabled || phase === "manage") {
     const form = node("form");

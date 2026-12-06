@@ -1,5 +1,6 @@
 {
   "en": {
+    "next": "Next", "back": "Back",
     "setupContinue": "Verify setup key", "chooseMethod": "Choose how to create your owner account",
     "passwordChoice": "Username, password + authenticator", "createPasskey": "Create owner with a passkey",
     "badSetupCode": "The setup key is incorrect, or an owner is already configured.",
@@ -37,6 +38,7 @@
     "working": "Confirming your sign-in…"
   },
   "nl": {
+    "next": "Volgende", "back": "Terug",
     "setupContinue": "Setupkey controleren", "chooseMethod": "Kies hoe je het eigenaarsaccount aanmaakt",
     "passwordChoice": "Gebruikersnaam, wachtwoord + authenticator", "createPasskey": "Eigenaar aanmaken met een passkey",
     "badSetupCode": "De setupkey is onjuist, of er is al een eigenaar ingesteld.",
@@ -74,6 +76,7 @@
     "working": "Je aanmelding wordt bevestigd…"
   },
   "it": {
+    "next": "Avanti", "back": "Indietro",
     "setupContinue": "Verifica chiave di configurazione", "chooseMethod": "Scegli il metodo dell’account proprietario",
     "passwordChoice": "Nome utente, password + autenticatore", "createPasskey": "Crea proprietario con una passkey",
     "badSetupCode": "La chiave di configurazione è errata oppure esiste già un proprietario.",
@@ -111,6 +114,7 @@
     "working": "Conferma dell’accesso…"
   },
   "fr": {
+    "next": "Suivant", "back": "Retour",
     "setupContinue": "Vérifier la clé de configuration", "chooseMethod": "Choisissez la méthode du compte propriétaire",
     "passwordChoice": "Identifiant, mot de passe + authentificateur", "createPasskey": "Créer le propriétaire avec une clé d’accès",
     "badSetupCode": "La clé de configuration est incorrecte ou un propriétaire existe déjà.",
@@ -148,6 +152,7 @@
     "working": "Confirmation de votre connexion…"
   },
   "de": {
+    "next": "Weiter", "back": "Zurück",
     "setupContinue": "Einrichtungsschlüssel prüfen", "chooseMethod": "Anmeldemethode für das Eigentümerkonto wählen",
     "passwordChoice": "Benutzername, Passwort + Authenticator", "createPasskey": "Eigentümer mit Passkey erstellen",
     "badSetupCode": "Der Einrichtungsschlüssel ist falsch oder ein Eigentümer ist bereits eingerichtet.",
@@ -185,6 +190,7 @@
     "working": "Anmeldung wird bestätigt…"
   },
   "es": {
+    "next": "Siguiente", "back": "Atrás",
     "setupContinue": "Verificar clave de configuración", "chooseMethod": "Elige el método de la cuenta propietaria",
     "passwordChoice": "Usuario, contraseña + autenticador", "createPasskey": "Crear propietario con una clave de acceso",
     "badSetupCode": "La clave de configuración es incorrecta o ya existe un propietario.",
