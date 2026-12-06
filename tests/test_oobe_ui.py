@@ -31,6 +31,7 @@ class Element {
   all() { return this.children.flatMap(child=>child instanceof Element ? [child,...child.all()] : []); }
   querySelector(selector) {
     if (selector==="input:not(:disabled)") return this.all().find(e=>e.tag==="input"&&!e.disabled);
+    if (selector==="input:checked") return this.all().find(e=>e.tag==="input"&&e.checked);
     return this.all().find(e=>e.tag===selector);
   }
   querySelectorAll(selector) { return this.all().filter(e=>e.tag===selector); }
@@ -45,7 +46,7 @@ const passkey=new Element("form"); passkey.hidden=true; passkey.append(new Eleme
 const ids={"security-methods":root,"setup-gate":gate,"setup-code":key,"passkey":passkey};
 const document={
  documentElement:{lang:LOCALE},
- getElementById:id=>ids[id],
+ getElementById:id=>ids[id]||root.all().find(e=>e.id===id),
  createElement:tag=>new Element(tag),
  createTextNode:text=>text,
 };
@@ -68,6 +69,12 @@ const context={document,fetch,FormData,translations:COPIES,window:{isSecureConte
 (async()=>{
  await vm.runInNewContext("(async()=>{"+SOURCE+"; await render();})()",context);
  const chooser=root.children.find(e=>e.tag==="fieldset");
+ const screen=root.children.find(e=>e.id==="setup-method-screen");
+ const next=chooser.querySelector("button");
+ const back=screen.children.find(e=>e.id==="setup-back");
+ assert(screen.hidden); assert(next.disabled);
+ assert.equal(next.textContent,COPIES[LOCALE].next);
+ assert.equal(back.textContent,COPIES[LOCALE].back);
  assert(chooser.hidden); assert(passkey.hidden);
  assert.equal(gateButton.textContent,COPIES[LOCALE].setupContinue);
  assert.equal(chooser.querySelectorAll("input").length,3);
@@ -79,14 +86,27 @@ const context={document,fetch,FormData,translations:COPIES,window:{isSecureConte
  assert(!chooser.hidden); assert(gate.hidden); assert(passkey.hidden);
  assert.equal(ceremonies,0); assert.equal(requests.length,2);
  for (const choice of chooser.querySelectorAll("input")) {
+   for (const other of chooser.querySelectorAll("input")) other.checked=other===choice;
    choice.events.change();
+   assert(!next.disabled); assert(screen.hidden); assert(!chooser.hidden);
    assert.equal(ceremonies,0);
+   assert(passkey.hidden);
+   assert.equal(requests.length,2);
+   next.events.click();
+   assert(!screen.hidden); assert(chooser.hidden);
    assert.equal(passkey.hidden,choice.value!=="passkey");
+   assert.equal(ceremonies,0); assert.equal(requests.length,2);
+   back.events.click();
+   assert(screen.hidden); assert(!chooser.hidden); assert(passkey.hidden);
+   assert.equal(focused,choice);
  }
  assert.equal(requests.filter(r=>r.url.includes("/setup/gate")).length,2);
  assert.equal(root.all().filter(e=>e.tag==="input"&&e.name==="code").length,0);
  const oidc=chooser.querySelectorAll("input").find(e=>e.value==="oidc");
  assert(!oidc.disabled); // configuration is possible even without environment settings
+ oidc.checked=true;
+ for (const other of chooser.querySelectorAll("input")) if(other!==oidc) other.checked=false;
+ oidc.events.change(); next.events.click();
  const clear=root.all().find(e=>e.name==="clear_secret");
  assert.equal(Boolean(clear),STORED_SECRET);
  if (clear) {

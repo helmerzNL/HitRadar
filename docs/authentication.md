@@ -8,8 +8,13 @@ There is no password-only authenticated session and no email-based identity link
 
 - First owner: verify the random `HITRADAR_SETUP_CODE`, then explicitly choose a
   passkey, username/password with authenticator, or OpenID Connect. Verifying the
-  key creates no account/session and launches no passkey ceremony. Password setup
-  creates the owner only after TOTP confirmation; OIDC setup creates it only after
+  key creates no account/session and launches no passkey ceremony.
+  Selecting a method only enables **Next**. The next screen shows that method's
+  setup controls; **Back** returns to the choice without starting authentication.
+  Passkey and OIDC start only after their explicit action on the method screen.
+  Back is disabled during pending TOTP enrollment; failed/expired enrollment
+  returns to setup-key verification without reusing its secret.
+  Password setup creates the owner only after TOTP confirmation; OIDC setup creates it only after
   a validated, browser-bound provider callback. Remove the setup code afterwards.
 - Members: the owner issues the existing 24-hour invitation. The invited user can
   enroll either local method. An invitation is consumed atomically at confirmation.
