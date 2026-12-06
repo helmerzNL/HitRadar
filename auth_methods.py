@@ -1,7 +1,9 @@
 """Additional login methods, using the existing accounts and local sessions."""
 
+import base64
 import hashlib
 import hmac
+import io
 import json
 import math
 import os
@@ -15,6 +17,7 @@ from urllib.parse import urlsplit
 
 import pyotp
 import requests
+import segno
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from authlib.common.errors import AuthlibBaseError
@@ -36,6 +39,21 @@ BODY_LIMIT = 1024 * 1024
 
 def hashed(value):
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def totp_qr_data_uri(uri):
+    output = io.BytesIO()
+    segno.make(uri, error="m").save(
+        output,
+        kind="svg",
+        scale=5,
+        border=2,
+        dark="#000",
+        light="#fff",
+        xmldecl=False,
+        svgns=True,
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(output.getvalue()).decode("ascii")
 
 
 class MethodError(ValueError):
@@ -1001,7 +1019,8 @@ class Methods:
             state, browser, secret, uri = await finish_thread(
                 self.password_begin, data, request.cookies.get(self.cookie)
             )
-            response = jsonify(state=state, secret=secret, uri=uri)
+            qr = await finish_thread(totp_qr_data_uri, uri)
+            response = jsonify(state=state, secret=secret, uri=uri, qr=qr)
             response.set_cookie(
                 self.method_cookie(state),
                 browser,

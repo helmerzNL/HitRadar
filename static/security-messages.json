@@ -1,5 +1,6 @@
 {
   "en": {
+    "qrAlt": "Scan this QR code with your authenticator app, or enter the secret below.",
     "next": "Next", "back": "Back",
     "setupContinue": "Verify setup key", "chooseMethod": "Choose how to create your owner account",
     "passwordChoice": "Username, password + authenticator", "createPasskey": "Create owner with a passkey",
@@ -38,6 +39,7 @@
     "working": "Confirming your sign-in…"
   },
   "nl": {
+    "qrAlt": "Scan deze QR-code met je authenticator-app, of voer het geheim hieronder in.",
     "next": "Volgende", "back": "Terug",
     "setupContinue": "Setupkey controleren", "chooseMethod": "Kies hoe je het eigenaarsaccount aanmaakt",
     "passwordChoice": "Gebruikersnaam, wachtwoord + authenticator", "createPasskey": "Eigenaar aanmaken met een passkey",
@@ -76,6 +78,7 @@
     "working": "Je aanmelding wordt bevestigd…"
   },
   "it": {
+    "qrAlt": "Scansiona questo codice QR con l'app di autenticazione o inserisci il segreto qui sotto.",
     "next": "Avanti", "back": "Indietro",
     "setupContinue": "Verifica chiave di configurazione", "chooseMethod": "Scegli il metodo dell’account proprietario",
     "passwordChoice": "Nome utente, password + autenticatore", "createPasskey": "Crea proprietario con una passkey",
@@ -114,6 +117,7 @@
     "working": "Conferma dell’accesso…"
   },
   "fr": {
+    "qrAlt": "Scannez ce code QR avec votre application d'authentification ou saisissez le secret ci-dessous.",
     "next": "Suivant", "back": "Retour",
     "setupContinue": "Vérifier la clé de configuration", "chooseMethod": "Choisissez la méthode du compte propriétaire",
     "passwordChoice": "Identifiant, mot de passe + authentificateur", "createPasskey": "Créer le propriétaire avec une clé d’accès",
@@ -152,6 +156,7 @@
     "working": "Confirmation de votre connexion…"
   },
   "de": {
+    "qrAlt": "Scanne diesen QR-Code mit deiner Authenticator-App oder gib das Geheimnis unten ein.",
     "next": "Weiter", "back": "Zurück",
     "setupContinue": "Einrichtungsschlüssel prüfen", "chooseMethod": "Anmeldemethode für das Eigentümerkonto wählen",
     "passwordChoice": "Benutzername, Passwort + Authenticator", "createPasskey": "Eigentümer mit Passkey erstellen",
@@ -190,6 +195,7 @@
     "working": "Anmeldung wird bestätigt…"
   },
   "es": {
+    "qrAlt": "Escanea este código QR con tu aplicación de autenticación o introduce el secreto de abajo.",
     "next": "Siguiente", "back": "Atrás",
     "setupContinue": "Verificar clave de configuración", "chooseMethod": "Elige el método de la cuenta propietaria",
     "passwordChoice": "Usuario, contraseña + autenticador", "createPasskey": "Crear propietario con una clave de acceso",

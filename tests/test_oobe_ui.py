@@ -137,3 +137,75 @@ def test_setup_template_has_separate_gate_and_hidden_passkey_form():
     assert 'id="setup-gate"' in source
     assert "{% if mode == 'setup' %}hidden{% endif %}" in source
     assert 'name="code"' in source
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js required for the enrollment handler")
+@pytest.mark.parametrize("phase", ["setup", "invite", "manage"])
+def test_mfa_qr_and_manual_fallback_share_enrollment_lifecycle(phase):
+    source = "\n".join((ROOT / "static/security.js").read_text(encoding="utf-8").splitlines()[4:])
+    source = source.replace("export async function authorize", "async function authorize")
+    source = source.replace(
+        "if (root) render().catch(() => { root.append(status); status.textContent = copy.failed; });", ""
+    )
+    copies = json.loads((ROOT / "static/security-messages.json").read_text(encoding="utf-8"))
+    harness = r"""
+const vm=require("node:vm"), assert=require("node:assert/strict");
+class Element {
+ constructor(tag) { this.tag=tag; this.children=[]; }
+ append(...items) { this.children.push(...items); }
+ setAttribute(name,value) { this[name]=value; }
+ reset() { this.resetCalled=true; }
+ remove() { this.removed=true; }
+ focus() {}
+}
+(async()=>{
+ for (const locale of Object.keys(COPIES)) {
+  for (const outcome of ["success","failure","expiry"]) {
+   const parent=new Element("section"), form=new Element("form"); form.parentElement=parent;
+   const ids={"setup-code":{value:"synthetic-key"},"setup-gate":{},
+     "setup-choices":{},"setup-method-screen":{},"setup-back":{}};
+   ids["setup-code"].focus=()=>{};
+   let expiry, cleared=false, destination;
+   const pending={state:"synthetic-state",secret:"synthetic-secret",
+     uri:"otpauth://totp/synthetic",qr:"data:image/svg+xml;base64,c3ludGhldGlj"};
+   const document={documentElement:{lang:locale},getElementById:id=>ids[id],
+     querySelectorAll:()=>[],createElement:tag=>new Element(tag)};
+   const context={document,translations:COPIES,FormData:function(){return []},
+     inviteCode:"synthetic-invite",console,
+     setTimeout:callback=>{expiry=callback;return 1},clearTimeout:()=>{cleared=true},
+     location:{replace:url=>{destination=url}},
+     fetch:async url=>url.endsWith("/settings")
+       ? {ok:true,json:async()=>({step_up:true})}
+       : {ok:!url.endsWith("/finish")||outcome!=="failure",
+          json:async()=>url.endsWith("/begin")?pending:{}}};
+   await vm.runInNewContext(
+     "(async()=>{"+SOURCE+";await enrollment(FORM,PHASE);})()",
+     {...context,FORM:form,PHASE});
+   const panel=parent.children[0], image=panel.children.find(e=>e.tag==="img");
+   assert.equal(image.src,pending.qr);
+   assert.equal(image.alt,COPIES[locale].qrAlt); assert(image.alt);
+   assert.equal(image.width,240); assert.equal(image.height,240);
+   assert.equal(image.className,"mfa-qr");
+   assert(panel.children.some(e=>e.tag==="code"&&e.textContent===pending.secret));
+   assert(panel.children.some(e=>e.tag==="a"&&e.href===pending.uri));
+   assert(form.hidden); assert(form.resetCalled);
+   if(outcome==="expiry") expiry();
+   else {
+     const confirmation=panel.children.find(e=>e.tag==="form");
+     await confirmation.onsubmit({preventDefault(){}});
+     assert(cleared);
+   }
+   assert(panel.removed); // QR and manual secret leave together
+   if(outcome==="success") assert.equal(destination,"/?lang="+locale);
+   else assert.equal(form.hidden,false);
+  }
+ }
+})().catch(error=>{console.error(error);process.exit(1)});
+"""
+    subprocess.run(
+        ["node", "-"],
+        input=f"const SOURCE={json.dumps(source)}, COPIES={json.dumps(copies)}, PHASE={json.dumps(phase)};"
+        + harness,
+        text=True,
+        check=True,
+    )
