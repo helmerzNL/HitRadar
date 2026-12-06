@@ -376,7 +376,7 @@ wheels = [
 
 [[package]]
 name = "hitradar"
-version = "0.1.50"
+version = "0.1.51"
 source = { virtual = "." }
 dependencies = [
     { name = "cryptography" },
