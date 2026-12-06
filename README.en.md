@@ -174,24 +174,113 @@ including grants for the same assistant, can coexist and be revoked individually
 
 ## Screenshots
 
+Explore HitRadar **v1.0.2** in light and dark: the gallery follows your browser's theme.
+The complete catalogue below covers **38 screens**, each in both themes and in
+[Dutch](docs/screenshots/nl) and [English](docs/screenshots/en).
+
+These captures use an isolated demonstration library with 3 charts, 40 editions, 36 tracks and 960 entries.
+Positions and metadata are illustrative sample data, not official historical rankings.
+HitRadar's own illustrations appear where photos, covers or audio previews are unavailable.
+The desktop viewport is 1440 × 1000 pixels; long settings panels and builders are captured in full.
+Tablet captures are 768 × 1024 pixels.
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/en/track.png" alt="Track page for Hey Jude with cover, preview, per-chart statistics and all chart entries"></td>
-    <td width="50%"><img src="docs/screenshots/en/artist.png" alt="Artist page for The Beatles with photo, genres, links and the tracks in your library"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/charts-dark.png"><img src="docs/screenshots/en/charts.png" alt="Chart overview with country filter, imported periods and edition links" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/track-dark.png"><img src="docs/screenshots/en/track.png" alt="Bohemian Rhapsody with vinyl illustration, listening links, counts and position history" width="450"></picture></td>
   </tr>
   <tr>
-    <td align="center"><b>Per track</b>: entries, highest and average position</td>
-    <td align="center"><b>Per artist</b>: info, previews and chart entries</td>
+    <td align="center"><b>Your charts</b> — countries, periods and editions</td>
+    <td align="center"><b>The story of a hit</b> — track spotlight and chart history</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/en/import.png" alt="Import page with a drop zone and two CSV files with chart name, year and week"></td>
-    <td width="50%"><img src="docs/screenshots/en/home-dark.png" alt="The track overview in the dark theme"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/artist-dark.png"><img src="docs/screenshots/en/artist.png" alt="Queen in the spotlight with stage illustration, library statistics and artist information" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/analyze-evolution-dark.png"><img src="docs/screenshots/en/analyze-evolution.png" alt="Position evolution for three Queen tracks with line graph, legend and detail table" width="450"></picture></td>
   </tr>
   <tr>
-    <td align="center"><b>Import</b>: several files at once</td>
-    <td align="center"><b>Dark theme</b></td>
+    <td align="center"><b>Artists in the spotlight</b> — information, tracks and milestones</td>
+    <td align="center"><b>Analyze chart histories</b> — from definition to graph</td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/statistics-dark.png"><img src="docs/screenshots/en/statistics.png" alt="Artist appearances in the top 10 of 2024–2025 with filters, bar chart and detail table" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/import-files-dark.png"><img src="docs/screenshots/en/import-files.png" alt="Upload area with two CSV files and automatically recognized chart names, years and weeks" width="450"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Statistics</b> — compare artists, charts and genres</td>
+    <td align="center"><b>Bulk import</b> — drop, review and process together</td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/settings-dark.png"><img src="docs/screenshots/en/settings.png" alt="Settings for light or dark mode, accent color, contrast, reduced motion and language" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/en/backups-dark.png"><img src="docs/screenshots/en/backups.png" alt="Backup management with ZIP backup, download, upload and restore controls" width="450"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Your appearance</b> — theme, color and accessibility</td>
+    <td align="center"><b>Your data stays yours</b> — backup and restore</td>
   </tr>
 </table>
+
+<details>
+<summary><b>All screenshots — open any screen in light or dark</b></summary>
+
+### Library, charts and music
+
+| Screen | Light | Dark |
+|---|---|---|
+| Track library and counters | [Light](docs/screenshots/en/home.png) | [Dark](docs/screenshots/en/home-dark.png) |
+| Search and chart/year filters | [Light](docs/screenshots/en/library-filters.png) | [Dark](docs/screenshots/en/library-filters-dark.png) |
+| Charts and country filter | [Light](docs/screenshots/en/charts.png) | [Dark](docs/screenshots/en/charts-dark.png) |
+| Weekly editions, year filter and top five | [Light](docs/screenshots/en/editions.png) | [Dark](docs/screenshots/en/editions-dark.png) |
+| Manage chart name, description, country and logo | [Light](docs/screenshots/en/chart-edit.png) | [Dark](docs/screenshots/en/chart-edit-dark.png) |
+| Track spotlight and listening links | [Light](docs/screenshots/en/track.png) | [Dark](docs/screenshots/en/track-dark.png) |
+| Track statistics and individual chart entries | [Light](docs/screenshots/en/track-entries.png) | [Dark](docs/screenshots/en/track-entries-dark.png) |
+| Artist spotlight and background | [Light](docs/screenshots/en/artist.png) | [Dark](docs/screenshots/en/artist-dark.png) |
+| Artist tracks, chart graphs and milestones | [Light](docs/screenshots/en/artist-tracks.png) | [Dark](docs/screenshots/en/artist-tracks-dark.png) |
+
+### Import
+
+| Screen | Light | Dark |
+|---|---|---|
+| Official sources, complete years and preview option | [Light](docs/screenshots/en/import.png) | [Dark](docs/screenshots/en/import-dark.png) |
+| Billboard Hot 100 through UTData and chart dates | [Light](docs/screenshots/en/import-billboard.png) | [Dark](docs/screenshots/en/import-billboard-dark.png) |
+| Multiple files and recognized edition fields | [Light](docs/screenshots/en/import-files.png) | [Dark](docs/screenshots/en/import-files-dark.png) |
+| Preview and review before importing | [Light](docs/screenshots/en/import-preview.png) | [Dark](docs/screenshots/en/import-preview-dark.png) |
+| Server batch, progress and editions requiring review | [Light](docs/screenshots/en/import-batch.png) | [Dark](docs/screenshots/en/import-batch-dark.png) |
+
+### Analysis and statistics
+
+| Screen | Light | Dark |
+|---|---|---|
+| Analysis presets and guided builder | [Light](docs/screenshots/en/analyze.png) | [Dark](docs/screenshots/en/analyze-dark.png) |
+| Select tracks for position evolution | [Light](docs/screenshots/en/analyze-evolution-builder.png) | [Dark](docs/screenshots/en/analyze-evolution-builder-dark.png) |
+| Top-N stability | [Light](docs/screenshots/en/analyze-stability.png) | [Dark](docs/screenshots/en/analyze-stability-dark.png) |
+| Position evolution | [Light](docs/screenshots/en/analyze-evolution.png) | [Dark](docs/screenshots/en/analyze-evolution-dark.png) |
+| Risers and fallers | [Light](docs/screenshots/en/analyze-movement.png) | [Dark](docs/screenshots/en/analyze-movement-dark.png) |
+| Artist representation per edition | [Light](docs/screenshots/en/analyze-artists.png) | [Dark](docs/screenshots/en/analyze-artists-dark.png) |
+| Private saved analyses | [Light](docs/screenshots/en/analyze-saved.png) | [Dark](docs/screenshots/en/analyze-saved-dark.png) |
+| Build and reorder statistics filters | [Light](docs/screenshots/en/statistics-builder.png) | [Dark](docs/screenshots/en/statistics-builder-dark.png) |
+| Artist appearances | [Light](docs/screenshots/en/statistics.png) | [Dark](docs/screenshots/en/statistics-dark.png) |
+| Artists in multiple charts | [Light](docs/screenshots/en/statistics-cross-charts.png) | [Dark](docs/screenshots/en/statistics-cross-charts-dark.png) |
+| Genre proportions and metadata coverage | [Light](docs/screenshots/en/statistics-genres.png) | [Dark](docs/screenshots/en/statistics-genres-dark.png) |
+| Private saved statistics | [Light](docs/screenshots/en/statistics-saved.png) | [Dark](docs/screenshots/en/statistics-saved-dark.png) |
+
+### Account, settings and app
+
+| Screen | Light | Dark |
+|---|---|---|
+| Passkey sign-in | [Light](docs/screenshots/en/login.png) | [Dark](docs/screenshots/en/login-dark.png) |
+| Profile and profile photo | [Light](docs/screenshots/en/profile.png) | [Dark](docs/screenshots/en/profile-dark.png) |
+| Manage passkeys | [Light](docs/screenshots/en/passkeys.png) | [Dark](docs/screenshots/en/passkeys-dark.png) |
+| Users and invitations | [Light](docs/screenshots/en/users.png) | [Dark](docs/screenshots/en/users-dark.png) |
+| AI apps, MCP guides and read-only tools | [Light](docs/screenshots/en/ai.png) | [Dark](docs/screenshots/en/ai-dark.png) |
+| Appearance, accessibility and languages | [Light](docs/screenshots/en/settings.png) | [Dark](docs/screenshots/en/settings-dark.png) |
+| Backup and restore | [Light](docs/screenshots/en/backups.png) | [Dark](docs/screenshots/en/backups-dark.png) |
+| PWA installation and notifications | [Light](docs/screenshots/en/device.png) | [Dark](docs/screenshots/en/device-dark.png) |
+| Version, database size and library counts | [Light](docs/screenshots/en/about.png) | [Dark](docs/screenshots/en/about-dark.png) |
+| Language menu with all six languages | [Light](docs/screenshots/en/languages.png) | [Dark](docs/screenshots/en/languages-dark.png) |
+| Collapsed navigation menu | [Light](docs/screenshots/en/navigation.png) | [Dark](docs/screenshots/en/navigation-dark.png) |
+| Library on tablet | [Light](docs/screenshots/en/tablet.png) | [Dark](docs/screenshots/en/tablet-dark.png) |
+
+</details>
 
 ## Installation (self-hosted)
 
