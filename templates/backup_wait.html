@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HitRadar</title>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  <script src="/static/theme.js?v={{ asset_version }}"></script>
+  <script src="/static/backups.js?v={{ asset_version }}" defer></script>
+</head>
+<body data-backup-waiting="true">
+  <main class="page">
+    <h1>{{ backup_copy.title }}</h1>
+    <p>{{ backup_copy.maintenance }}</p>
+    {% include "backup_progress.html" %}
+    <a href="/?lang={{ locale }}">HitRadar</a>
+  </main>
+</body>
+</html>

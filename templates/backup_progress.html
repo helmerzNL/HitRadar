@@ -1,0 +1,13 @@
+<section class="box stack backup-progress" id="backup-progress" aria-labelledby="backup-status" hidden>
+  <p id="backup-status" role="status" aria-live="polite"></p>
+  <progress id="backup-progress-bar" aria-labelledby="backup-status"></progress>
+  <p id="backup-detail"></p>
+  <p>{{ backup_copy.continues }}</p>
+  <div class="backup-actions">
+    <button id="backup-retry" class="secondary" type="button" hidden>{{ backup_copy.retry }}</button>
+    <button id="backup-dismiss" class="secondary" type="button" hidden>{{ backup_copy.dismiss }}</button>
+    <a id="backup-save" hidden>{{ backup_copy.download }}</a>
+    <a id="backup-login" href="/?lang={{ locale }}" hidden>{{ backup_copy.login }}</a>
+  </div>
+</section>
+<div id="backup-copy" hidden {% for key, value in backup_copy.items() %}data-{{ key }}="{{ value }}" {% endfor %}></div>

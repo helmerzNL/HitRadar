@@ -557,3 +557,157 @@ def test_manifest_cannot_authorize_unsafe_paths(data, name):
     rewrite(store.path(snapshot["name"]), source, extra=(name, content), manifest_change=add)
     with pytest.raises(BackupProblem, match="invalid"):
         store.upload(source)
+
+
+@pytest.mark.parametrize("kind", ["create", "restore"])
+def test_background_operation_survives_navigation_and_reports_real_progress(data, monkeypatch, kind):
+    store = Backups(data, app.VERSION)
+    archive = store.create()
+    started, release = threading.Event(), threading.Event()
+    original = getattr(Backups, kind)
+
+    def blocked(self, *args, **kwargs):
+        started.set()
+        assert release.wait(10)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Backups, kind, blocked)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            payload = {"kind": kind, "name": archive["name"], "confirmed": True}
+            response = await client.post("/api/backups/operations", headers=HEADERS, json=payload)
+            assert response.status_code == 202
+            operation = await response.get_json()
+            url = f"/api/backups/operations/{operation['id']}"
+            try:
+                assert await asyncio.to_thread(started.wait, 3)
+                state = await (await client.get(url, headers=HEADERS)).get_json()
+                assert state["state"] == "running"
+                assert state["phase"] == "waiting"
+                assert "session" not in state
+                assert (await client.get(url)).status_code == 404
+                for path in ("/settings?tab=general", "/charts", "/statistics"):
+                    page = await client.get(path, headers=HEADERS)
+                    assert page.status_code == 200
+                    assert 'id="backup-progress"' in await page.get_data(as_text=True)
+                assert (await client.get("/static/backups.js", headers=HEADERS)).status_code == 200
+                assert (await client.get("/api/charts", headers=HEADERS)).status_code == 503
+                assert (await client.get("/healthz")).status_code == 200
+            finally:
+                release.set()
+            await instance.extensions["backup_operations"].task
+            state = await (await client.get(url, headers=HEADERS)).get_json()
+            assert state["state"] == "done"
+            assert state["steps"] > 0 and state["step"] == state["steps"]
+            if kind == "restore":
+                assert state["result"]["safety_backup"]
+                assert (await client.get("/api/backups", headers=HEADERS)).status_code == 401
+                page = await client.get("/", headers=HEADERS)
+                assert 'id="backup-progress"' in await page.get_data(as_text=True)
+                assert (await client.post(f"{url}/dismiss", headers=HEADERS)).status_code == 200
+                assert (await (await client.get(url, headers=HEADERS)).get_json())["state"] == "dismissed"
+            else:
+                downloaded = await client.get(
+                    f"/api/backups/{state['result']['name']}",
+                    headers={**HEADERS, "Range": "bytes=0-99"},
+                )
+                assert downloaded.status_code == 206
+                assert downloaded.headers["Content-Range"] == f"bytes 0-99/{state['result']['size']}"
+                assert len(await downloaded.get_data()) == 100
+
+    asyncio.run(check())
+
+
+def test_resumable_upload_retries_chunks_and_validates_in_background(data):
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    raw = store.path(snapshot["name"]).read_bytes()
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            for headers, expected in (({}, 403), ({"Origin": HEADERS["Origin"]}, 401)):
+                assert (
+                    await client.post(
+                        "/api/backups/operations", headers=headers, json={"kind": "upload", "size": len(raw)}
+                    )
+                ).status_code == expected
+            response = await client.post(
+                "/api/backups/operations",
+                headers=HEADERS,
+                json={"kind": "upload", "size": len(raw), "id": "a" * 32},
+            )
+            state = await response.get_json()
+            duplicate = await client.post(
+                "/api/backups/operations",
+                headers=HEADERS,
+                json={"kind": "upload", "size": len(raw), "id": "a" * 32},
+            )
+            assert duplicate.status_code == 202
+            assert (await duplicate.get_json())["id"] == state["id"]
+            url = f"/api/backups/operations/{state['id']}"
+            assert (
+                await client.post("/api/backups/operations", headers=HEADERS, json={"kind": "create"})
+            ).status_code == 503
+            chunk_headers = {**HEADERS, "Content-Type": "application/zip", "Upload-Offset": "0"}
+            for _ in range(2):
+                result = await client.put(f"{url}/upload", headers=chunk_headers, data=raw[:100])
+                assert result.status_code == 200
+                assert (await result.get_json())["step"] == 100
+            assert (
+                await client.put(f"{url}/upload", headers=chunk_headers, data=b"tampered")
+            ).status_code == 400
+            assert (await client.post(f"{url}/finish", headers=HEADERS)).status_code == 400
+            # A different page/request resumes at the acknowledged offset.
+            assert (await client.get("/charts", headers=HEADERS)).status_code == 200
+            result = await client.put(
+                f"{url}/upload", headers={**chunk_headers, "Upload-Offset": "100"}, data=raw[100:]
+            )
+            assert (await result.get_json())["step"] == len(raw)
+            assert (await client.post(f"{url}/finish", headers=HEADERS)).status_code == 202
+            await instance.extensions["backup_operations"].task
+            result = await (await client.get(url, headers=HEADERS)).get_json()
+            assert result["state"] == "done"
+            assert result["step"] == result["steps"] > 0
+            assert store.path(result["result"]["name"]).read_bytes() == raw
+            assert not instance.extensions["backup_operations"].upload_path.exists()
+
+    asyncio.run(check())
+
+
+def test_background_upload_failure_restart_and_cancellation_are_visible(data):
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client(use_cookies=False)
+            state = await (
+                await client.post(
+                    "/api/backups/operations", headers=HEADERS, json={"kind": "upload", "size": 3}
+                )
+            ).get_json()
+            url = f"/api/backups/operations/{state['id']}"
+            await client.put(
+                f"{url}/upload",
+                headers={**HEADERS, "Content-Type": "application/zip", "Upload-Offset": "0"},
+                data=b"bad",
+            )
+            await client.post(f"{url}/finish", headers=HEADERS)
+            await instance.extensions["backup_operations"].task
+            result = await (await client.get(url, headers=HEADERS)).get_json()
+            assert result["state"] == "failed" and result["error"] == "invalid"
+            operations = instance.extensions["backup_operations"]
+            state = operations.start("upload", TOKEN, size=5)
+            url = f"/api/backups/operations/{state['id']}"
+            assert (await client.post(f"{url}/cancel", headers=HEADERS)).status_code == 200
+            assert not operations.busy and not operations.upload_path.exists()
+            operations.start("create", TOKEN)
+            restarted = backups.BackupOperations(operations.store)
+            restarted.initialize()
+            assert restarted.public()["state"] == "failed"
+            assert restarted.public()["error"] == "interrupted"
+
+    asyncio.run(check())

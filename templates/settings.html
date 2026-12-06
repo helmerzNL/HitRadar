@@ -97,9 +97,6 @@
           <div><button type="submit">{{ backup_copy.upload }}</button></div>
         </form>
         <ul id="backup-list" class="backup-list"></ul>
-        <p id="backup-status" role="status" aria-live="polite"></p>
-        <a id="backup-login" href="/?lang={{ locale }}" hidden>{{ backup_copy.login }}</a>
-        <div id="backup-copy" hidden {% for key, value in backup_copy.items() %}data-{{ key }}="{{ value }}" {% endfor %}></div>
       </section>
       {% elif settings_tab == 'users' and account.owner %}
       <section class="box">
