@@ -222,7 +222,7 @@ def create_app():
     oauth = register_mcp_routes(app, auth, charts, lookup, VERSION, asset_version)
     import_lock = asyncio.Semaphore(1)
     sources = Sources(VERSION)
-    jobs = ImportJobs(charts, sources, app.logger, maintenance)
+    jobs = ImportJobs(charts, sources, app.logger, maintenance, lookup)
     app.extensions["import_jobs"] = jobs
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
@@ -453,7 +453,12 @@ def create_app():
 
     @app.get("/settings")
     async def settings_page():
-        return await home(page="settings")
+        tab = request.args.get("tab", "general")
+        if tab not in {"general", "passkeys", "device", "users", "backups"}:
+            abort(404)
+        if tab in {"users", "backups"}:
+            await auth.require_account(owner=True)
+        return await home(page="settings", settings_tab=tab)
 
     @app.get("/track")
     async def track_page():
@@ -485,10 +490,42 @@ def create_app():
         rows = await finish_thread(charts.catalog, identifier)
         if not rows:
             abort(404)
-        editions = await finish_thread(charts.chart_editions, identifier)
-        return await home(page="chart-editions", chart_detail=rows[0], chart_editions=editions)
+        years = await finish_thread(charts.chart_edition_years, identifier)
+        filter_years = len(years) > 1 and any(row["weekly"] for row in years)
+        year = None
+        requested_year = request.args.get("year")
+        if requested_year is not None:
+            if not re.fullmatch(r"[0-9]{4}", requested_year) or int(requested_year) not in {
+                row["year"] for row in years
+            }:
+                abort(400)
+            year = int(requested_year)
+        elif filter_years:
+            year = years[0]["year"]
+        offset = request.args.get("offset", "0")
+        if not re.fullmatch(r"[0-9]{1,6}", offset):
+            abort(400)
+        offset = int(offset)
+        editions = await finish_thread(charts.chart_editions, identifier, year, offset)
+        total = sum(row["editions"] for row in years if year is None or row["year"] == year)
+        return await home(
+            page="chart-editions",
+            chart_detail=rows[0],
+            chart_editions={
+                "items": editions,
+                "years": years,
+                "filter_years": filter_years,
+                "year": year,
+                "total": total,
+                "offset": offset,
+                "next": offset + 12 if offset + len(editions) < total else None,
+                "previous": max(0, offset - 12) if offset else None,
+            },
+        )
 
-    async def home(artist=None, track=None, page=None, chart_detail=None, chart_editions=None):
+    async def home(
+        artist=None, track=None, page=None, chart_detail=None, chart_editions=None, settings_tab=None
+    ):
         locale = request.args.get("lang") or request.accept_languages.best_match(MESSAGES.keys()) or "en"
         if locale not in MESSAGES:
             locale = "en"
@@ -528,6 +565,7 @@ def create_app():
             artist=artist,
             track=track,
             page=page,
+            settings_tab=settings_tab,
             chart_detail=chart_detail,
             chart_editions=chart_editions,
             countries=COUNTRIES,

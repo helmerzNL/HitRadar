@@ -45,15 +45,19 @@ function item(text, action) {
 
 async function refresh() {
   const { keys, users, invites } = await request("settings");
-  byId("account-keys").replaceChildren(...keys.map((name) => item(name)));
-  if (users) {
+  byId("account-keys")?.replaceChildren(...keys.map((name) => item(name)));
+  if (users && byId("account-users")) {
     byId("account-users").replaceChildren(...users.map(({ id, name }) =>
       item(`${name} — ${id === "owner" ? copy.owner : copy.member}`, id === "owner" ? "" : `users/${id}/remove`)));
     byId("account-invites").replaceChildren(...invites.map(({ id, name }) => item(name, `invites/${id}/remove`)));
   }
 }
 
-if (byId("account-keys")) refresh().catch(() => { byId("keys-status").textContent = copy.failed; });
+const settingsStatus = byId("keys-status") || byId("users-status");
+if (settingsStatus) refresh().catch((error) => {
+  console.warn("Could not load account settings", error);
+  settingsStatus.textContent = copy.failed;
+});
 
 const menu = byId("profile-menu");
 document.addEventListener("click", (event) => { if (!menu.contains(event.target)) menu.open = false; });

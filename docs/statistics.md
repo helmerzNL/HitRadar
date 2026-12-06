@@ -69,7 +69,7 @@ Malformed cached artist metadata gives `metadata_error`, never a success-shaped 
 
 Startup idempotently adds `saved_statistics` and `statistics_account` to `auth.sqlite3`, without changing
 existing chart/account/analysis data. The committed additive schema is
-`schema/v0.1.46-saved-statistics.sql`; an upgrade test starts with the pre-statistics database and checks parity
+`schema/v0.1.49-saved-statistics.sql`; an upgrade test starts with the pre-statistics database and checks parity
 and preserved data. Account deletion cascades to saved statistics.
 
 Create a fresh backup after updating: the existing exact-schema restore guard rejects older ZIP backups

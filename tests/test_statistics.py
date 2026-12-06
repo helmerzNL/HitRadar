@@ -226,7 +226,7 @@ def test_upgrade_preserves_pre_statistics_database_and_matches_committed_schema(
     assert old.saved("a")[0]["definition"] == analysis
     assert engine.run(definition())["total"] == 10
     expected = sqlite3.connect(":memory:")
-    expected.executescript((app.ROOT / "docs/schema/v0.1.46-saved-statistics.sql").read_text())
+    expected.executescript((app.ROOT / "docs/schema/v0.1.49-saved-statistics.sql").read_text())
     with closing(engine.auth.connect()) as actual:
         for name in ("saved_statistics", "statistics_account"):
             assert " ".join(

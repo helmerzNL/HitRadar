@@ -191,11 +191,22 @@ def test_restore_recovers_chart_metadata_logo_and_deleted_editions(data):
     )
     identifier = charts.catalog()[0]["id"]
     charts.update_chart(identifier, "Visible chart name", "Description\nSecond line", "IT", b"logo-bytes")
+    with closing(charts.connect()) as db, db:
+        db.execute(
+            """UPDATE track_metadata SET release_date = '1975-10', genres = '["rock"]',
+            recording_mbid = 'b1a9c0e9-d987-4042-ae91-78d6a3267d69',
+            status = 'ok', checked_at = 123, retry_at = 456"""
+        )
+        metadata = tuple(db.execute("SELECT * FROM track_metadata").fetchone())
     store = Backups(data, app.VERSION)
     snapshot = store.create()
     charts.delete_chart(identifier, {"confirmed": True, "name": "Visible chart name", "editions": 1})
+    with closing(charts.connect()) as db, db:
+        db.execute("UPDATE track_metadata SET genres = '[]', release_date = NULL, retry_at = 0")
     assert charts.catalog() == []
     store.restore(snapshot["name"])
+    with closing(charts.connect()) as db:
+        assert tuple(db.execute("SELECT * FROM track_metadata").fetchone()) == metadata
     restored = charts.catalog()[0]
     assert (
         restored["id"],
@@ -302,7 +313,7 @@ def test_owner_browser_upload_download_restore_and_locales(data):
             client = instance.test_client(use_cookies=False)
             for locale in app.MESSAGES:
                 assert app.BACKUP_MESSAGES[locale].keys() == app.BACKUP_MESSAGES["en"].keys()
-                page = await client.get(f"/settings?lang={locale}", headers=HEADERS)
+                page = await client.get(f"/settings?tab=backups&lang={locale}", headers=HEADERS)
                 assert 'id="backup-panel"' in await page.get_data(as_text=True)
             assert (await client.get("/api/backups")).status_code == 401
             assert (

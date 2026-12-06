@@ -383,6 +383,13 @@ class Charts:
                     id TEXT PRIMARY KEY, artist TEXT NOT NULL, title TEXT NOT NULL,
                     artist_key TEXT NOT NULL, title_key TEXT NOT NULL, UNIQUE(artist_key, title_key)
                 );
+                CREATE TABLE IF NOT EXISTS track_metadata (
+                    track_id TEXT PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+                    release_date TEXT, genres TEXT NOT NULL DEFAULT '[]', recording_mbid TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending', checked_at REAL,
+                    retry_at REAL NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS track_metadata_retry ON track_metadata(retry_at, track_id);
                 CREATE TABLE IF NOT EXISTS entries (
                     id TEXT PRIMARY KEY, edition_id TEXT NOT NULL REFERENCES editions(id),
                     position INTEGER NOT NULL, track_id TEXT NOT NULL REFERENCES tracks(id),
@@ -411,8 +418,18 @@ class Charts:
                     "SELECT 1 FROM chart_migrations WHERE name = ?", (ARTIST_CREDIT_MIGRATION,)
                 ).fetchone()
                 self.link_artists(db, rematch=rematch)
+                self.queue_metadata(db)
                 if rematch:
                     db.execute("INSERT INTO chart_migrations VALUES (?)", (ARTIST_CREDIT_MIGRATION,))
+
+    @staticmethod
+    def queue_metadata(db):
+        db.execute("""
+            INSERT INTO track_metadata(track_id)
+            SELECT id FROM tracks WHERE NOT EXISTS (
+                SELECT 1 FROM track_metadata WHERE track_id = tracks.id
+            )
+        """)
 
     @staticmethod
     def link_artists(db, *, rematch=False):
@@ -457,7 +474,23 @@ class Charts:
             [row["track_id"] for row in rows],
         ):
             names.setdefault(artist["track_id"], []).append(artist["name"])
-        return [{**row, "artists": names[row["track_id"]]} for row in rows]
+        metadata = {
+            item["track_id"]: dict(item)
+            for item in db.execute(
+                f"""SELECT track_id, release_date, genres, status AS metadata_status, recording_mbid
+                FROM track_metadata WHERE track_id IN ({placeholders})""",
+                [row["track_id"] for row in rows],
+            )
+        }
+        return [
+            {
+                **row,
+                "artists": names[row["track_id"]],
+                **metadata[row["track_id"]],
+                "genres": json.loads(metadata[row["track_id"]]["genres"]),
+            }
+            for row in rows
+        ]
 
     def exists(self, chart, year, week):
         with closing(self.connect()) as db:
@@ -520,6 +553,7 @@ class Charts:
                 batch,
             )
             self.link_artists(db)
+            self.queue_metadata(db)
             db.executemany(
                 """
                 INSERT INTO entries
@@ -584,18 +618,51 @@ class Charts:
                 )
             ]
 
-    def chart_editions(self, chart_id):
+    def chart_edition_years(self, chart_id):
         with closing(self.connect()) as db:
             return [
                 dict(row)
                 for row in db.execute(
-                    """SELECT editions.id, year, week, COUNT(entries.id) AS entries
-                    FROM editions LEFT JOIN entries ON entries.edition_id = editions.id
-                    WHERE editions.chart_id = ?
-                    GROUP BY editions.id ORDER BY year DESC, week DESC""",
+                    """SELECT year, MAX(week > 0) AS weekly, COUNT(*) AS editions
+                    FROM editions WHERE chart_id = ? GROUP BY year ORDER BY year DESC""",
                     (chart_id,),
                 )
             ]
+
+    def chart_editions(self, chart_id, year=None, offset=None):
+        with closing(self.connect()) as db:
+            result = [
+                dict(row)
+                for row in db.execute(
+                    """SELECT editions.id, year, week, chart_date, COUNT(entries.id) AS entries
+                    FROM editions LEFT JOIN entries ON entries.edition_id = editions.id
+                    WHERE editions.chart_id = ? AND (? IS NULL OR year = ?)
+                    GROUP BY editions.id ORDER BY year DESC, week DESC, editions.id
+                    LIMIT ? OFFSET ?""",
+                    (chart_id, year, year, 12 if offset is not None else -1, offset or 0),
+                )
+            ]
+            if not result:
+                return result
+            identifiers = [row["id"] for row in result]
+            placeholders = ",".join("?" for _ in identifiers)
+            rows = self.with_artists(
+                db,
+                db.execute(
+                    f"""SELECT entries.edition_id, entries.position, tracks.id AS track_id,
+                        tracks.title, tracks.artist
+                    FROM entries JOIN tracks ON tracks.id = entries.track_id
+                    WHERE entries.edition_id IN ({placeholders}) AND position BETWEEN 1 AND 5
+                    ORDER BY entries.edition_id, position""",
+                    identifiers,
+                ),
+            )
+            top = {}
+            for row in rows:
+                top.setdefault(row["edition_id"], []).append(row)
+            for edition in result:
+                edition["top"] = top.get(edition["id"], [])
+            return result
 
     def update_chart(self, chart_id, name, description, country, logo=None, *, remove_logo=False):
         with closing(self.connect()) as db, db:

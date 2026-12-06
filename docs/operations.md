@@ -51,6 +51,11 @@ Keep access to your passkey (for example via a synced password manager). Under *
 and confirm with an existing passkey before enrolling another one. There is no password fallback or automated recovery.
 A server backup retains public credentials, not the authenticators' private keys.
 
+Settings uses the same tab navigation as the profile page. **General** contains appearance, language and the AI
+connection link; **Passkeys** manages sign-in keys; **App and notifications** contains installation and Web Push.
+The owner additionally sees **User management** and **Backups**. Only the selected tab's controls are loaded.
+Tab links preserve the selected language and work without JavaScript; browser Back/Forward returns to the previous tab.
+
 Open the profile menu to change your display name or upload a PNG, JPEG or WebP profile photo (up to 512 KiB;
 the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
 create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
@@ -61,8 +66,15 @@ owner alone can import and edit charts, delete charts and manage other users.
 
 Open **Charts** next to **Tracks** to see every chart's logo, edition count, imported period and country.
 Periods include the first and last imported year/week; they do not imply that every intervening edition exists.
-Selecting a chart name opens all imported editions of that chart, newest first, with the year,
-week when applicable and entry count. Members and the owner can both view this page.
+The larger-logo tile opens the track library filtered to that chart. **View editions** opens
+newest-first edition cards with the source chart date (when stored), otherwise the week/year or annual year,
+entry count and positions 1–5. Track titles and individual artist credits open their own pages.
+The edition heading opens the library filtered to that exact chart and year/week.
+Both members and the owner can browse editions.
+Weekly charts spanning multiple imported years offer a year filter, initially the newest year;
+annual charts retain all years without that filter. Pages contain at most 12 editions, and older/newer
+links preserve the selected year and language. Top-five previews are queried together for the displayed page,
+not separately per edition. Date-based charts still use their stored ISO week-year for year/week filters.
 The overview's country filter contains only countries assigned to existing charts, with names in
 the current language. It stays hidden when fewer than two countries are present.
 **All countries** includes charts without an assigned country; an individual country excludes them.
@@ -87,6 +99,41 @@ recreate a deleted chart. Other charts, shared tracks and artist information rem
 Chart metadata and logo bytes live in `charts.sqlite3` alongside the editions and are covered by the existing
 database backup procedure. Upgrades add the metadata table without replacing existing chart IDs or editions.
 Restore a backup to recover an accidentally deleted chart; there is no undo button.
+
+### Track release dates, genres and backfill
+
+Imports persist a `pending` metadata row for each new track in `charts.sqlite3`.
+On upgrade, existing tracks are queued automatically without changing their IDs or chart entries.
+The existing single-process import worker enriches one track at a time whenever no import edition
+is ready. Imports therefore do not depend on MusicBrainz availability; a saved import receipt does
+not mean its metadata lookup has finished. The worker shares the MusicBrainz one-request-per-second
+limiter with artist lookups and pauses with other database work during backup/restore.
+
+MusicBrainz recording search must yield one exact title and matching complete artist credit,
+with score at least 90. Ambiguous or truncated results are not guessed. Genres belong to the
+matched recording, not its artist or album. `first-release-date` is the recording's earliest
+known release date; retain `YYYY`, `YYYY-MM` or `YYYY-MM-DD` exactly as supplied, rather than
+inventing a month or day. Unknown dates remain null and unknown genres an empty list.
+
+Track, library, edition and artist-track API responses include `release_date`, `genres`,
+`recording_mbid` and `metadata_status`. The `track_metadata` table stores lookup timestamps
+and retry scheduling: incomplete, missing, ambiguous or unavailable results retry after one day;
+complete results refresh after 30 days. Provider outages are logged and never erase previously
+saved metadata. Reimporting and restarting preserve results and retry scheduling.
+`HITRADAR_ARTIST_LOOKUP=false` leaves queued work pending and disables all external music lookups.
+The backfill resumes automatically when lookups are enabled again.
+
+To inspect progress, run this read-only query against `charts.sqlite3`:
+
+```sql
+SELECT status, COUNT(*) AS tracks,
+       SUM(release_date IS NOT NULL) AS with_release_date,
+       SUM(genres != '[]') AS with_genres
+FROM track_metadata GROUP BY status;
+```
+
+Create a new ZIP backup after upgrading: the existing exact-schema restore check rejects backups
+that predate `track_metadata`. Restore an old backup with its matching app version before upgrading.
 
 ### MCP and AI assistants
 

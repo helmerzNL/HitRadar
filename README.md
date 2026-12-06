@@ -56,7 +56,10 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
 - **Hitlijstenoverzicht** – logo's, aantallen edities, geïmporteerde periodes en landen op een aparte pagina Hitlijsten.
-  Klik op een hitlijst voor alle edities. Filter op land wanneer hitlijsten uit meerdere landen aanwezig zijn.
+  Klik op de tegel om de tracks op die hitlijst te filteren. **Bekijk edities** toont kaartjes met de
+  chartdatum of week/jaar en de top 5, met aparte links naar tracks en artiesten.
+  Weeklijsten met meerdere jaren krijgen een jaarfilter; er staan maximaal 12 edities op een pagina.
+  Filter op land wanneer hitlijsten uit meerdere landen aanwezig zijn.
   De eigenaar kan weergavenamen, omschrijvingen, landen en logo's aanpassen, of na een extra bevestiging een
   hitlijst met alle bijbehorende edities verwijderen.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
