@@ -1,5 +1,6 @@
 import asyncio
 import io
+import json
 import struct
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -11,8 +12,88 @@ from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 from werkzeug.datastructures import FileStorage
 
 import app
+from artists import Lookup
 from auth import Auth
 from charts import Charts, ImportProblem, import_review_reason, parse_file
+
+
+def test_about_statistics_count_unique_library_items_and_actual_image_links(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    lookup = Lookup(store, "test", enabled=False)
+    lookup.initialize()
+    empty = store.statistics()
+    assert all(
+        empty[name] == 0
+        for name in (
+            "artists",
+            "tracks",
+            "genres",
+            "images",
+            "charts",
+            "editions",
+            "entries",
+        )
+    )
+    tracks = [
+        {"position": 1, "artist": "Artist A", "title": "Song A"},
+        {"position": 2, "artist": "Artist B", "title": "Song B"},
+    ]
+    store.save("First", 2024, 0, tracks)
+    store.save("First", 2025, 0, tracks[:1])
+    store.save("Second", 2025, 0, tracks[:1])
+    lookup.store("artist_info", "artist_key", "artist a", {"genres": ["POP", "rock", " "]})
+    lookup.store("artist_info", "artist_key", "unused artist", {"genres": ["not in library"]})
+    lookup.store("artist_image", "artist_key", "artist a", {"image": "https://example.org/a.jpg"})
+    lookup.store("artist_image", "artist_key", "artist b", {"image": None})
+    lookup.store("artist_image", "artist_key", "unused artist", {"image": "https://example.org/b.jpg"})
+    track_ids = [row["track_id"] for row in store.artist_tracks("Artist A")]
+    lookup.store("track_preview", "track_id", track_ids[0], {"cover": "https://example.org/cover.jpg"})
+    lookup.store("track_preview", "track_id", "unused track", {"cover": "https://example.org/unused.jpg"})
+    with closing(store.connect()) as db, db:
+        db.execute(
+            "UPDATE track_metadata SET genres = ? WHERE track_id = (SELECT id FROM tracks WHERE title = 'Song A')",
+            (json.dumps([" Rock ", "rock", "Dance", ""]),),
+        )
+        db.execute(
+            """INSERT INTO chart_details(chart_id, display_name, logo)
+               SELECT id, name, ? FROM charts WHERE name = 'First'
+               ON CONFLICT(chart_id) DO UPDATE SET logo = excluded.logo""",
+            (b"stored image",),
+        )
+    stats = store.statistics()
+    assert {
+        name: stats[name]
+        for name in (
+            "artists",
+            "tracks",
+            "genres",
+            "images",
+            "charts",
+            "editions",
+            "entries",
+        )
+    } == {
+        "artists": 2,
+        "tracks": 2,
+        "genres": 3,
+        "images": 3,
+        "charts": 2,
+        "editions": 3,
+        "entries": 4,
+    }
+    assert stats["artist_images"] == stats["chart_logos"] == 1
+    assert stats["track_covers"] == 1
+    assert stats["database_bytes"] >= empty["database_bytes"] > 0
+    # A live WAL must not make the reported logical size lag behind new data.
+    with closing(store.connect()) as db, db:
+        db.execute(
+            "INSERT INTO artist_info VALUES (?, 0, ?)", ("large cache", json.dumps({"text": "x" * 100000}))
+        )
+        db.commit()
+        grown = store.statistics()
+        assert grown["database_bytes"] > stats["database_bytes"]
+        assert grown["images"] == stats["images"] and grown["genres"] == stats["genres"]
 
 
 def synthetic_pdf():

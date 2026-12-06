@@ -56,6 +56,28 @@ connection link; **Passkeys** manages sign-in keys; **App and notifications** co
 The owner additionally sees **User management** and **Backups**. Only the selected tab's controls are loaded.
 Tab links preserve the selected language and work without JavaScript; browser Back/Forward returns to the previous tab.
 
+**About** (`/settings?tab=about`) is available to every signed-in user. It shows version, full build identifier,
+chart database filename, SQLite version and logical size (`page_count × page_size`, including live WAL data
+and reusable free pages, not the total data directory or backups). Library counts cover artists, unique tracks,
+unique non-empty genres, music images, charts, editions and entries. Genres combine stored track metadata and
+cached info for library artists, normalized with the same name key used by the library; unavailable metadata is
+not estimated. Music images count stored chart-logo blobs plus non-null cached artist-photo and track-cover links
+for library items. Expired cached links remain counted until refreshed; they are not checked or downloaded by this
+page. Artist photos and covers are loaded externally, and profile photos are excluded. Counts are read from one SQLite snapshot whenever
+About is opened or refreshed, without external lookups.
+
+Settings tabs use bundled Material Design Icons (`@mdi/svg` 7.4.47, Apache-2.0); the original license notice and
+license text are in `static/mdi-LICENSE.txt` and `static/mdi-APACHE-2.0.txt`. At widths up to 640 px, tab labels are
+hidden while accessible names, tooltips and icons remain. The navigation collapse button keeps its state in this
+browser under `hitradar.navigationCollapsed`; a storage failure is reported without disabling the button.
+Version and shortened build remain visible at the bottom of navigation; hover over the build for the full
+identifier, or open About. Without JavaScript, navigation stays expanded and the version/build remain visible.
+
+The flag beside the profile dropdown opens a native language dropdown with all six flags and native names.
+Flags are bundled SVG artwork rather than platform-dependent emoji. Language links preserve the current route
+and every query parameter except the replaced `lang` value (including the Settings tab and chart filters);
+they also work without JavaScript. Escape and clicks outside dismiss the dropdown.
+
 Open the profile menu to change your display name or upload a PNG, JPEG or WebP profile photo (up to 512 KiB;
 the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
 create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.
