@@ -67,6 +67,10 @@ Malformed cached artist metadata gives `metadata_error`, never a success-shaped 
 
 ## Upgrade and backup
 
+The runtime image includes the statistics module and locale file. The Docker build imports the application
+after copying its runtime files, so a missing module or required data file fails the build before deployment.
+The packaging regression test imports the application from an isolated directory populated by the Docker COPY manifest.
+
 Startup idempotently adds `saved_statistics` and `statistics_account` to `auth.sqlite3`, without changing
 existing chart/account/analysis data. The committed additive schema is
 `schema/v0.1.49-saved-statistics.sql`; an upgrade test starts with the pre-statistics database and checks parity

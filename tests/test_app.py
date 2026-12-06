@@ -1,7 +1,9 @@
 import asyncio
 import base64
 import logging
+import os
 import re
+import shlex
 import shutil
 import sqlite3
 import struct
@@ -23,6 +25,34 @@ from updates import RELEASES, ReleaseCheck, latest_release
 
 def b64(raw):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def test_docker_runtime_files_can_import_application(tmp_path):
+    runtime = tmp_path / "image"
+    runtime.mkdir()
+    for line in (app.ROOT / "Dockerfile").read_text().splitlines():
+        if not line.startswith("COPY ") or "--from=" in line:
+            continue
+        *sources, destination = shlex.split(line)[1:]
+        for name in sources:
+            source = app.ROOT / name
+            target = runtime / destination
+            if source.is_dir():
+                shutil.copytree(source, target)
+            else:
+                if len(sources) > 1 or destination.endswith("/"):
+                    target /= source.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+    environment = {
+        **os.environ,
+        "PYTHONPATH": "",
+        "HITRADAR_DATA_DIR": str(tmp_path / "data"),
+        "HITRADAR_ORIGIN": "http://localhost:7272",
+        "HITRADAR_ARTIST_LOOKUP": "false",
+        "HITRADAR_UPDATE_CHECK": "false",
+    }
+    subprocess.run([sys.executable, "-c", "import app"], cwd=runtime, env=environment, check=True)
 
 
 def test_installation_assets_and_locales(monkeypatch, tmp_path):
