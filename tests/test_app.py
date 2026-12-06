@@ -287,7 +287,8 @@ def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch
                         assert (f'href="/settings?tab={link}&amp;lang={locale}"' in nav) == (link in tabs)
                     for control in set().union(*controls.values()):
                         assert (f'id="{control}"' in html) == (control in expected)
-                    assert ('src="/static/backups.js?' in html) == (tab == "backups")
+                    assert ('src="/static/backups.js?' in html) == owner
+                    assert ('id="backup-progress"' in html) == owner
                     if tab == "general":
                         for language in app.MESSAGES:
                             assert f'href="/settings?tab=general&amp;lang={language}"' in html

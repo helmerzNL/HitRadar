@@ -11,11 +11,13 @@
   <script src="/static/navigation.js?v={{ asset_version }}" defer></script>
   <script src="/static/auth.js?v={{ asset_version }}" type="module"></script>
   <script src="/static/security.js?v={{ asset_version }}" type="module"></script>
+  <script src="/static/backups.js?v={{ asset_version }}" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">{{ account_copy.skip_content }}</a>
   <main id="main-content" class="auth-page">
     <div class="auth-stack">
+      {% include "backup_progress.html" %}
       <section class="auth-card">
         {% include "language_menu.html" %}
         <div class="brand-link">

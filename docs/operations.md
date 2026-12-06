@@ -357,6 +357,25 @@ or restore a listed backup. Archives are saved under **`DATA_PATH/backup/`** (in
 `HITRADAR_DATA_DIR/backup/`) as `hitradar-YYYYMMDDTHHMMSSffffffZ.zip`, with a UTC timestamp.
 Uploads receive a new timestamped HitRadar filename; uploading validates and stores the archive, but does not restore it.
 
+The progress card remains available on every owner page. Transfers show actual bytes and MiB; server work shows
+its phase (waiting, checking, creating the safety backup, replacing) and completed/total files. Unknown totals use
+an indeterminate bar, not an estimated percentage. Uploads and downloads use chunks of at most **4 MiB**.
+The chosen upload file and received download chunks are kept in IndexedDB, while the current operation is kept in
+sessionStorage. Navigating or reloading resumes from acknowledged bytes; an interrupted chunk can be retried safely.
+Use a current browser with IndexedDB and Web Locks on the configured secure origin. Browser storage must have room
+for the ZIP; storage/quota errors are shown rather than silently losing the transfer. Dismissing the outcome removes
+its stored transfer data. Downloads provide a save link as well as requesting the browser's automatic download.
+
+Creating, validating an uploaded ZIP and restoring run as background server tasks, independent of the browser request.
+Closing the browser does not cancel server work. An unfinished byte transfer needs an open app page to continue;
+on reopening **Settings → Backup and restore**, an unfinished server upload is recovered if its file is still in browser
+storage. The server stores the latest operation in `backup/.operation.json` and receives chunks in `backup/.transfer.zip`;
+neither is included in ZIP backups. Only one server operation runs at a time. Restart recovery rolls back an incomplete
+restore using the existing journal, marks unfinished operations as interrupted and removes the partial upload.
+Graceful shutdown waits for an active disk operation to finish. A failed upload can be stopped from its progress card.
+The operation's random identifier plus the initiating session cookie can read progress even after restore revokes sessions,
+but cannot authorize other data access. A signed-in owner can also read the latest operation.
+
 The archive contains consistent SQLite snapshots of `auth.sqlite3`, `charts.sqlite3` and, when present, `push.sqlite3`,
 plus local PNG, JPEG, WebP, GIF and AVIF files under the data directory. Profile photos are BLOBs in `auth.sqlite3`;
 cached artist/cover URLs are in `charts.sqlite3`. Images hosted by Deezer/iTunes remain external URLs, not offline copies.
@@ -372,6 +391,9 @@ They are not encrypted: protect the data directory and copy downloads to protect
 Back up deployment configuration and `auth.key` separately; this feature does not include `.env`, `auth.key`,
 environment OIDC secrets or VAPID/private passkey keys. Saved OIDC client secrets are included only as encrypted
 configuration, and restoring them requires the matching separately preserved key.
+The chunked UI uses `PUT /api/backups/operations/<id>/upload`, with at most **4 MiB per request**;
+the proxy must pass `Upload-Offset`, `Range`, `Content-Range` and `Content-Length` unchanged. The legacy whole-ZIP
+upload remains supported. No Compose or `.env` changes are needed.
 
 Restore requires owner access, the configured origin and an explicit browser confirmation. It validates all paths,
 checksums, SQLite integrity and schema compatibility before replacing anything. Backups from a newer application
@@ -379,7 +401,8 @@ version or a different database schema are rejected; an owner with a usable sign
 Stored MFA secrets must decrypt using the installation's authentication key before replacement.
 HitRadar creates another timestamped ZIP of the current state before restoration.
 Requests and the import worker drain before replacement; new data requests temporarily return `503` with
-`Retry-After: 5`, while `/healthz` remains available. Imports already processing finish first.
+`Retry-After: 5`, while `/healthz`, static assets and operation progress remain available. The initiating owner's
+page navigation shows the progress screen during maintenance instead of a raw error. Imports already processing finish first.
 Restored incomplete batches are paused and can be resumed explicitly.
 
 After restoration, all web sessions, pending invitations/challenges and OAuth grants/tokens are cleared.
