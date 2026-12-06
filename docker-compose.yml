@@ -34,6 +34,7 @@ services:
       data-init:
         condition: service_completed_successfully
     restart: unless-stopped
+    stop_grace_period: 60s
     environment:
       DATA_PATH: ${DATA_PATH:?Set DATA_PATH in .env to an absolute Docker host folder}
       HITRADAR_TAG: ${HITRADAR_TAG:-latest}
@@ -41,6 +42,8 @@ services:
       HITRADAR_SETUP_CODE: ${HITRADAR_SETUP_CODE:-}
       HITRADAR_UPDATE_CHECK: ${HITRADAR_UPDATE_CHECK:-true}
       HITRADAR_ARTIST_LOOKUP: ${HITRADAR_ARTIST_LOOKUP:-true}
+      HITRADAR_MCP_ENABLED: ${HITRADAR_MCP_ENABLED:-true}
+      HITRADAR_MCP_ORIGINS: ${HITRADAR_MCP_ORIGINS:-}
       HITRADAR_VAPID_PRIVATE_KEY: ${HITRADAR_VAPID_PRIVATE_KEY:-}
       HITRADAR_VAPID_SUBJECT: ${HITRADAR_VAPID_SUBJECT:-}
     ports:

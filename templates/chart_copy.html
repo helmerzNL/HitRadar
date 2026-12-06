@@ -1,4 +1,18 @@
 <div id="chart-copy" hidden
-  {% for name in ('position', 'artist', 'title', 'chart', 'year', 'week', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results', 'stat_charts', 'stat_editions', 'stat_tracks', 'stat_entries', 'stat_empty', 'artist_open', 'artist_tracks', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'best', 'open_spotify', 'open_youtube', 'open_apple') %}
+  {% for name in ('position', 'artist', 'title', 'chart', 'year', 'week', 'count', 'saved', 'empty', 'failure', 'format', 'size', 'header', 'row', 'duplicate', 'edition_error', 'too_many', 'unreadable', 'pdf_layout', 'queue_full', 'no_results', 'stat_charts', 'stat_editions', 'stat_tracks', 'stat_entries', 'stat_empty', 'artist_open', 'artist_tracks', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'best', 'open_spotify', 'open_youtube', 'open_apple', 'source_missing', 'source_unavailable', 'source_layout', 'source_batch_full', 'source_progress', 'source_done', 'source') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
-  {% endfor %}></div>
+  {% endfor %}
+  {% for name in ('bulk_import', 'batch_saved', 'batch_skipped', 'batch_review', 'batch_failed', 'batch_entries', 'batch_done', 'batch_stopped', 'batch_stopping', 'batch_staging', 'batch_staging_help', 'batch_background', 'batch_resume', 'batch_dismiss', 'batch_full', 'batch_missing', 'batch_state', 'review_requested', 'review_unknown', 'review_metadata', 'review_incomplete', 'review_pdf') %}
+    data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
+  {% endfor %}
+  data-batch-previous="{{ charts.batch_previous }}"
+  data-batch-next="{{ charts.batch_next }}"
+  data-source-failed="{{ charts.source_failed }}"
+  data-source-selection="{{ charts.source_selection }}"
+  data-chart-date="{{ charts.chart_date }}"
+  data-source-all-dates="{{ charts.source_all_dates }}"
+  data-source-all-weeks="{{ charts.source_all_weeks }}"
+  data-source-archive-size="{{ charts.source_archive_size }}"
+  data-source-date-error="{{ charts.source_date_error }}"
+  data-source-range-adjusted="{{ charts.source_range_adjusted }}"
+  data-source-range-error="{{ charts.source_range_error }}"></div>

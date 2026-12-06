@@ -1,15 +1,82 @@
 <section class="account-page" aria-labelledby="settings-title">
   <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
   <h1 id="settings-title">{{ account_copy.settings }}</h1>
+  <nav class="profile-tabs" aria-label="{{ account_copy.settings }}">
+    {% for tab, label in [('general', mcp_copy.general), ('passkeys', account_copy.passkeys), ('device', account_copy.settings_device), ('users', account_copy.users), ('backups', backup_copy.title), ('about', account_copy.about)] %}
+    {% if tab not in ['users', 'backups'] or account.owner %}
+    <a href="/settings?tab={{ tab }}&amp;lang={{ locale }}"{% if settings_tab == tab %} aria-current="page"{% endif %} aria-label="{{ label }}" title="{{ label }}">{{ icon(tab) }}<span class="settings-tab__label">{{ label }}</span></a>
+    {% endif %}
+    {% endfor %}
+  </nav>
   <div class="account-stack">
+      {% if settings_tab == 'general' %}
+      <section class="box appearance-settings" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">{{ account_copy.appearance }}</h2>
+        <p id="appearance-help">{{ account_copy.appearance_help }}</p>
+        <form class="stack" id="appearance-form" aria-describedby="appearance-help">
+          <fieldset>
+            <legend>{{ account_copy.theme_mode }}</legend>
+            <div class="appearance-options">
+              {% for value in ('system', 'light', 'dark') %}
+              <label class="appearance-option"><input type="radio" name="mode" value="{{ value }}"{% if value == 'system' %} checked{% endif %}><span>{{ account_copy['theme_' + value] }}</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{{ account_copy.theme_accent }}</legend>
+            <div class="appearance-options">
+              {% for value in ('rose', 'blue', 'amber') %}
+              <label class="appearance-option"><input type="radio" name="accent" value="{{ value }}"{% if value == 'rose' %} checked{% endif %}><span class="appearance-swatch appearance-swatch--{{ value }}" aria-hidden="true"></span><span>{{ account_copy['theme_' + value] }}</span></label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <label class="check"><input type="checkbox" name="contrast"> {{ account_copy.theme_contrast }}</label>
+          <label class="check"><input type="checkbox" name="reduceMotion"> {{ account_copy.theme_motion }}</label>
+          <p class="muted">{{ account_copy.theme_accessibility }}</p>
+          <div><button class="secondary" id="appearance-reset" type="button">{{ account_copy.theme_reset }}</button></div>
+        </form>
+        <p id="appearance-status" role="status" data-saved="{{ account_copy.theme_saved }}" data-failed="{{ account_copy.theme_failed }}"></p>
+        <noscript><p>{{ account_copy.theme_no_script }}</p></noscript>
+      </section>
       <section class="box">
         <h3>{{ messages.language }}</h3>
         <nav class="lang-switch" aria-label="{{ messages.language }}">
-          {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
-          <a href="?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
+          {% for code, name in languages %}
+          <a href="{{ language_links[code] }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
           {% endfor %}
         </nav>
       </section>
+      <section class="box stack">
+        <h3>{{ mcp_copy.title }}</h3>
+        <a href="/profile/ai?lang={{ locale }}">{{ mcp_copy.connect }}</a>
+      </section>
+      {% elif settings_tab == 'about' %}
+      <section class="box stack" id="about-panel" aria-labelledby="about-title">
+        <h2 id="about-title">{{ account_copy.about }} HitRadar</h2>
+        <p>{{ account_copy.about_help }}</p>
+        <dl class="about-details">
+          <div><dt>{{ account_copy.version }}</dt><dd>v{{ version }}{% if beta %} · beta{% endif %}</dd></div>
+          <div><dt>{{ account_copy.build }}</dt><dd><code>{{ build }}</code></dd></div>
+          <div><dt>{{ account_copy.database }}</dt><dd>{{ statistics.database_name }} · SQLite {{ statistics.sqlite_version }}</dd></div>
+          <div><dt>{{ account_copy.database_size }}</dt><dd>{{ (statistics.database_bytes / 1048576) | round(2) }} MiB</dd></div>
+        </dl>
+        <p class="muted">{{ account_copy.database_help }}</p>
+        <h3>{{ charts.contents }}</h3>
+        <dl class="about-stats">
+          {% for name, label in [('artists', account_copy.stat_artists), ('tracks', charts.stat_tracks), ('genres', charts.artist_genres), ('images', account_copy.stat_images), ('charts', charts.stat_charts), ('editions', charts.stat_editions), ('entries', charts.stat_entries)] %}
+          <div><dt>{{ label }}</dt><dd data-stat-count="{{ statistics[name] }}">{{ statistics[name] }}</dd></div>
+          {% endfor %}
+        </dl>
+        <p>{{ account_copy.genres_help }}</p>
+        <h3>{{ account_copy.stat_images }}</h3>
+        <dl class="about-details">
+          <div><dt>{{ account_copy.chart_logos }}</dt><dd data-stat-count="{{ statistics.chart_logos }}">{{ statistics.chart_logos }}</dd></div>
+          <div><dt>{{ account_copy.artist_images }}</dt><dd data-stat-count="{{ statistics.artist_images }}">{{ statistics.artist_images }}</dd></div>
+          <div><dt>{{ account_copy.track_covers }}</dt><dd data-stat-count="{{ statistics.track_covers }}">{{ statistics.track_covers }}</dd></div>
+        </dl>
+        <p>{{ account_copy.images_help }}</p>
+      </section>
+      {% elif settings_tab == 'passkeys' %}
       <section class="box">
         <h3>{{ account_copy.passkeys }}</h3>
         <ul id="account-keys"></ul>
@@ -19,7 +86,21 @@
         </form>
         <p id="keys-status" role="status"></p>
       </section>
-      {% if account.owner %}
+      {% elif settings_tab == 'backups' and account.owner %}
+      <section class="box stack" id="backup-panel">
+        <h3>{{ backup_copy.title }}</h3>
+        <p>{{ backup_copy.help }}</p>
+        <div><button id="backup-create" type="button">{{ backup_copy.create }}</button></div>
+        <form class="stack" id="backup-upload">
+          <label>{{ backup_copy.upload }} <input name="file" type="file" accept=".zip,application/zip" required></label>
+          <div><button type="submit">{{ backup_copy.upload }}</button></div>
+        </form>
+        <ul id="backup-list" class="backup-list"></ul>
+        <p id="backup-status" role="status" aria-live="polite"></p>
+        <a id="backup-login" href="/?lang={{ locale }}" hidden>{{ backup_copy.login }}</a>
+        <div id="backup-copy" hidden {% for key, value in backup_copy.items() %}data-{{ key }}="{{ value }}" {% endfor %}></div>
+      </section>
+      {% elif settings_tab == 'users' and account.owner %}
       <section class="box">
         <h3>{{ account_copy.users }}</h3>
         <ul id="account-users"></ul>
@@ -32,7 +113,7 @@
         <label id="invite-result" hidden>{{ account_copy.invite_link }} <input id="invite-url" readonly></label>
         <p id="users-status" role="status"></p>
       </section>
-      {% endif %}
+      {% elif settings_tab == 'device' %}
       <section class="box">
         <h3>{{ messages.install }}</h3>
         <p>{{ messages.install_help }}</p>
@@ -47,5 +128,6 @@
           <button id="test-push" type="button" class="secondary" hidden>{{ messages.test }}</button>
         </div>
       </section>
+      {% endif %}
   </div>
 </section>

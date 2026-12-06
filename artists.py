@@ -1,13 +1,15 @@
 import json
+import logging
 import re
 import threading
 import time
 from contextlib import closing
+from datetime import date
 from urllib.parse import quote, urlsplit
 
 import requests
 
-from charts import key
+from charts import key, split_artists
 
 MUSICBRAINZ = "https://musicbrainz.org/ws/2"
 ITUNES = "https://itunes.apple.com/search"
@@ -58,6 +60,7 @@ class Lookup:
         self.lock = threading.Lock()
         self.next_call = 0
         self.agent = f"HitRadar/{version} (+https://github.com/helmerzNL/HitRadar)"
+        self.logger = logging.getLogger(__name__)
 
     def initialize(self):
         with closing(self.charts.connect()) as db, db:
@@ -139,6 +142,147 @@ class Lookup:
             return {"status": "unavailable"}
         self.store("artist_info", "artist_key", name_key, payload)
         return payload
+
+    def track_metadata(self, artist, title):
+        if not self.enabled:
+            return {"status": "disabled"}
+        terms = []
+        for field, value in (("recording", title), ("artist", split_artists(artist)[0])):
+            escaped = re.sub(r'(["\\])', r"\\\1", value)
+            terms.append(f'{field}:"{escaped}"')
+        query = " AND ".join(terms)
+        try:
+            found = self.musicbrainz("recording", {"query": query, "limit": 25})
+            if not isinstance(found, dict) or not isinstance(found.get("recordings"), list):
+                raise TypeError("Unexpected MusicBrainz recording search response")
+            if any(not isinstance(item, dict) for item in found["recordings"]):
+                raise ValueError("Unexpected MusicBrainz recording search result")
+            if int(found.get("count", len(found["recordings"]))) > len(found["recordings"]):
+                return {"status": "ambiguous"}
+            expected = {key(name) for name in split_artists(artist)}
+            matches = {
+                item["id"]: item
+                for item in found.get("recordings", [])
+                if int(item.get("score", 0)) >= 90
+                and key(item.get("title", "")) == key(title)
+                and self.recording_artists(item) == expected
+            }
+            if len(matches) != 1:
+                return {"status": "ambiguous" if matches else "missing"}
+            mbid = next(iter(matches))
+            if not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", mbid):
+                raise ValueError("Unexpected MusicBrainz recording identifier")
+            detail = self.musicbrainz(f"recording/{mbid}", {"inc": "artists+genres"})
+            if not isinstance(detail, dict):
+                raise TypeError("Unexpected MusicBrainz recording response")
+            if (
+                detail.get("id") != mbid
+                or key(detail.get("title", "")) != key(title)
+                or self.recording_artists(detail) != expected
+            ):
+                return {"status": "ambiguous"}
+            release_date = detail.get("first-release-date") or matches[mbid].get("first-release-date")
+            if release_date is not None:
+                if not re.fullmatch(r"\d{4}(?:-\d{2}){0,2}", release_date):
+                    raise ValueError("Unexpected MusicBrainz release date")
+                parts = release_date.split("-")
+                date(
+                    int(parts[0]),
+                    int(parts[1]) if len(parts) > 1 else 1,
+                    int(parts[2]) if len(parts) > 2 else 1,
+                )
+            genres, seen = [], set()
+            source_genres = detail.get("genres") or []
+            if not isinstance(source_genres, list) or any(
+                not isinstance(genre, dict) or not isinstance(genre.get("name"), str)
+                for genre in source_genres
+            ):
+                raise ValueError("Unexpected MusicBrainz recording genres")
+            for genre in sorted(source_genres, key=lambda item: -item.get("count", 0)):
+                name = genre["name"].strip()
+                if name and genre.get("count", 0) > 0 and key(name) not in seen:
+                    genres.append(name)
+                    seen.add(key(name))
+            return {
+                "status": "ok",
+                "recording_mbid": mbid,
+                "release_date": release_date,
+                "genres": genres,
+            }
+        except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+            self.logger.warning("Track metadata lookup unavailable for %r / %r: %s", artist, title, error)
+            return {"status": "unavailable"}
+
+    @staticmethod
+    def recording_artists(recording):
+        credits = recording.get("artist-credit") or []
+        if not isinstance(credits, list):
+            raise TypeError("Unexpected MusicBrainz artist credit")
+        names = set()
+        for credit in credits:
+            if isinstance(credit, str):
+                continue
+            if not isinstance(credit, dict):
+                raise TypeError("Unexpected MusicBrainz artist credit")
+            artist = credit.get("artist") or {}
+            if not isinstance(artist, dict):
+                raise TypeError("Unexpected MusicBrainz credited artist")
+            name = credit.get("name") or artist.get("name")
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Unexpected MusicBrainz artist credit name")
+            names.add(key(name))
+        return names
+
+    def backfill_one(self):
+        if not self.enabled:
+            return False
+        with closing(self.charts.connect()) as db:
+            row = db.execute(
+                """SELECT tracks.id, artist, title, recording_mbid FROM track_metadata
+                JOIN tracks ON tracks.id = track_metadata.track_id
+                WHERE retry_at <= ? ORDER BY retry_at, track_id LIMIT 1""",
+                (time.time(),),
+            ).fetchone()
+        if row is None:
+            return False
+        payload = self.track_metadata(row["artist"], row["title"])
+        if (
+            payload["status"] == "ok"
+            and row["recording_mbid"] is not None
+            and row["recording_mbid"] != payload["recording_mbid"]
+        ):
+            self.logger.warning("Track metadata recording changed; keeping existing data: %s", row["id"])
+            payload = {"status": "ambiguous"}
+        now = time.time()
+        complete = payload.get("release_date") and payload.get("genres")
+        retry_at = now + (FOUND_TTL if complete else MISSING_TTL)
+        with closing(self.charts.connect()) as db, db:
+            if payload["status"] == "ok":
+                db.execute(
+                    """UPDATE track_metadata SET
+                    release_date = COALESCE(?, release_date),
+                    genres = CASE WHEN ? = '[]' THEN genres ELSE ? END,
+                    recording_mbid = ?, status = ?, checked_at = ?, retry_at = ?
+                    WHERE track_id = ?""",
+                    (
+                        payload["release_date"],
+                        json.dumps(payload["genres"]),
+                        json.dumps(payload["genres"]),
+                        payload["recording_mbid"],
+                        payload["status"],
+                        now,
+                        retry_at,
+                        row["id"],
+                    ),
+                )
+            else:
+                db.execute(
+                    """UPDATE track_metadata SET status = ?, checked_at = ?, retry_at = ?
+                    WHERE track_id = ?""",
+                    (payload["status"], now, retry_at, row["id"]),
+                )
+        self.logger.info("Track metadata %s: %s", payload["status"], row["id"])
+        return True
 
     @staticmethod
     def shape(detail):

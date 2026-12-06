@@ -1,0 +1,27 @@
+<section class="box chart-edit-page" aria-labelledby="chart-edit-title">
+  <a class="artist-link" href="/charts?lang={{ locale }}">{{ charts.stat_charts }}</a>
+  <div class="page-head"><div><h1 id="chart-edit-title">{{ charts.chart_edit }}</h1><p>{{ chart_detail.name }}</p></div></div>
+  <form id="chart-edit-form" class="stack" data-id="{{ chart_detail.id }}">
+    <label for="chart-display-name">{{ charts.chart_display_name }}</label>
+    <input id="chart-display-name" name="name" value="{{ chart_detail.name }}" maxlength="100" required>
+    <p class="chart-import-name">{{ charts.chart_import_name_help }} <strong>{{ chart_detail.import_name }}</strong></p>
+    <label for="chart-description">{{ charts.chart_description }}</label>
+    <textarea id="chart-description" name="description" maxlength="2000" rows="5">{{ chart_detail.description }}</textarea>
+    <label for="chart-country">{{ charts.artist_country }}</label>
+    <select id="chart-country" name="country">
+      <option value="">{{ charts.chart_country_none }}</option>
+      {% for code in countries %}<option value="{{ code }}"{% if chart_detail.country == code %} selected{% endif %}>{{ code }}</option>{% endfor %}
+    </select>
+    <label for="chart-logo">{{ charts.chart_logo }}</label>
+    {% if chart_detail.logo %}<img class="chart-logo" id="chart-current-logo" src="/api/charts/catalog/{{ chart_detail.id }}/logo" alt="">{% endif %}
+    <input id="chart-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="chart-logo-help">
+    <p id="chart-logo-help">{{ charts.chart_logo_help }}</p>
+    {% if chart_detail.logo %}<label class="check"><input name="remove_logo" type="checkbox" value="true"> {{ charts.chart_logo_remove }}</label>{% endif %}
+    <div class="chart-editor-actions">
+      <button type="submit">{{ account_copy.save }}</button>
+      <a class="artist-link" href="/charts?lang={{ locale }}">{{ account_copy.close }}</a>
+    </div>
+    <p id="chart-edit-status" role="status"></p>
+  </form>
+</section>
+{% include "chart_catalog_copy.html" %}

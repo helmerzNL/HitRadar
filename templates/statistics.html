@@ -1,0 +1,60 @@
+<section class="box statistics" aria-labelledby="statistics-title">
+  <h1 id="statistics-title">{{ statistics_copy.statistics }}</h1>
+  <p>{{ statistics_copy.intro }}</p>
+  <form id="statistics-form">
+    <label>{{ statistics_copy.metric }}
+      <select id="statistics-metric">{% for metric in ("artists", "cross_charts", "genres") %}<option value="{{ metric }}">{{ statistics_copy[metric] }}</option>{% endfor %}</select>
+    </label>
+    <p id="statistics-metric-help"></p>
+    <h2>{{ statistics_copy.builder }}</h2>
+    <p id="statistics-drag-help">{{ statistics_copy.drag_help }}</p>
+    <div class="statistics-palette" aria-label="{{ statistics_copy.filters }}">
+      {% for kind in ("charts", "years", "positions", "artist", "genre") %}
+      <button type="button" draggable="true" data-filter="{{ kind }}" disabled>{{ statistics_copy[kind ~ "_filter" if kind in ("artist", "genre") else kind] }}</button>
+      {% endfor %}
+    </div>
+    <div id="statistics-drop" class="statistics-drop" aria-describedby="statistics-drag-help">
+      <p id="statistics-no-filters">{{ statistics_copy.all_data }}</p>
+      <div id="statistics-blocks"></div>
+    </div>
+    <ul id="statistics-filter-summary" aria-label="{{ statistics_copy.active_filters }}"></ul>
+    <div class="statistics-controls">
+      <label>{{ statistics_copy.limit }}<input id="statistics-limit" type="number" min="1" max="50" value="10" required></label>
+      <label>{{ statistics_copy.presentation }}<select id="statistics-presentation"><option value="both">{{ statistics_copy.both }}</option><option value="table">{{ statistics_copy.table }}</option></select></label>
+    </div>
+    <p>{{ statistics_copy.bounds }}</p>
+    <button id="statistics-run" type="submit" disabled>{{ statistics_copy.run }}</button>
+  </form>
+  <p id="statistics-status" role="status" aria-live="polite">{{ statistics_copy.loading }}</p>
+</section>
+<section id="statistics-result" class="box statistics" aria-labelledby="statistics-result-title" hidden>
+  <h2 id="statistics-result-title" tabindex="-1">{{ statistics_copy.results }}</h2>
+  <p id="statistics-result-summary"></p>
+  <ul id="statistics-result-filters" aria-label="{{ statistics_copy.active_filters }}"></ul>
+  <p>{{ statistics_copy.observed }}</p>
+  <p id="statistics-coverage"></p>
+  <p id="statistics-truncated"></p>
+  <p id="statistics-empty" hidden>{{ statistics_copy.empty }}</p>
+  <div id="statistics-graph" class="statistics-bars" role="region" aria-label="{{ statistics_copy.both }}"></div>
+  <div id="statistics-table" class="table-wrap" tabindex="0" role="region" aria-label="{{ statistics_copy.table }}"></div>
+</section>
+<section class="box statistics" aria-labelledby="statistics-saved-title">
+  <h2 id="statistics-saved-title">{{ statistics_copy.saved }}</h2>
+  <p>{{ statistics_copy.saved_help }}</p>
+  <form id="statistics-save-form">
+    <label>{{ statistics_copy.name }}<input id="statistics-name" maxlength="80" required></label>
+    <div class="statistics-actions">
+      <button id="statistics-save" type="submit" disabled>{{ statistics_copy.save_new }}</button>
+      <button id="statistics-update" type="button" disabled>{{ statistics_copy["update"] }}</button>
+    </div>
+  </form>
+  <div class="statistics-actions">
+    <label>{{ statistics_copy.saved }}<select id="statistics-saved-list"><option value="">{{ statistics_copy.choose }}</option></select></label>
+    <button id="statistics-load" type="button" disabled>{{ statistics_copy.load }}</button>
+    <button id="statistics-delete" type="button" disabled>{{ charts.remove }}</button>
+  </div>
+  <ul id="statistics-saved-filters" aria-label="{{ statistics_copy.active_filters }}"></ul>
+  <p id="statistics-save-status" role="status" aria-live="polite"></p>
+</section>
+<div id="statistics-copy" hidden
+{% for name, text in statistics_copy.items() %} data-{{ name | replace('_', '-') }}="{{ text }}"{% endfor %}></div>

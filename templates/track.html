@@ -1,32 +1,60 @@
-<section class="artist-page" id="track-page" data-id="{{ track.id }}" aria-labelledby="track-title">
+{% from "music_art.html" import icon, wave %}
+<section class="artist-page spotlight-page" id="track-page" data-id="{{ track.id }}" data-locale="{{ locale }}" aria-labelledby="track-title">
   <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
-  <div class="box track-hero">
-    <div class="player">
-      <div class="cover" id="track-cover">
-        <span class="cover__fallback">♪</span>
-        <button type="button" class="play-button" id="track-play" disabled aria-label="{{ charts.play }}"></button>
+  <div class="spotlight-hero track-hero">
+    <div class="spotlight-art">
+      <div class="record-scene">
+        <svg class="record-disc" viewBox="0 0 270 270" aria-hidden="true" focusable="false">
+          <circle class="record-disc__base" cx="135" cy="135" r="134"/>
+          {% for radius in (126, 119, 112, 105, 98, 91, 84, 77) %}<circle class="record-disc__groove" cx="135" cy="135" r="{{ radius }}"/>{% endfor %}
+          <circle class="record-disc__label" cx="135" cy="135" r="47"/>
+          <path class="record-disc__print" d="M110 128h50m-50 14h50"/>
+          <circle class="record-disc__hole" cx="135" cy="135" r="5"/>
+        </svg>
+        <div class="cover record-sleeve" id="track-cover">
+          <div class="cover__fallback">{{ wave() }}{{ icon("disc") }}</div>
+          <button type="button" class="play-button" id="track-play" disabled aria-label="{{ charts.play }}" aria-pressed="false"></button>
+        </div>
       </div>
-      <div class="player__meta">
-        <h1 id="track-title">{{ track.title }}</h1>
-        <a class="artist-link" href="/artist?name={{ track.artist | urlencode }}">{{ track.artist }}</a>
-        <div class="progress" id="track-progress"><span></span></div>
-        <small class="player__label muted">{{ charts.now_playing }}</small>
-        <div class="artist-track__links" id="track-links"></div>
+      <span class="spotlight-art__label" aria-hidden="true">HitRadar / Spotlight</span>
+    </div>
+    <div class="track-hero__body">
+      <p class="spotlight-eyebrow">{{ icon("disc") }} {{ charts.spotlight_track }}</p>
+      <h1 id="track-title">{{ track.title }}</h1>
+      <div class="track-artist-credits" title="{{ track.artist }}">
+        {% for artist in track.artists %}
+          {% if not loop.first %}<span aria-hidden="true"> / </span>{% endif %}
+          <a class="artist-link track-artist-link" href="/artist?name={{ artist | urlencode }}&amp;lang={{ locale }}">{{ artist }} <span aria-hidden="true">&rarr;</span></a>
+        {% endfor %}
       </div>
+      <div class="track-preview">
+        <div class="progress" id="track-progress" aria-hidden="true"><span></span></div>
+        <p class="player__label muted" id="track-preview-status" role="status">{{ charts.loading }}</p>
+      </div>
+      <div class="artist-track__links" id="track-links"></div>
     </div>
   </div>
-  <div id="track-summary"></div>
-  <section>
-    <h2>{{ charts.per_chart }}</h2>
-    <div class="table-wrap" id="track-charts"><p class="muted">{{ charts.loading }}</p></div>
+  <div id="track-summary" aria-live="polite"></div>
+  <section class="box track-history" id="track-history" aria-labelledby="track-history-title" hidden>
+    <div class="track-history__head">
+      <h2 id="track-history-title">{{ charts.chart_journey }}</h2>
+      <label for="track-history-chart">{{ charts.chart }}<select id="track-history-chart"></select></label>
+    </div>
+    <p class="muted" id="track-history-help">{{ charts.chart_journey_help }}</p>
+    <div id="track-history-plot"></div>
   </section>
-  <section>
-    <h2>{{ charts.all_appearances }}</h2>
-    <div class="table-wrap" id="track-appearances"></div>
+  <section aria-labelledby="track-charts-title">
+    <h2 id="track-charts-title">{{ charts.per_chart }}</h2>
+    <div class="table-wrap" id="track-charts" tabindex="0" role="region" aria-labelledby="track-charts-title"><p class="muted">{{ charts.loading }}</p></div>
+  </section>
+  <section aria-labelledby="track-appearances-title">
+    <h2 id="track-appearances-title">{{ charts.all_appearances }}</h2>
+    <div class="table-wrap" id="track-appearances" tabindex="0" role="region" aria-labelledby="track-appearances-title"></div>
   </section>
   <audio id="track-audio" preload="none"></audio>
 </section>
 <div id="chart-copy" hidden
-  {% for name in ('chart', 'year', 'week', 'position', 'stat_editions', 'stat_charts', 'best', 'average', 'artist_unavailable', 'no_preview') %}
+  data-chart-date="{{ charts.chart_date }}"
+  {% for name in ('chart', 'year', 'week', 'position', 'stat_editions', 'stat_charts', 'best', 'average', 'artist_unavailable', 'no_preview', 'now_playing', 'play', 'stop', 'failure', 'chart_journey', 'chart_journey_description', 'first_appearance') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}></div>

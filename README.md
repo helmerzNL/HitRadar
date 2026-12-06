@@ -40,23 +40,139 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 ---
 
 > [!NOTE]
-> HitRadar is volop in ontwikkeling. De basis staat: hitlijsten importeren, doorzoeken en per nummer of artiest
-> bekijken. Automatische imports, meldingen bij nieuwe noteringen en een MCP-server voor AI-assistenten volgen nog.
+> HitRadar v1.0.0 is de eerste stabiele release: hitlijsten importeren, doorzoeken en analyseren,
+> edities in bulk importeren en AI-assistenten alleen-lezen-toegang geven via MCP.
+> Gebruik `latest` of `v1.0.0` voor stabiel; `beta` blijft het ontwikkelkanaal.
+> Periodieke imports en meldingen bij nieuwe noteringen volgen nog.
 
 ## Wat kan het?
 
-- **Hitlijsten importeren** – sleep tot 20 bestanden tegelijk (PDF, XLS, XLSX of CSV) naar de app. Je kiest per
-  bestand de naam van de hitlijst, het jaar en eventueel de week, bekijkt eerst een voorbeeld en importeert daarna.
+- **Hitlijsten importeren** – sleep tot 60 bestanden tegelijk (PDF, XLS, XLSX of CSV) naar de app en importeer
+  met één bulkactie. Gedeelde velden en herkenbare bestandsnamen vullen de editie in; twijfelgevallen blijven ter controle staan.
   Hitlijsten liggen niet vast: Top 2000, Top 4000, Top 40 of je eigen lijst, alles kan.
+- **Officiële bronnen ophalen** – kies Top 2000-jaren vanaf 1999 of Top 40-jaren/weken vanaf 1965.
+  Importeer meerdere volledige jaargangen of het hele beschikbare archief met één actie en een geanimeerde
+  voortgangsbalk. Je kunt ook eerst alle voorbeelden tonen.
+  Ontbrekende edities krijgen een eigen foutmelding; bestaande edities worden automatisch overgeslagen.
 - **Eén bibliotheek** – elk nummer staat er één keer in, met al zijn noteringen. Zoek op artiest of titel en filter
   op hitlijst, jaren en weken.
+- **Hitlijstenoverzicht** – logo's, aantallen edities, geïmporteerde periodes en landen op een aparte pagina Hitlijsten.
+  Klik op de tegel om de tracks op die hitlijst te filteren. **Bekijk edities** toont kaartjes met de
+  chartdatum of week/jaar en de top 5, met aparte links naar tracks en artiesten.
+  Weeklijsten met meerdere jaren krijgen een jaarfilter; er staan maximaal 12 edities op een pagina.
+  Filter op land wanneer hitlijsten uit meerdere landen aanwezig zijn.
+  De eigenaar kan weergavenamen, omschrijvingen, landen en logo's aanpassen, of na een extra bevestiging een
+  hitlijst met alle bijbehorende edities verwijderen.
 - **Analyseren per nummer** – hoeveel edities, de hoogste notering, de gemiddelde positie en alle noteringen op een rij.
+- **Chartgeschiedenis analyseren** – top-N-stabiliteit, positieverloop, stijgers/dalers en artiestenverdeling,
+  met een stapsgewijze sleep-/toetsenbordbouwer, grafieken, detailtabellen en privé bewaarde definities.
+  Ontbrekende edities blijven zichtbaar; releasejaar-/decenniumanalyses wachten op oorspronkelijke releasemetadata.
+  [Betekenis en limieten (EN)](docs/analyses.md). De eigenaar vindt **Charts importeren** in de kop van Charts.
+- **Statistieken** – artiestvermeldingen, artiesten in meerdere hitlijsten en genreverhoudingen.
+  Bouw, orden en bewaar filters met drag-and-drop of het toetsenbord; bekijk filters, grafieken en detailtabellen.
+  Genreverhoudingen gebruiken opgeslagen artiestmetadata met zichtbare onbekende waarden.
+  [Betekenis en limieten (EN)](docs/statistics.md).
 - **Artiestenpagina** – achtergrondinformatie van [MusicBrainz](https://musicbrainz.org), een artiestfoto, hoezen,
   een fragment van 30 seconden en links naar Spotify, YouTube Music en Apple Music.
-- **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans.
+- **Spotlight** – podiumillustraties en een tijdlijn bij artiesten; vinyl, hoesontwerp en een grafiek per hitlijst
+  bij tracks. Statistieken en mijlpalen komen uit je eigen bibliotheek.
+- **Weergave naar wens** – kies in Instellingen systeem/licht/donker, roze/blauw/amber, extra contrast en minder
+  beweging. Je voorkeuren blijven in deze browser op dit apparaat bewaard.
+- **Over en navigatie** – actuele databasegrootte en aantallen artiesten, tracks, genres en muziekafbeeldingen
+  in **Instellingen → Over**. Het menu is inklapbaar en toont onderin versie en build.
+  Instellingentabs hebben MDI-iconen; op kleine schermen verdwijnen de labels.
+- **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans. Klik naast je profielmenu op de actieve
+  vlag voor alle talen met hun eigen naam; de huidige pagina en filters blijven behouden.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
 - **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
+- **Je AI-assistent aansluiten** – doorzoek hitlijsten, tracks, artiesten en statistieken via MCP met OAuth en
+  je passkey. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
+  Zie ook [MCP instellen](docs/operations.md#mcp-and-ai-assistants).
 - **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
+
+## Bulkimport
+
+Open als eigenaar **Hitlijsten importeren** en kies hoe je de edities wilt aanleveren:
+
+1. **Officiële bronnen:** kies Top 2000 of Top 40, het oudste beginjaar en het nieuwste eindjaar. Kies bij Top 40
+   **Alle weken / volledige jaargangen (1–53)** voor volledige jaren. Bijvoorbeeld: 1965–2004 en weken 1–52
+   verwerkt 2.080 edities met één start, niet 40 losse imports. Het hele beschikbare archief past in één taak.
+   De gekozen weken gelden voor elk gekozen jaar; het nieuwste jaar stopt bij de laatst gepubliceerde week.
+   Ontbrekende historische weken (ook week 53) krijgen een eigen melding; de import gaat verder.
+2. **Eigen bestanden:** sleep PDF-, XLS-, XLSX- of CSV-bestanden naar het uploadvlak, maximaal 60 edities in de
+   gezamenlijke wachtrij. Elk bestand mag 4 MiB en 10.000 noteringen bevatten. Vul eventueel één hitlijstnaam en
+   jaar voor de uploads in. Een bestandsnaam zoals `Top 40-2025-week-01.csv` vult hitlijst, jaar en week in.
+   Controleer de velden vóór het importeren.
+3. Klik op **Alles in één keer importeren**. Volledige nieuwe edities uit officiële bronnen worden direct
+   opgeslagen. Bij eigen CSV-/Excel-bestanden geldt dat voor Top 40, Top 2000 en Top 4000 met de verwachte
+   volledige reeks posities en een passende jaar-/weekkoppeling.
+
+**Billboard Hot 100:** kies **Billboard Hot 100 · UTData**, een begin- en eindchartdatum of
+**Hele beschikbare archief**. HitRadar haalt uitsluitend het [UTData-archief](https://utdata.github.io/rwd-billboard-data/)
+op, maximaal **50 MiB**, en splitst het per chartdatum. Gewone uploads en andere bronresponses blijven maximaal
+4 MiB. Alleen edities met precies 100 unieke posities (1–100) worden opgeslagen; ongeldige edities krijgen een
+foutmelding zonder de rest te stoppen. De chartdatum blijft bewaard; jaar/weekfilters gebruiken het ISO-weekjaar.
+De geselecteerde edities worden op de server klaargezet, zodat hervatten en bevestigen geen nieuwe download vereisen.
+
+Bestaande edities worden automatisch overgeslagen, zonder opgeslagen gegevens te wijzigen.
+PDF’s, onbekende hitlijstlengtes, ontbrekende posities en onduidelijke editiegegevens blijven ter controle staan. Controleer de preview en kies
+**Importeren**, of bevestig meerdere previews met **Alle klaargezette edities importeren**. Voor bronimports kun
+je ook **Eerst alles als voorbeeld tonen** aanvinken. Ongeldige bestanden en ontbrekende bronedities krijgen een
+eigen foutmelding en blokkeren de overige imports niet. Resultaten en controles staan op pagina's van 20 edities;
+de voortgang en aantallen gelden altijd voor de hele taak.
+
+Uploads worden eerst bestand voor bestand op de server klaargezet; wacht tot dit klaar is voordat je weg navigeert.
+Alleen daadwerkelijk ontvangen bestanden staan op de server. Bij onderbroken uploads kun je bij terugkeer deze
+bestanden starten en de niet-verstuurde bestanden opnieuw selecteren. Daarna loopt de batch volledig op de
+server door, ook als je de pagina verlaat of de browser sluit. Bij terugkeer worden status en previews hersteld.
+
+De voortgangsbalk toont afgeronde edities, overgeslagen edities, opgeslagen noteringen, controles en fouten. Bewegende documenten,
+hitlijstposities en een equalizer maken de verwerking zichtbaar op computer, tablet en telefoon; bij verminderde
+beweging staat de animatie uit. **Stoppen na deze editie** rondt de huidige editie af en pauzeert de resterende
+edities; je kunt later doorgaan. Klaargezette, gepauzeerde en afgeronde batches en previews blijven maximaal
+7 dagen bewaard. De server bewaart maximaal 4 batches; verwijder oude batches om ruimte te maken.
+Handmatige previews en bevestigde herimports blijven mogelijk.
+
+## MCP: je AI-assistent verbinden
+
+MCP geeft een AI-assistent alleen-lezen-toegang tot je bibliotheek: hitlijsten en edities opvragen, tracks zoeken,
+noteringen en statistieken bekijken, en artiestinformatie en luisterlinks ophalen. Het is geen import- of
+beheerinterface.
+
+1. Open **Profiel → AI-apps** op `/profile/ai` (Instellingen verwijst daarheen) en kopieer het MCP-adres.
+2. Voeg dat adres als eigen HTTP-connector toe aan je assistent, bijvoorbeeld `https://hitradar.example.com/mcp`.
+3. Log in met je HitRadar-passkey en geef expliciet toestemming via OAuth.
+
+Voor Claude Code:
+
+```sh
+claude mcp add --transport http hitradar https://hitradar.example.com/mcp
+```
+
+Voor VS Code, in `.vscode/mcp.json`:
+
+```json
+{"servers":{"hitradar":{"type":"http","url":"https://hitradar.example.com/mcp"}}}
+```
+
+Vervang het voorbeeldadres door je eigen `HITRADAR_ORIGIN`. De beschikbaarheid van connectors in Claude,
+ChatGPT en andere clients hangt af van de client en je account. Via **AI-apps** bekijkt en verwijdert iedere
+gebruiker zijn eigen verbindingen; de eigenaar kan MCP voor de hele installatie uitschakelen.
+De tab heeft aparte kaarten voor eigenaarconfiguratie, assistenten verbinden, alleen-lezen-tools en verbonden apps.
+Vier uitklapbare handleidingen behandelen Claude, Claude Code, ChatGPT en GitHub Copilot / VS Code in alle zes talen.
+De eigenaar ziet de publieke origin alleen-lezen: wijzig `HITRADAR_ORIGIN` in de deploymentconfiguratie.
+Als MCP uitstaat, zijn verbindingsinstructies, tools en apps verborgen; de eigenaarbediening blijft bereikbaar.
+Deze UI heeft geen publieke-adresoverride, automatische URL-detectie, schakelaars per tool of registratie van het laatste gebruik.
+
+MCP draait op **`/mcp` via dezelfde webpoort 7272**: geen aparte container of poort 7273. Laat je HTTPS-proxy ook
+`/oauth/*` en `/.well-known/oauth-*` doorgeven, behoud `Authorization`, `Origin` en `MCP-Protocol-Version` en cache
+deze routes niet. Voor externe connectors moet je publieke HTTPS-adres bereikbaar zijn.
+`HITRADAR_MCP_ENABLED=true` is de initiële standaard; de opgeslagen eigenaarinstelling gaat voor.
+HTTPS-assistenten hebben op een publieke HTTPS-installatie geen `HITRADAR_MCP_ORIGINS` nodig. Alleen lokale
+HTTP-browsertools zoals MCP Inspector vereisen hun exacte origin, gescheiden door komma’s, nooit `*`.
+De proxy moet de publieke `Host` behouden: HitRadar controleert die tegen `HITRADAR_ORIGIN` om DNS-rebinding te weren.
+Webcookies geven geen MCP-toegang; elke verbinding vereist eigen leestoestemming. Meerdere verbindingen kunnen
+tegelijk bestaan, ook voor dezelfde assistent, en afzonderlijk worden ingetrokken zonder de andere te verbreken.
 
 ## Screenshots
 
@@ -117,6 +233,13 @@ Stoppen doe je met `docker compose stop app`; bijwerken met `sh scripts/update.s
 
 Web Push, updates en terugdraaien, back-ups en lokale ontwikkeling staan in de
 [beheerhandleiding](docs/operations.md) (Engels).
+
+## Back-up en herstel
+
+De eigenaar kan via **Instellingen → Back-up en herstel** ZIP-back-ups maken, downloaden, uploaden en herstellen.
+Databases, profielfoto's en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
+Herstellen vraagt bevestiging, maakt eerst een veiligheidsback-up en vereist daarna opnieuw aanmelden.
+Zie [de operationele handleiding](docs/operations.md#browser-zip-backups) voor limieten en herstelvoorwaarden.
 
 ## Lokaal ontwikkelen
 

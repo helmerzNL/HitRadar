@@ -1,20 +1,39 @@
-<section class="artist-page" id="artist-page" data-name="{{ artist }}" aria-labelledby="artist-title">
+{% from "music_art.html" import icon, wave, stage %}
+<section class="artist-page spotlight-page" id="artist-page" data-name="{{ artist }}" data-locale="{{ locale }}" aria-labelledby="artist-title">
   <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
-  <div class="box artist-hero">
-    <div class="artist-photo" id="artist-photo" aria-hidden="true"><span>{{ artist[:1] | upper }}</span></div>
+  <div class="spotlight-hero artist-hero">
     <div class="artist-hero__body">
+      <p class="spotlight-eyebrow">{{ icon("mic") }} {{ charts.spotlight_artist }}</p>
       <h1 id="artist-title">{{ artist }}</h1>
-      <div id="artist-info" role="status"><p class="muted">{{ charts.loading }}</p></div>
+      <p class="spotlight-intro">{{ charts.artist_intro }}</p>
+    </div>
+    <div class="spotlight-art" id="artist-art" aria-hidden="true">
+      {{ stage() }}
+      <div class="artist-photo" id="artist-photo" hidden></div>
+      <span class="spotlight-art__label">HitRadar / Spotlight</span>
+      <div class="spotlight-award" id="artist-award" hidden><small>{{ charts.best }}</small><strong id="artist-best"></strong>{{ icon("award") }}</div>
     </div>
   </div>
-  <div id="artist-summary"></div>
-  <section aria-labelledby="artist-tracks-title">
-    <h2 id="artist-tracks-title">{{ charts.artist_tracks }}</h2>
-    <div class="artist-grid" id="artist-tracks"></div>
+  <div id="artist-summary" aria-live="polite"></div>
+  <div class="spotlight-columns">
+    <section aria-labelledby="artist-tracks-title">
+      <h2 id="artist-tracks-title">{{ charts.artist_tracks }}</h2>
+      <div class="artist-grid" id="artist-tracks" aria-busy="true"><p class="muted" role="status">{{ charts.loading }}</p></div>
+    </section>
+    <aside class="box spotlight-story" aria-labelledby="artist-about-title">
+      <p class="spotlight-eyebrow">{{ icon("note") }} {{ charts.artist_open }}</p>
+      <h2 id="artist-about-title">{{ charts.artist_about }}</h2>
+      <div id="artist-info" role="status"><p class="muted">{{ charts.loading }}</p></div>
+      {{ wave() }}
+    </aside>
+  </div>
+  <section class="box spotlight-timeline" id="artist-timeline" aria-labelledby="artist-timeline-title" hidden>
+    <h2 id="artist-timeline-title">{{ charts.library_timeline }}</h2>
+    <ol id="artist-milestones"></ol>
   </section>
   <audio id="artist-audio" preload="none"></audio>
 </section>
 <div id="chart-copy" hidden
-  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing') %}
+  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'stat_charts', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing', 'first_appearance', 'last_appearance', 'failure', 'empty', 'chart_journey', 'artist_chart_help', 'chart_help_label') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}></div>

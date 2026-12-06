@@ -1,4 +1,5 @@
 <!doctype html>
+{% from "mdi.html" import icon %}
 <html lang="{{ locale }}">
 <head>
   <meta charset="utf-8">
@@ -8,12 +9,31 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <title>HitRadar{% if beta %} beta{% endif %}</title>
+  {% if page == "statistics" %}
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("scoutTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/statistics.css?v={{ asset_version }}">
+  <script src="/static/statistics.js?v={{ asset_version }}" defer></script>
+  {% endif %}
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
+  <script src="/static/navigation.js?v={{ asset_version }}" defer></script>
+  {% if artist or track %}<script src="/static/chart_history.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if not page or page == "import" %}<script src="/static/{{ 'artist' if artist else 'track' if track else 'charts' }}.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if page == "analyze" %}<script src="/static/analyze.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
+  {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
+  {% if page in ["chart-catalog", "chart-edit", "chart-editions"] %}<script src="/static/chart_catalog.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if page == "settings" and settings_tab == "backups" and account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
+  <a class="skip-link" href="#main-content">{{ account_copy.skip_content }}</a>
   <header class="topbar">
     <div class="topbar__inner">
       <a class="brand-link" href="/?lang={{ locale }}" aria-label="HitRadar">
@@ -44,6 +64,13 @@
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
             {{ account_copy.settings }}
           </a>
+          <div id="reload" hidden>
+            <p class="user-menu__status" role="status">{{ messages.reload_title }}</p>
+            <button class="user-menu__item" id="reload-now" type="button">
+              <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/></svg>
+              {{ messages.reload }}
+            </button>
+          </div>
           <div class="user-menu__separator"></div>
           <button class="user-menu__item" id="logout" type="button" data-error="{{ messages.auth_failed }}">
             <svg class="user-menu__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
@@ -52,28 +79,53 @@
           <p class="user-menu__status" id="logout-status" role="status"></p>
         </div>
       </details>
+      <details class="language-menu" id="language-menu">
+        <summary class="language-menu__button" aria-label="{{ messages.language }}" title="{{ messages.language }}">
+          <svg class="language-flag" viewBox="0 0 30 20" aria-hidden="true" focusable="false"><use href="/static/flags.svg?v={{ asset_version }}#{{ locale }}"/></svg>
+        </summary>
+        <nav class="user-menu__list" aria-label="{{ messages.language }}">
+          {% for code, name in languages %}
+          <a class="user-menu__item" href="{{ language_links[code] }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>
+            <svg class="language-flag" viewBox="0 0 30 20" aria-hidden="true" focusable="false"><use href="/static/flags.svg?v={{ asset_version }}#{{ code }}"/></svg>
+            {{ name }}
+          </a>
+          {% endfor %}
+        </nav>
+      </details>
     </div>
   </header>
   <div class="shell">
-  <nav class="sidenav" aria-label="{{ account_copy.menu }}">
-    <a class="sidenav__item{% if not page %} is-active{% endif %}" href="/?lang={{ locale }}"{% if not page %} aria-current="page"{% endif %}>
+  <nav class="sidenav" id="sidenav" aria-label="{{ account_copy.menu }}">
+    <button class="sidenav__toggle secondary" id="navigation-toggle" type="button" aria-controls="navigation-links" aria-expanded="true"
+            aria-label="{{ account_copy.menu_collapse }}" title="{{ account_copy.menu_collapse }}"
+            data-collapse="{{ account_copy.menu_collapse }}" data-expand="{{ account_copy.menu_expand }}" hidden>{{ icon('menu') }}</button>
+    <div class="sidenav__links" id="navigation-links">
+    <a class="sidenav__item{% if not page %} is-active{% endif %}" href="/?lang={{ locale }}" aria-label="{{ account_copy.tracks }}" title="{{ account_copy.tracks }}"{% if not page %} aria-current="page"{% endif %}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-      <span>{{ account_copy.tracks }}</span>
+      <span class="sidenav__label">{{ account_copy.tracks }}</span>
     </a>
-    {% if account.owner %}
-    <a class="sidenav__item{% if page == 'import' %} is-active{% endif %}" href="/import?lang={{ locale }}"{% if page == 'import' %} aria-current="page"{% endif %}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
-      <span>{{ charts.import }}</span>
+    <a class="sidenav__item{% if page in ['chart-catalog', 'chart-edit', 'chart-editions'] %} is-active{% endif %}" href="/charts?lang={{ locale }}" aria-label="{{ charts.stat_charts }}" title="{{ charts.stat_charts }}"{% if page in ['chart-catalog', 'chart-edit', 'chart-editions'] %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <span class="sidenav__label">{{ charts.stat_charts }}</span>
     </a>
-    {% endif %}
+    <a class="sidenav__item{% if page == 'analyze' %} is-active{% endif %}" href="/analyze?lang={{ locale }}" aria-label="{{ analysis_copy.analyze }}" title="{{ analysis_copy.analyze }}"{% if page == 'analyze' %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-6 4 3 5-7"/></svg>
+      <span class="sidenav__label">{{ analysis_copy.analyze }}</span>
+    </a>
+    <a class="sidenav__item{% if page == 'statistics' %} is-active{% endif %}" href="/statistics?lang={{ locale }}"{% if page == 'statistics' %} aria-current="page"{% endif %} aria-label="{{ statistics_copy.statistics }}" title="{{ statistics_copy.statistics }}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 16v-4M12 16V8M16 16V5"/></svg>
+      <span class="sidenav__label">{{ statistics_copy.statistics }}</span>
+    </a>
+    </div>
+    <footer class="sidenav__footer">
+      <span>v{{ version }}{% if beta %} · beta{% endif %}</span>
+      <span title="{{ account_copy.build }}: {{ build }}">{{ account_copy.build }} <code>{{ build[:7] }}</code></span>
+    </footer>
   </nav>
-  <main class="page">
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page == "profile" %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% else %}{% include "charts.html" %}{% endif %}
-    <section class="box" id="reload" hidden>
-      <h2>{{ messages.reload_title }}</h2>
-      <button id="reload-now" type="button">{{ messages.reload }}</button>
-    </section>
+  <main class="page" id="main-content" tabindex="-1">
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "statistics" %}{% include "statistics.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
+    <p id="navigation-status" role="status" data-failed="{{ account_copy.menu_failed }}" hidden></p>
   </main>
   </div>
 

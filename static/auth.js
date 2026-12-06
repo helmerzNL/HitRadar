@@ -26,7 +26,14 @@ if (form) {
       if (code) code.value = "";
       await ceremony(phase, fields);
       if (invite) location.replace(`/?lang=${document.documentElement.lang}`);
-      else location.reload();
+      else {
+        const next = new URLSearchParams(location.search).get("next");
+        const target = next?.startsWith("/oauth/authorize?") && new URL(next, location.origin);
+        if (target && next.startsWith("/oauth/authorize?") &&
+            target.origin === location.origin && target.pathname === "/oauth/authorize") {
+          location.replace(target.href);
+        } else location.reload();
+      }
     } catch (error) {
       console.debug("Passkey ceremony did not complete", error.name);
       status.textContent = error.status === 401 && phase !== "login" ? badCode : error.status === 429 ? retry : failed;

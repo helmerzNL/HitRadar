@@ -1,0 +1,106 @@
+<section class="box analysis" aria-labelledby="analyze-title" id="analysis-page">
+  <div class="page-head">
+    <div><h1 id="analyze-title">{{ analysis_copy.analyze }}</h1><p>{{ analysis_copy.intro }}</p></div>
+    <a href="/charts?lang={{ locale }}">{{ charts.stat_charts }}</a>
+  </div>
+  <h2>{{ analysis_copy.presets }}</h2>
+  <div class="analysis-presets">
+    {% for calculation in ("stability", "evolution", "movement", "artists") %}
+    <button type="button" class="analysis-preset" draggable="true" data-calculation="{{ calculation }}">
+      <strong>{{ analysis_copy[calculation] }}</strong><span>{{ analysis_copy[calculation ~ "_help"] }}</span>
+    </button>
+    {% endfor %}
+    <div class="analysis-unavailable">
+      <button type="button" disabled aria-describedby="metadata-help">{{ analysis_copy.decades }}</button>
+      <p id="metadata-help">{{ analysis_copy.metadata }}</p>
+    </div>
+  </div>
+  <div id="analysis-builder">
+    <h2>{{ analysis_copy.builder }}</h2>
+    <p id="analysis-drop" class="analysis-drop">{{ analysis_copy.drag_help }}</p>
+    <nav class="analysis-steps" aria-label="{{ analysis_copy.builder }}">
+      {% for name in ("source", "filters", "calculation", "presentation") %}
+      <button type="button" data-step="{{ loop.index0 }}"{% if loop.first %} aria-current="step"{% endif %}>{{ loop.index }} · {{ analysis_copy[name] }}</button>
+      {% endfor %}
+    </nav>
+    <form id="analysis-form" novalidate>
+      <fieldset data-panel="0">
+        <legend>{{ analysis_copy.source }}</legend>
+        <label>{{ analysis_copy.chart }}<select id="analysis-source" required disabled></select></label>
+        <p>{{ analysis_copy.cadence_help }}</p>
+      </fieldset>
+      <fieldset data-panel="1" hidden>
+        <legend>{{ analysis_copy.filters }}</legend>
+        <p id="range-help">{{ analysis_copy.range_help }}</p>
+        <div class="analysis-controls">
+          <label>{{ analysis_copy.start_year }}<input id="analysis-start-year" type="number" min="1900" max="9999" required aria-describedby="range-help"></label>
+          <label class="analysis-week">{{ analysis_copy.start_week }}<input id="analysis-start-week" type="number" min="1" max="53" aria-describedby="range-help"></label>
+          <label>{{ analysis_copy.end_year }}<input id="analysis-end-year" type="number" min="1900" max="9999" required aria-describedby="range-help"></label>
+          <label class="analysis-week">{{ analysis_copy.end_week }}<input id="analysis-end-week" type="number" min="1" max="53" aria-describedby="range-help"></label>
+        </div>
+      </fieldset>
+      <fieldset data-panel="2" hidden>
+        <legend>{{ analysis_copy.calculation }}</legend>
+        <label>{{ analysis_copy.calculation }}
+          <select id="analysis-calculation">
+            {% for calculation in ("stability", "evolution", "movement", "artists") %}<option value="{{ calculation }}">{{ analysis_copy[calculation] }}</option>{% endfor %}
+          </select>
+        </label>
+        <p id="analysis-calculation-help"></p>
+        <div class="analysis-controls">
+          <label id="analysis-top-control">{{ analysis_copy.top_n }}<input id="analysis-top" type="number" min="1" max="100" value="25" required></label>
+          <label id="analysis-threshold-control">{{ analysis_copy.threshold }}<input id="analysis-threshold" type="number" min="0" max="100" value="2" required></label>
+          <label id="analysis-limit-control">{{ analysis_copy.limit }}<input id="analysis-limit" type="number" min="1" max="50" value="10" required></label>
+        </div>
+        <div id="analysis-track-controls" hidden>
+          <label>{{ analysis_copy.track_search }}<input id="analysis-track-query" type="search" maxlength="100"></label>
+          <button id="analysis-track-search" type="button">{{ charts.search }}</button>
+          <p>{{ analysis_copy.track_help }}</p>
+          <div id="analysis-selected" class="analysis-track-list" aria-label="{{ analysis_copy.selected }}"></div>
+          <div id="analysis-track-results" class="analysis-track-list" aria-label="{{ analysis_copy.track_search }}"></div>
+          <p id="analysis-track-status" role="status"></p>
+        </div>
+      </fieldset>
+      <fieldset data-panel="3" hidden>
+        <legend>{{ analysis_copy.presentation }}</legend>
+        <label>{{ analysis_copy.presentation }}<select id="analysis-presentation"><option value="both">{{ analysis_copy.both }}</option><option value="table">{{ analysis_copy.table }}</option></select></label>
+        <p>{{ analysis_copy.bounds }}</p>
+      </fieldset>
+      <div class="analysis-actions">
+        <button type="button" id="analysis-back" class="secondary" disabled>{{ analysis_copy.back }}</button>
+        <button type="button" id="analysis-next" disabled>{{ analysis_copy.next }}</button>
+        <button type="submit" id="analysis-run" hidden disabled>{{ analysis_copy.run }}</button>
+      </div>
+    </form>
+    <p id="analysis-status" role="status" aria-live="polite">{{ analysis_copy.loading }}</p>
+  </div>
+</section>
+<section class="box analysis" id="analysis-result" aria-labelledby="analysis-result-title" hidden>
+  <h2 id="analysis-result-title" tabindex="-1">{{ analysis_copy.results }}</h2>
+  <p id="analysis-result-summary"></p>
+  <p>{{ analysis_copy.observed }}</p>
+  <ul id="analysis-gaps"></ul>
+  <p id="analysis-empty" hidden>{{ analysis_copy.empty }}</p>
+  <div id="analysis-graph" tabindex="0" role="region" aria-label="{{ analysis_copy.both }}"></div>
+  <p id="analysis-graph-note" hidden>{{ analysis_copy.graph_limit }}</p>
+  <div id="analysis-table" class="table-wrap" tabindex="0" role="region" aria-label="{{ analysis_copy.table }}"></div>
+</section>
+<section class="box analysis" aria-labelledby="analysis-saved-title">
+  <h2 id="analysis-saved-title">{{ analysis_copy.saved }}</h2>
+  <p>{{ analysis_copy.saved_help }}</p>
+  <form id="analysis-save-form">
+    <label>{{ analysis_copy.name }}<input id="analysis-name" maxlength="80" required></label>
+    <div class="analysis-actions">
+      <button type="submit" id="analysis-save" disabled>{{ analysis_copy.save_new }}</button>
+      <button type="button" id="analysis-update" disabled>{{ analysis_copy["update"] }}</button>
+    </div>
+  </form>
+  <div class="analysis-actions">
+    <label>{{ analysis_copy.saved }}<select id="analysis-saved-list"><option value="">{{ analysis_copy.choose }}</option></select></label>
+    <button type="button" id="analysis-load" disabled>{{ analysis_copy.load }}</button>
+    <button type="button" id="analysis-delete" class="secondary" disabled>{{ charts.remove }}</button>
+  </div>
+  <p id="analysis-save-status" role="status" aria-live="polite"></p>
+</section>
+<div id="analysis-copy" hidden
+{% for name, text in analysis_copy.items() %} data-{{ name | replace('_', '-') }}="{{ text }}"{% endfor %}></div>
