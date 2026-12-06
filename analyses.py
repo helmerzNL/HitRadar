@@ -128,21 +128,30 @@ def references(db, definition):
 
 
 class Analyses:
+    table = "saved_analyses"
+    index = "analyses_account"
+
     def __init__(self, charts, auth):
         self.charts, self.auth = charts, auth
+
+    def validate_definition(self, value):
+        return validate(value, calendar="publisher")
+
+    def check_references(self, db, definition):
+        return references(db, definition)
 
     def initialize(self):
         # Stored with accounts, so deleting an account cascades to its definitions.
         with closing(self.auth.connect()) as db, db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS saved_analyses (
+            db.execute(f"""
+                CREATE TABLE IF NOT EXISTS {self.table} (
                     id TEXT PRIMARY KEY,
                     account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
                     name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
                     definition TEXT NOT NULL CHECK(length(definition) <= 4096)
                 )
             """)
-            db.execute("CREATE INDEX IF NOT EXISTS analyses_account ON saved_analyses(account_id)")
+            db.execute(f"CREATE INDEX IF NOT EXISTS {self.index} ON {self.table}(account_id)")
 
     def sources(self):
         with closing(self.charts.connect()) as db:
@@ -360,11 +369,11 @@ class Analyses:
             saved = [
                 {"id": row[0], "name": row[1], "definition": json.loads(row[2])}
                 for row in db.execute(
-                    "SELECT id, name, definition FROM saved_analyses WHERE account_id = ? ORDER BY name, id",
+                    f"SELECT id, name, definition FROM {self.table} WHERE account_id = ? ORDER BY name, id",
                     (account_id,),
                 )
             ]
-        ids = {track for item in saved for track in item["definition"]["track_ids"]}
+        ids = {track for item in saved for track in item["definition"].get("track_ids", [])}
         metadata = {}
         if ids:
             with closing(self.charts.connect()) as db:
@@ -377,7 +386,7 @@ class Analyses:
                 }
         for item in saved:
             item["tracks"] = [
-                metadata[track] for track in item["definition"]["track_ids"] if track in metadata
+                metadata[track] for track in item["definition"].get("track_ids", []) if track in metadata
             ]
         return saved
 
@@ -387,9 +396,9 @@ class Analyses:
         name = value["name"]
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80 or not name.strip().isprintable():
             raise AnalysisProblem("name")
-        validated = validate(value["definition"], calendar="publisher")
+        validated = self.validate_definition(value["definition"])
         with closing(self.charts.connect()) as db:
-            references(db, validated)
+            self.check_references(db, validated)
         definition = json.dumps(validated, ensure_ascii=False, separators=(",", ":"))
         if len(definition.encode("utf-8")) > 4096:
             raise AnalysisProblem("definition")
@@ -397,7 +406,7 @@ class Analyses:
             db.execute("BEGIN IMMEDIATE")
             if analysis_id:
                 changed = db.execute(
-                    "UPDATE saved_analyses SET name = ?, definition = ? WHERE id = ? AND account_id = ?",
+                    f"UPDATE {self.table} SET name = ?, definition = ? WHERE id = ? AND account_id = ?",
                     (name.strip(), definition, analysis_id, account_id),
                 ).rowcount
                 if not changed:
@@ -405,14 +414,14 @@ class Analyses:
             else:
                 if (
                     db.execute(
-                        "SELECT COUNT(*) FROM saved_analyses WHERE account_id = ?", (account_id,)
+                        f"SELECT COUNT(*) FROM {self.table} WHERE account_id = ?", (account_id,)
                     ).fetchone()[0]
                     >= MAX_SAVED
                 ):
                     raise AnalysisProblem("saved_limit")
                 analysis_id = uuid4().hex
                 db.execute(
-                    "INSERT INTO saved_analyses VALUES (?, ?, ?, ?)",
+                    f"INSERT INTO {self.table} VALUES (?, ?, ?, ?)",
                     (analysis_id, account_id, name.strip(), definition),
                 )
         return analysis_id
@@ -420,6 +429,6 @@ class Analyses:
     def delete(self, account_id, analysis_id):
         with closing(self.auth.connect()) as db, db:
             if not db.execute(
-                "DELETE FROM saved_analyses WHERE id = ? AND account_id = ?", (analysis_id, account_id)
+                f"DELETE FROM {self.table} WHERE id = ? AND account_id = ?", (analysis_id, account_id)
             ).rowcount:
                 raise AnalysisProblem("not_found")

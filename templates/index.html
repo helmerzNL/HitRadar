@@ -8,6 +8,18 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <title>HitRadar{% if beta %} beta{% endif %}</title>
+  {% if page == "statistics" %}
+  <script>
+    (() => {
+      const param = new URLSearchParams(window.location.search).get("scoutTheme");
+      const theme =
+        param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/statistics.css?v={{ asset_version }}">
+  <script src="/static/statistics.js?v={{ asset_version }}" defer></script>
+  {% endif %}
   <script src="/static/theme.js?v={{ asset_version }}"></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
   {% if artist or track %}<script src="/static/chart_history.js?v={{ asset_version }}" defer></script>{% endif %}
@@ -81,9 +93,13 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-6 4 3 5-7"/></svg>
       <span>{{ analysis_copy.analyze }}</span>
     </a>
+    <a class="sidenav__item{% if page == 'statistics' %} is-active{% endif %}" href="/statistics?lang={{ locale }}"{% if page == 'statistics' %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 16v-4M12 16V8M16 16V5"/></svg>
+      <span>{{ statistics_copy.statistics }}</span>
+    </a>
   </nav>
   <main class="page" id="main-content" tabindex="-1">
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "statistics" %}{% include "statistics.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
   </main>
   </div>

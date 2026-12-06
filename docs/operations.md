@@ -6,6 +6,8 @@ passkey login, manual chart import, on-demand Top 2000/Top 40 source imports, op
 and an update notice. Read-only MCP with per-user OAuth consent is available; scheduled source imports are not.
 Chart-history analysis is available on **Analyze**, with private saved definitions and bounded SVG/table results.
 See [analysis semantics, API, limits and isolated acceptance setup](analyses.md). Owners import from the Charts header.
+**Statistics** adds artist appearances, cross-chart artists and cached artist-genre proportions with private,
+ordered drag-and-drop filters. See [statistics semantics, API and upgrade/backup requirements](statistics.md).
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 

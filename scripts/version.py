@@ -18,6 +18,8 @@ RUNTIME_FILES = {
     "app.py",
     "analyses.py",
     "analysis_messages.json",
+    "chart_statistics.py",
+    "statistics_messages.json",
     "artists.py",
     "auth.py",
     "backups.py",
