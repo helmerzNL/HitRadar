@@ -2,9 +2,9 @@
   <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
   <h1 id="settings-title">{{ account_copy.settings }}</h1>
   <nav class="profile-tabs" aria-label="{{ account_copy.settings }}">
-    {% for tab, label in [('general', mcp_copy.general), ('passkeys', account_copy.passkeys), ('device', account_copy.settings_device), ('users', account_copy.users), ('backups', backup_copy.title)] %}
+    {% for tab, label in [('general', mcp_copy.general), ('passkeys', account_copy.passkeys), ('device', account_copy.settings_device), ('users', account_copy.users), ('backups', backup_copy.title), ('about', account_copy.about)] %}
     {% if tab not in ['users', 'backups'] or account.owner %}
-    <a href="/settings?tab={{ tab }}&amp;lang={{ locale }}"{% if settings_tab == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+    <a href="/settings?tab={{ tab }}&amp;lang={{ locale }}"{% if settings_tab == tab %} aria-current="page"{% endif %} aria-label="{{ label }}" title="{{ label }}">{{ icon(tab) }}<span class="settings-tab__label">{{ label }}</span></a>
     {% endif %}
     {% endfor %}
   </nav>
@@ -41,14 +41,40 @@
       <section class="box">
         <h3>{{ messages.language }}</h3>
         <nav class="lang-switch" aria-label="{{ messages.language }}">
-          {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
-          <a href="?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
+          {% for code, name in languages %}
+          <a href="{{ language_links[code] }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
           {% endfor %}
         </nav>
       </section>
       <section class="box stack">
         <h3>{{ mcp_copy.title }}</h3>
         <a href="/profile/ai?lang={{ locale }}">{{ mcp_copy.connect }}</a>
+      </section>
+      {% elif settings_tab == 'about' %}
+      <section class="box stack" id="about-panel" aria-labelledby="about-title">
+        <h2 id="about-title">{{ account_copy.about }} HitRadar</h2>
+        <p>{{ account_copy.about_help }}</p>
+        <dl class="about-details">
+          <div><dt>{{ account_copy.version }}</dt><dd>v{{ version }}{% if beta %} · beta{% endif %}</dd></div>
+          <div><dt>{{ account_copy.build }}</dt><dd><code>{{ build }}</code></dd></div>
+          <div><dt>{{ account_copy.database }}</dt><dd>{{ statistics.database_name }} · SQLite {{ statistics.sqlite_version }}</dd></div>
+          <div><dt>{{ account_copy.database_size }}</dt><dd>{{ (statistics.database_bytes / 1048576) | round(2) }} MiB</dd></div>
+        </dl>
+        <p class="muted">{{ account_copy.database_help }}</p>
+        <h3>{{ charts.contents }}</h3>
+        <dl class="about-stats">
+          {% for name, label in [('artists', account_copy.stat_artists), ('tracks', charts.stat_tracks), ('genres', charts.artist_genres), ('images', account_copy.stat_images), ('charts', charts.stat_charts), ('editions', charts.stat_editions), ('entries', charts.stat_entries)] %}
+          <div><dt>{{ label }}</dt><dd data-stat-count="{{ statistics[name] }}">{{ statistics[name] }}</dd></div>
+          {% endfor %}
+        </dl>
+        <p>{{ account_copy.genres_help }}</p>
+        <h3>{{ account_copy.stat_images }}</h3>
+        <dl class="about-details">
+          <div><dt>{{ account_copy.chart_logos }}</dt><dd data-stat-count="{{ statistics.chart_logos }}">{{ statistics.chart_logos }}</dd></div>
+          <div><dt>{{ account_copy.artist_images }}</dt><dd data-stat-count="{{ statistics.artist_images }}">{{ statistics.artist_images }}</dd></div>
+          <div><dt>{{ account_copy.track_covers }}</dt><dd data-stat-count="{{ statistics.track_covers }}">{{ statistics.track_covers }}</dd></div>
+        </dl>
+        <p>{{ account_copy.images_help }}</p>
       </section>
       {% elif settings_tab == 'passkeys' %}
       <section class="box">

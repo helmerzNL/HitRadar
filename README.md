@@ -73,7 +73,11 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   bij tracks. Statistieken en mijlpalen komen uit je eigen bibliotheek.
 - **Weergave naar wens** – kies in Instellingen systeem/licht/donker, roze/blauw/amber, extra contrast en minder
   beweging. Je voorkeuren blijven in deze browser op dit apparaat bewaard.
-- **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans.
+- **Over en navigatie** – actuele databasegrootte en aantallen artiesten, tracks, genres en muziekafbeeldingen
+  in **Instellingen → Over**. Het menu is inklapbaar en toont onderin versie en build.
+  Instellingentabs hebben MDI-iconen; op kleine schermen verdwijnen de labels.
+- **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans. Klik naast je profielmenu op de actieve
+  vlag voor alle talen met hun eigen naam; de huidige pagina en filters blijven behouden.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
 - **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
 - **Je AI-assistent aansluiten** – doorzoek hitlijsten, tracks, artiesten en statistieken via MCP met OAuth en

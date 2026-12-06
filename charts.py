@@ -729,6 +729,51 @@ class Charts:
             "entries": sum(row["entries"] for row in per_chart),
         }
 
+    def statistics(self):
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            counts = dict(
+                db.execute("""
+                    SELECT
+                        (SELECT COUNT(*) FROM charts) AS charts,
+                        (SELECT COUNT(*) FROM editions) AS editions,
+                        (SELECT COUNT(*) FROM entries) AS entries,
+                        (SELECT COUNT(*) FROM artists) AS artists,
+                        (SELECT COUNT(*) FROM tracks) AS tracks,
+                        (SELECT COUNT(*) FROM chart_details WHERE logo IS NOT NULL) AS chart_logos,
+                        (SELECT COUNT(*) FROM artist_image
+                         JOIN artists ON artists.name_key = artist_image.artist_key
+                         WHERE json_extract(payload, '$.image') IS NOT NULL) AS artist_images,
+                        (SELECT COUNT(*) FROM track_preview
+                         JOIN tracks ON tracks.id = track_preview.track_id
+                         WHERE json_extract(payload, '$.cover') IS NOT NULL) AS track_covers
+                """).fetchone()
+            )
+            genres = {
+                key(row[0])
+                for row in db.execute("""
+                    SELECT value FROM track_metadata, json_each(track_metadata.genres)
+                    WHERE json_each.type = 'text'
+                    UNION ALL
+                    SELECT value FROM artist_info
+                    JOIN artists ON artists.name_key = artist_info.artist_key,
+                         json_each(artist_info.payload, '$.genres')
+                    WHERE json_each.type = 'text'
+                """)
+                if row[0].strip()
+            }
+            size = (
+                db.execute("PRAGMA page_count").fetchone()[0] * db.execute("PRAGMA page_size").fetchone()[0]
+            )
+        return {
+            **counts,
+            "genres": len(genres),
+            "images": counts["chart_logos"] + counts["artist_images"] + counts["track_covers"],
+            "database_bytes": size,
+            "database_name": self.path.name,
+            "sqlite_version": sqlite3.sqlite_version,
+        }
+
     def artist_tracks(self, name):
         with closing(self.connect()) as db:
             rows = db.execute(

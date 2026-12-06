@@ -73,7 +73,11 @@ each track and artist performed over the years. For chart lovers who host the ap
   Statistics and milestones come from your own library.
 - **Your appearance preferences** – choose system/light/dark, rose/blue/amber, extra contrast and reduced motion
   in Settings. Preferences stay in this browser on this device.
-- **Six languages** – Dutch, English, Italian, French, German and Spanish.
+- **About and navigation** – current database size and artist, track, genre and music-image counts
+  in **Settings → About**. Collapse the navigation menu; its footer shows the version and build.
+  Settings tabs use MDI icons and hide their labels on small screens.
+- **Six languages** – Dutch, English, Italian, French, German and Spanish. Click the active flag beside the
+  profile menu for all languages in their native names, preserving the current page and filters.
 - **Installable app** – a PWA for desktop, phone and tablet, with light and dark themes.
 - **Secure passkey sign-in** – no passwords. The owner can invite other users to browse along.
 - **Connect your AI assistant** – search charts, tracks, artists and statistics through MCP with OAuth and

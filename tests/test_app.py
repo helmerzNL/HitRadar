@@ -8,7 +8,9 @@ import struct
 import subprocess
 import sys
 from html import unescape
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
@@ -227,13 +229,18 @@ def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch
         "device": {"push-status", "install"},
         "users": {"create-invite"},
         "backups": {"backup-panel"},
+        "about": {"about-panel"},
     }
 
     async def check():
         instance = app.create_app()
         async with instance.test_app():
             client = instance.test_client()
-            tabs = controls if owner else {key: controls[key] for key in ("general", "passkeys", "device")}
+            tabs = (
+                controls
+                if owner
+                else {key: controls[key] for key in ("general", "passkeys", "device", "about")}
+            )
             for locale in app.MESSAGES:
                 assert app.ACCOUNT_MESSAGES[locale]["settings_device"].strip()
                 for tab, expected in tabs.items():
@@ -244,6 +251,8 @@ def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch
                     nav = html.split('<nav class="profile-tabs"', 1)[1].split("</nav>", 1)[0]
                     assert nav.count('aria-current="page"') == 1
                     assert f'href="/settings?tab={tab}&amp;lang={locale}" aria-current="page"' in nav
+                    assert nav.count('class="mdi-icon"') == len(tabs)
+                    assert nav.count("aria-label=") == len(tabs) + 1
                     for link in controls:
                         assert (f'href="/settings?tab={link}&amp;lang={locale}"' in nav) == (link in tabs)
                     for control in set().union(*controls.values()):
@@ -251,7 +260,7 @@ def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch
                     assert ('src="/static/backups.js?' in html) == (tab == "backups")
                     if tab == "general":
                         for language in app.MESSAGES:
-                            assert f'href="?lang={language}"' in html
+                            assert f'href="/settings?tab=general&amp;lang={language}"' in html
                     if tab == "device":
                         assert 'id="subscribe"' in html and 'id="unsubscribe"' in html
                         assert 'id="test-push"' in html
@@ -263,6 +272,147 @@ def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch
                     assert (await client.get(f"/settings?tab={tab}")).status_code == 403
 
     asyncio.run(check())
+
+
+def test_language_menu_preserves_page_filters_and_build_details(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    build = "abcdef1234567890abcdef1234567890abcdef1234"
+    monkeypatch.setenv("HITRADAR_COMMIT", build)
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda *_: {"id": "member", "name": "Member", "avatar": False, "owner": False},
+    )
+
+    class Links(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.languages = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "a" and "lang" in attrs:
+                self.languages.append(attrs)
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client()
+            for path, query in (
+                ("/settings", {"tab": ["about"], "lang": ["nl"]}),
+                ("/", {"chart": ["one", "two"], "year_from": ["2020"], "lang": ["nl", "en"]}),
+            ):
+                response = await client.get(
+                    path, query_string=[(name, value) for name, values in query.items() for value in values]
+                )
+                html = await response.get_data(as_text=True)
+                assert response.status_code == 200
+                menu = html.split('id="language-menu"', 1)[1].split("</details>", 1)[0]
+                summary = menu.split("</summary>", 1)[0]
+                assert summary.count('class="language-flag"') == 1
+                assert "#nl" in summary and "Nederlands" not in summary
+                links = Links()
+                links.feed(menu)
+                assert len(links.languages) == 6
+                for link in links.languages:
+                    target = urlsplit(link["href"])
+                    assert target.path == path
+                    assert parse_qs(target.query) == {**query, "lang": [link["lang"]]}
+                    translated = await client.get(link["href"])
+                    assert translated.status_code == 200
+                    assert f'<html lang="{link["lang"]}">' in await translated.get_data(as_text=True)
+                assert 'id="navigation-toggle"' in html and 'aria-controls="navigation-links"' in html
+                footer = html.split('<footer class="sidenav__footer">', 1)[1].split("</footer>", 1)[0]
+                assert f"v{app.VERSION}" in footer and build in footer
+            about = await (await client.get("/settings?tab=about&lang=nl")).get_data(as_text=True)
+            assert build in about and "charts.sqlite3" in about and "SQLite" in about
+            assert 'data-stat-count="0"' in about
+            monkeypatch.setattr(Auth, "account_for_token", lambda *_: None)
+            login = await (await client.get("/settings?tab=about")).get_data(as_text=True)
+            assert 'id="about-panel"' not in login and "charts.sqlite3" not in login
+
+    asyncio.run(check())
+
+
+def test_navigation_collapse_persistence_and_language_menu_keyboard_behavior():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is required for the browser script regression")
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+class Element {
+  constructor() {
+    this.events = {}; this.dataset = {}; this.attrs = {}; this.hidden = true; this.open = false;
+    this.classes = new Set();
+    this.classList = {
+      contains: (name) => this.classes.has(name),
+      toggle: (name, active) => active ? this.classes.add(name) : this.classes.delete(name),
+    };
+  }
+  addEventListener(name, handler) { this.events[name] = handler; }
+  setAttribute(name, value) { this.attrs[name] = value; }
+  contains(target) { return target === this; }
+  querySelector() { return { focus: () => this.focused = true }; }
+}
+for (const stored of [null, "true", "false"]) {
+  for (const blocked of [false, true]) {
+    const ids = Object.fromEntries(["sidenav", "navigation-toggle", "navigation-status",
+      "profile-menu", "language-menu"].map((id) => [id, new Element()]));
+    ids["navigation-toggle"].dataset = { collapse: "Collapse", expand: "Expand" };
+    ids["navigation-toggle"].setAttribute("aria-expanded", "true");
+    ids["navigation-status"].dataset.failed = "Storage failed";
+    const count = new Element(); count.dataset.statCount = "12345";
+    const events = {}; const storage = new Map();
+    storage.set("hitradar.navigationCollapsed", stored);
+    const warnings = [];
+    vm.runInNewContext(fs.readFileSync("static/navigation.js", "utf8"), {
+      console: { warn: (...args) => warnings.push(args) },
+      Intl,
+      document: {
+        documentElement: { lang: "nl" }, getElementById: (id) => ids[id],
+        querySelectorAll: () => [count],
+        addEventListener: (name, handler) => events[name] = handler,
+      },
+      localStorage: {
+        getItem: (key) => { if (blocked) throw Error("blocked"); return storage.get(key); },
+        setItem: (key, value) => { if (blocked) throw Error("blocked"); storage.set(key, value); },
+      },
+    });
+    const initial = !blocked && stored === "true";
+    const toggle = ids["navigation-toggle"]; const sidebar = ids.sidenav;
+    assert.equal(toggle.hidden, false);
+    assert.equal(sidebar.classList.contains("is-collapsed"), initial);
+    assert.equal(toggle.attrs["aria-expanded"], String(!initial));
+    toggle.events.click();
+    assert.equal(sidebar.classList.contains("is-collapsed"), !initial);
+    assert.equal(toggle.attrs["aria-expanded"], String(initial));
+    assert.equal(toggle.attrs["aria-label"], initial ? "Collapse" : "Expand");
+    if (blocked) {
+      assert.equal(ids["navigation-status"].hidden, false);
+      assert.equal(ids["navigation-status"].textContent, "Storage failed");
+      assert.equal(warnings.length, 2);
+    } else assert.equal(storage.get("hitradar.navigationCollapsed"), String(!initial));
+    toggle.events.click();
+    assert.equal(sidebar.classList.contains("is-collapsed"), initial);
+    assert.equal(count.textContent, "12.345");
+    const language = ids["language-menu"]; const profile = ids["profile-menu"];
+    profile.open = language.open = true;
+    language.events.toggle();
+    assert.equal(profile.open, false);
+    events.keydown({ key: "Escape" });
+    assert.equal(language.open, false);
+    assert.equal(language.focused, true);
+    language.open = true;
+    events.click({ target: language });
+    assert.equal(language.open, true);
+    events.click({ target: {} });
+    assert.equal(language.open, false);
+  }
+}
+"""
+    subprocess.run([node, "-e", script], cwd=Path(__file__).resolve().parents[1], check=True)
 
 
 def test_account_settings_script_handles_separate_passkeys_and_users_tabs():

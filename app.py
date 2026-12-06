@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager, closing
 from hashlib import sha256
 from ipaddress import ip_address
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 import requests
 from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, EllipticCurvePublicKey
@@ -51,6 +51,14 @@ PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY
 TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
 """
 COUNTRIES = tuple(COUNTRY_CODES.split())
+LANGUAGES = (
+    ("nl", "Nederlands"),
+    ("en", "English"),
+    ("it", "Italiano"),
+    ("fr", "Français"),
+    ("de", "Deutsch"),
+    ("es", "Español"),
+)
 
 
 class BackupRequest(Request):
@@ -405,7 +413,7 @@ def create_app():
     @app.get("/settings")
     async def settings_page():
         tab = request.args.get("tab", "general")
-        if tab not in {"general", "passkeys", "device", "users", "backups"}:
+        if tab not in {"general", "passkeys", "device", "users", "backups", "about"}:
             abort(404)
         if tab in {"users", "backups"}:
             await auth.require_account(owner=True)
@@ -516,6 +524,17 @@ def create_app():
             track=track,
             page=page,
             settings_tab=settings_tab,
+            statistics=await finish_thread(charts.statistics) if settings_tab == "about" else None,
+            languages=LANGUAGES,
+            language_links={
+                code: request.path
+                + "?"
+                + urlencode(
+                    [(name, value) for name, value in request.args.items(multi=True) if name != "lang"]
+                    + [("lang", code)]
+                )
+                for code, _ in LANGUAGES
+            },
             chart_detail=chart_detail,
             chart_editions=chart_editions,
             countries=COUNTRIES,
