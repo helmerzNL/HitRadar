@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 docker compose config --quiet
 docker compose exec -T app python /app/scripts/backup.py
 docker compose pull app
-if ! docker compose up -d --wait --wait-timeout 60 app; then
+if ! docker compose up -d --wait --wait-timeout 600 app; then
     echo "HitRadar did not become healthy. See docker compose logs app and the README rollback instructions." >&2
     exit 1
 fi

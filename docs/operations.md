@@ -285,6 +285,11 @@ keep device endpoints server-side or send chart alerts yet. Reverse proxies must
 
 ## Artist info and previews
 
+For large-library query targets, measurements, migration costs and repeatable benchmarks,
+see [Database performance](performance.md). Updating a large existing library builds its read
+models before serving requests. The image has a **600-second startup health grace**, and
+`scripts/update.sh` waits up to **600 seconds** for health. No Compose or `.env` edit is required.
+
 Opening an artist queries MusicBrainz (rate limited to one request per second, cached 30 days in `charts.sqlite3`) and
 the iTunes Search API for a 30-second preview and cover art, and Deezer for the artist image, all on the native
 `/artist` page. Only the artist and track names leave the container. Set

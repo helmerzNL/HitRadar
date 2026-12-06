@@ -14,6 +14,7 @@
   let editions = [];
   let initialFilters = true;
   let timer;
+  let libraryRequest;
   const imports = new Map();
   const uploadFiles = new Map();
   const jobReviews = new Map();
@@ -263,10 +264,16 @@
 
   async function loadRows(append = false) {
     const current = ++revision;
+    libraryRequest?.abort();
+    const controller = new AbortController();
+    libraryRequest = controller;
     status.textContent = "";
     more.hidden = true;
-    if (!append) entries.replaceChildren();
-    if (!search.checkValidity()) return;
+    if (!search.checkValidity()) {
+      entries.setAttribute("aria-busy", "false");
+      return;
+    }
+    entries.setAttribute("aria-busy", "true");
     try {
       const params = new URLSearchParams(new FormData(search));
       params.set("direction", params.has("descending") ? "desc" : "asc");
@@ -278,14 +285,16 @@
           return;
         }
       }
-      const data = await json(`/api/charts/library?${params}`);
+      const data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
       if (current !== revision) return;
       cursor = data.next;
       showRows(entries, data.rows, append);
       if (!append && !data.rows.length) status.textContent = copy.noResults;
       more.hidden = cursor === null;
     } catch (error) {
-      if (current === revision) status.textContent = error.message;
+      if (current === revision && error.name !== "AbortError") status.textContent = error.message;
+    } finally {
+      if (current === revision) entries.setAttribute("aria-busy", "false");
     }
   }
 
@@ -909,9 +918,11 @@
   search?.addEventListener("input", (event) => {
     if (event.target === chart) updateWeekFilter();
     ++revision;
+    libraryRequest?.abort();
     clearTimeout(timer);
     more.hidden = true;
-    timer = setTimeout(loadRows, 180);
+    if (event.target.name === "q") timer = setTimeout(loadRows, 40);
+    else loadRows();
   });
   search?.addEventListener("submit", (event) => {
     event.preventDefault();

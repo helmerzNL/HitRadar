@@ -355,12 +355,16 @@ def import_review_reason(chart, week, filename, rows):
 
 class Charts:
     def __init__(self, path):
+        from library_index import LibraryIndex
+
         self.path = path
+        self._library_index = LibraryIndex()
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
+        db.execute("PRAGMA cache_size=-8192")
         return db
 
     def initialize(self):
@@ -421,22 +425,36 @@ class Charts:
                 self.queue_metadata(db)
                 if rematch:
                     db.execute("INSERT INTO chart_migrations VALUES (?)", (ARTIST_CREDIT_MIGRATION,))
+            from library_index import LibraryIndex
+
+            LibraryIndex.initialize(db)
+            db.execute("BEGIN")
+            self._library_index.warm(db)
 
     @staticmethod
-    def queue_metadata(db):
-        db.execute("""
+    def queue_metadata(db, track_ids=None):
+        db.execute(
+            f"""
             INSERT INTO track_metadata(track_id)
             SELECT id FROM tracks WHERE NOT EXISTS (
                 SELECT 1 FROM track_metadata WHERE track_id = tracks.id
             )
-        """)
+            {"AND id IN (SELECT value FROM json_each(?))" if track_ids is not None else ""}
+        """,
+            (json.dumps(track_ids),) if track_ids is not None else (),
+        )
 
     @staticmethod
-    def link_artists(db, *, rematch=False):
+    def link_artists(db, *, rematch=False, track_ids=None):
         where = (
             "" if rematch else ("WHERE NOT EXISTS (SELECT 1 FROM track_artists WHERE track_id = tracks.id)")
         )
-        tracks = db.execute(f"SELECT id, artist FROM tracks {where} ORDER BY rowid").fetchall()
+        if track_ids is not None:
+            where += (" AND " if where else "WHERE ") + "id IN (SELECT value FROM json_each(?))"
+        tracks = db.execute(
+            f"SELECT id, artist FROM tracks {where} ORDER BY rowid",
+            (json.dumps(track_ids),) if track_ids is not None else (),
+        )
         for track in tracks:
             names = split_artists(track["artist"])
             if rematch:
@@ -552,8 +570,17 @@ class Charts:
                 "INSERT INTO tracks VALUES (?, ?, ?, ?, ?) ON CONFLICT(artist_key, title_key) DO NOTHING",
                 batch,
             )
-            self.link_artists(db)
-            self.queue_metadata(db)
+            track_ids = [
+                row[0]
+                for row in db.execute(
+                    """SELECT tracks.id FROM json_each(?) AS item JOIN tracks
+                    ON artist_key = json_extract(item.value, '$[0]')
+                        AND title_key = json_extract(item.value, '$[1]')""",
+                    (json.dumps([(item[3], item[4]) for item in batch]),),
+                )
+            ]
+            self.link_artists(db, track_ids=track_ids)
+            self.queue_metadata(db, track_ids)
             db.executemany(
                 """
                 INSERT INTO entries
@@ -565,6 +592,9 @@ class Charts:
                     for row, item in zip(rows, batch, strict=True)
                 ],
             )
+            from library_index import LibraryIndex
+
+            LibraryIndex.refresh(db)
             if import_item is not None:
                 # Commit the edition and its job receipt together, including across a process crash.
                 db.execute(
@@ -576,6 +606,9 @@ class Charts:
                     WHERE id = (SELECT job FROM import_items WHERE id = ?)""",
                     (import_item,),
                 )
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            self._library_index.warm(db)
         return edition_id
 
     def editions(self):
@@ -601,7 +634,9 @@ class Charts:
                 SELECT charts.id, COALESCE(chart_details.display_name, charts.name) AS name,
                     charts.name AS import_name, COALESCE(chart_details.description, '') AS description,
                     COALESCE(chart_details.country, '') AS country, chart_details.logo IS NOT NULL AS logo,
-                    COUNT(DISTINCT editions.id) AS editions, COUNT(entries.id) AS entries,
+                    COUNT(editions.id) AS editions,
+                    (SELECT COUNT(*) FROM entries JOIN editions AS counted ON counted.id = entries.edition_id
+                        WHERE counted.chart_id = charts.id) AS entries,
                     MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
                     (SELECT week FROM editions WHERE chart_id = charts.id
                         ORDER BY year, week LIMIT 1) AS first_week,
@@ -610,7 +645,6 @@ class Charts:
                 FROM charts
                 LEFT JOIN chart_details ON chart_details.chart_id = charts.id
                 LEFT JOIN editions ON editions.chart_id = charts.id
-                LEFT JOIN entries ON entries.edition_id = editions.id
                 WHERE (? IS NULL OR charts.id = ?)
                 GROUP BY charts.id ORDER BY name COLLATE NOCASE, charts.name_key
             """,
@@ -716,7 +750,13 @@ class Charts:
             )
             db.execute("DELETE FROM editions WHERE chart_id = ?", (chart_id,))
             db.execute("DELETE FROM charts WHERE id = ?", (chart_id,))
-            return True
+            from library_index import LibraryIndex
+
+            LibraryIndex.refresh(db)
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            self._library_index.warm(db)
+        return True
 
     def summary(self):
         per_chart = self.catalog()
@@ -776,18 +816,18 @@ class Charts:
 
     def artist_tracks(self, name):
         with closing(self.connect()) as db:
+            candidates = """SELECT id FROM tracks WHERE artist_key = ?
+                UNION SELECT track_id FROM artists
+                JOIN track_artists ON track_artists.artist_id = artists.id WHERE artists.name_key = ?"""
             rows = db.execute(
-                """
+                f"""
                 SELECT tracks.id AS track_id, tracks.artist, tracks.title,
-                    COUNT(entries.id) AS entries, MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
+                    COUNT(entries.track_id) AS entries, MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
                     MIN(entries.position) AS best
                 FROM tracks
                 LEFT JOIN entries ON entries.track_id = tracks.id
                 LEFT JOIN editions ON editions.id = entries.edition_id
-                WHERE tracks.artist_key = ? OR EXISTS (
-                    SELECT 1 FROM track_artists JOIN artists ON artists.id = track_artists.artist_id
-                    WHERE track_id = tracks.id AND artists.name_key = ?
-                )
+                WHERE tracks.id IN ({candidates})
                 GROUP BY tracks.id ORDER BY entries DESC, tracks.title_key LIMIT 200
                 """,
                 (key(name), key(name)),
@@ -801,14 +841,10 @@ class Charts:
                 JOIN editions ON editions.id = entries.edition_id
                 JOIN charts ON charts.id = editions.chart_id
                 LEFT JOIN chart_details ON chart_details.chart_id = charts.id
-                JOIN tracks ON tracks.id = entries.track_id
-                WHERE tracks.artist_key = ? OR EXISTS (
-                    SELECT 1 FROM track_artists JOIN artists ON artists.id = track_artists.artist_id
-                    WHERE track_id = tracks.id AND artists.name_key = ?
-                )
+                WHERE entries.track_id IN (SELECT value FROM json_each(?))
                 ORDER BY charts.name_key, editions.year, editions.week
                 """,
-                (key(name), key(name)),
+                (json.dumps([track["track_id"] for track in tracks]),),
             ).fetchall()
         by_track = {}
         for place in places:
@@ -896,50 +932,11 @@ class Charts:
         }
 
     def library(self, filters, sort, descending, offset):
-        order = {
-            "title": "tracks.title_key",
-            "artist": "tracks.artist_key",
-            "editions": "COUNT(DISTINCT editions.id)",
-            "year": "MAX(editions.year)",
-            "position": "MIN(entries.position)",
-        }[sort]
-        clauses, params = [], []
-        for field, column, comparator in (
-            ("chart", "editions.chart_id", "="),
-            ("year_from", "editions.year", ">="),
-            ("year_to", "editions.year", "<="),
-            ("week_from", "editions.week", ">="),
-            ("week_to", "editions.week", "<="),
-        ):
-            if field in filters:
-                clauses.append(f"{column} {comparator} ?")
-                params.append(filters[field])
-        if "week_from" in filters or "week_to" in filters:
-            clauses.append("editions.week > 0")
-        for word in key(filters.get("q", "")).split():
-            clauses.append("(instr(tracks.artist_key, ?) > 0 OR instr(tracks.title_key, ?) > 0)")
-            params.extend((word, word))
-        where = " AND ".join(clauses) if clauses else "1"
-        direction = "DESC" if descending else "ASC"
+        from library_index import LibraryIndex
+
         with closing(self.connect()) as db:
-            rows = db.execute(
-                f"""
-                SELECT tracks.id AS track_id, artist, title,
-                    COUNT(DISTINCT editions.id) AS editions, MIN(entries.position) AS best,
-                    MIN(editions.year) AS first_year, MAX(editions.year) AS last_year,
-                    json_group_array(DISTINCT COALESCE(chart_details.display_name, charts.name)) AS charts
-                FROM entries
-                JOIN tracks ON tracks.id = entries.track_id
-                JOIN editions ON editions.id = entries.edition_id
-                JOIN charts ON charts.id = editions.chart_id
-                LEFT JOIN chart_details ON chart_details.chart_id = charts.id
-                WHERE {where}
-                GROUP BY tracks.id
-                ORDER BY {order} {direction}, tracks.artist_key, tracks.title_key
-                LIMIT ? OFFSET ?
-                """,
-                (*params, PAGE_SIZE + 1, offset),
-            ).fetchall()
+            LibraryIndex.ready(db)
+            rows = self._library_index.rows(db, filters, sort, descending, offset)
             visible = self.with_artists(db, rows[:PAGE_SIZE])
         return {
             "rows": [{**row, "charts": sorted(json.loads(row["charts"]))} for row in visible],
