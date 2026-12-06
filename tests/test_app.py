@@ -25,6 +25,72 @@ from charts import Charts
 from updates import RELEASES, ReleaseCheck, latest_release
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is needed to exercise backup UI behavior")
+def test_backup_drop_validation_and_inline_progress_controls():
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+function setup(active) {
+  const ids = {};
+  for (const id of ["backup-copy", "backup-panel", "backup-list", "backup-progress",
+    "backup-progress-bar", "backup-status", "backup-detail", "backup-retry",
+    "backup-dismiss", "backup-save", "backup-create", "backup-upload", "backup-drop", "backup-file"]) {
+    ids[id] = { dataset: {}, hidden: true, disabled: false, textContent: "", files: [],
+      handlers: {}, attributes: {}, addEventListener(name, handler) { this.handlers[name] = handler; },
+      setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute() {},
+      replaceChildren() {}, append() {}, classList: { toggle() {} } };
+  }
+  ids["backup-copy"].dataset = { invalid: "Invalid", single: "One file", size: "Too large",
+    replacing: "Restoring", storage: "Storage unavailable" };
+  ids["backup-panel"].querySelectorAll = () =>
+    [ids["backup-create"], ids["backup-file"], ids["backup-retry"], ids["backup-dismiss"]];
+  ids["backup-progress"].contains = control =>
+    [ids["backup-retry"], ids["backup-dismiss"]].includes(control);
+  let requests = 0;
+  vm.runInNewContext(fs.readFileSync("static/backups.js", "utf8"), {
+    document: { getElementById: id => ids[id], createElement: () => ({append() {}}),
+      documentElement: { lang: "en" }, body: {dataset: {owner: "false"}} },
+    sessionStorage: { getItem: () => JSON.stringify(active) },
+    navigator: {locks: {request: async (_name, work) => work()}},
+    fetch: async () => { requests++; return {ok: true, json: async () => active
+      ? {state: "running", phase: "replacing", step: 1, steps: 3} : {backups: []}}; },
+    setTimeout() {}, console: {warn() {}}, window: {}, Intl, Error,
+    crypto: {randomUUID: () => "test-id"},
+  });
+  return {ids, requests: () => requests};
+}
+(async () => {
+  const busy = setup({id: "job", kind: "restore"});
+  await new Promise(setImmediate);
+  assert.equal(busy.ids["backup-status"].textContent, "Restoring");
+  assert.equal(busy.ids["backup-create"].disabled, true);
+  assert.equal(busy.ids["backup-file"].disabled, true);
+  assert.equal(busy.ids["backup-retry"].disabled, false);
+  assert.equal(busy.ids["backup-dismiss"].disabled, false);
+  const idle = setup(null);
+  await new Promise(setImmediate);
+  const drop = files => idle.ids["backup-drop"].handlers.drop({
+    preventDefault() {}, dataTransfer: {files},
+  });
+  drop([{name: "one.zip", size: 1}, {name: "two.zip", size: 1}]);
+  assert.equal(idle.ids["backup-status"].textContent, "One file");
+  drop([{name: "chart.csv", size: 1}]);
+  assert.equal(idle.ids["backup-status"].textContent, "Invalid");
+  idle.ids["backup-file"].files = [{name: "large.zip", size: 1024 ** 3 + 1}];
+  idle.ids["backup-file"].handlers.change();
+  assert.equal(idle.ids["backup-status"].textContent, "Too large");
+  assert.equal(idle.requests(), 1); // Rejected files never start a server operation.
+  drop([{name: "valid.zip", size: 1}]);
+  await new Promise(setImmediate);
+  assert.equal(idle.ids["backup-status"].textContent, "Storage unavailable");
+  assert.equal(idle.ids["backup-create"].disabled, false);
+  assert.equal(idle.ids["backup-file"].disabled, false);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(["node", "-e", script], cwd=app.ROOT, check=True)
+
+
 def b64(raw):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
 
@@ -289,6 +355,14 @@ def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch
                         assert (f'id="{control}"' in html) == (control in expected)
                     assert ('src="/static/backups.js?' in html) == owner
                     assert ('id="backup-progress"' in html) == owner
+                    if owner and tab == "backups":
+                        panel_start = html.index('id="backup-panel"')
+                        progress_start = html.index('id="backup-progress"')
+                        assert panel_start < progress_start < html.index("</section>", panel_start)
+                        assert html.count('id="backup-progress"') == 1
+                        assert "backup-progress--inline" in html
+                        assert 'id="backup-drop" class="drop-zone"' in html
+                        assert 'id="backup-file"' in html
                     if tab == "general":
                         for language in app.MESSAGES:
                             assert f'href="/settings?tab=general&amp;lang={language}"' in html

@@ -100,9 +100,9 @@ No results, browser chart histories or raw SQL are persisted.
 In `auth.sqlite3`, startup adds `saved_analyses(id TEXT PRIMARY KEY, account_id TEXT REFERENCES accounts(id)
 ON DELETE CASCADE NOT NULL, name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 80), definition TEXT NOT NULL
 CHECK(length(definition) <= 4096))` and index `analyses_account(account_id)`. This additive, idempotent change preserves
-existing authentication tables and chart data; the existing backup of the auth database includes definitions.
-As with upstream schema additions, the existing exact-schema restore guard rejects older ZIP backups without this
-table; create a fresh backup after updating. The pre-update database backup remains suitable for rollback.
+existing authentication tables and chart data. Saved definitions remain in `auth.sqlite3` and are
+preserved, not exported or replaced, by data-only ZIP backup/restore. Separate host pre-update
+database backups include definitions and remain suitable for deployment rollback.
 `docs/schema/v0.1.45-saved-analyses.sql` records the new table/index and the upgrade test checks it.
 Analyze uses the existing maintenance request guard and cancellation-safe `finish_thread`, so a disconnected request
 cannot release the restore lock while its database operation is still running. Upstream import workers and recovery

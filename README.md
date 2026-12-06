@@ -330,8 +330,11 @@ Web Push, updates en terugdraaien, back-ups en lokale ontwikkeling staan in de
 ## Back-up en herstel
 
 De eigenaar kan via **Instellingen → Back-up en herstel** ZIP-back-ups maken, downloaden, uploaden en herstellen.
-Databases, profielfoto's en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
-Herstellen vraagt bevestiging, maakt eerst een veiligheidsback-up en vereist daarna opnieuw aanmelden.
+Hitlijstgegevens en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
+Upload via de bestandskiezer of drag-and-drop; Download en Herstel staan naast elke back-up.
+De voortgang staat in hetzelfde blok en hervat na navigeren. Herstel maakt eerst een veiligheidsback-up.
+Accounts, passkeys, wachtwoorden, aanmeldinstellingen en sessies blijven ongewijzigd; opnieuw aanmelden is niet nodig.
+Maak na deze update een nieuwe databack-up: oude ZIP-back-ups met accounts worden niet meer geaccepteerd.
 Zie [de operationele handleiding](docs/operations.md#browser-zip-backups) voor limieten en herstelvoorwaarden.
 
 ## Lokaal ontwikkelen

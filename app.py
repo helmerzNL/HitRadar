@@ -252,7 +252,6 @@ def create_app():
         data / "auth.sqlite3", origin, parsed_origin.hostname, os.environ.get("HITRADAR_SETUP_CODE", "")
     )
     auth.register_routes(app)
-    backups.auth = auth
     charts = Charts(data / "charts.sqlite3")
     analyses = Analyses(charts, auth)
     statistics = Statistics(charts, auth)
@@ -644,7 +643,7 @@ def create_app():
 
     @app.get("/api/backups/operations/<identifier>")
     async def backup_operation_status(identifier):
-        # The initiating session plus a random capability remain usable after restore revokes sessions.
+        # Progress remains available during maintenance without opening the live databases.
         state = backup_operations.public()
         if not state or state["id"] != identifier:
             abort(404)
@@ -776,7 +775,7 @@ def create_app():
         await maintenance.leave()
         g.data_access = False
         async with maintenance.exclusive():
-            # Another restore may have invalidated this session while the request was waiting.
+            # Re-check authorization after draining concurrent data requests.
             await backup_owner()
             yield
 
@@ -832,9 +831,7 @@ def create_app():
         name = payload.get("name")
         async with backup_maintenance():
             safety = await finish_thread(backups.restore, name)
-        response = jsonify(ok=True, safety_backup=safety["name"])
-        response.delete_cookie(auth.cookie, path="/", secure=auth.secure, httponly=True, samesite="Strict")
-        return response
+        return jsonify(ok=True, safety_backup=safety["name"])
 
     @app.get("/api/charts")
     async def chart_editions():

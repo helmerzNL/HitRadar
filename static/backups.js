@@ -11,7 +11,8 @@
   const retry = document.getElementById("backup-retry");
   const dismiss = document.getElementById("backup-dismiss");
   const save = document.getElementById("backup-save");
-  const login = document.getElementById("backup-login");
+  const drop = document.getElementById("backup-drop");
+  const picker = document.getElementById("backup-file");
   const key = "hitradar.backupOperation";
   const chunkSize = 4 * 1024 * 1024;
   let active;
@@ -31,6 +32,13 @@
     active = value;
   }
 
+  function disableActions(disabled) {
+    panel?.querySelectorAll("button, input").forEach((control) => {
+      if (!progress.contains(control)) control.disabled = disabled;
+    });
+    drop?.setAttribute("aria-disabled", String(disabled));
+  }
+
   function render(phase, step = 0, steps = 0) {
     progress.hidden = false;
     bar.hidden = false;
@@ -45,7 +53,7 @@
     detail.textContent = steps
       ? bytes ? `${number(step)} / ${number(steps)} MiB` : `${step} / ${steps}`
       : "";
-    panel?.querySelectorAll("button, input").forEach((control) => { control.disabled = Boolean(active || starting); });
+    disableActions(Boolean(active || starting));
   }
 
   function failure(error) {
@@ -199,8 +207,7 @@
         render(state.kind === "restore" ? "restored" : state.kind === "upload" ? "uploaded" : "created", 1, 1);
         if (state.kind === "restore") {
           status.textContent += ` ${state.result.safety_backup}`;
-          login.hidden = false;
-          list?.replaceChildren();
+          if (panel) await refresh();
         } else if (panel) await refresh();
         dismiss.hidden = false;
         return;
@@ -264,7 +271,7 @@
     if (savedURL) URL.revokeObjectURL(savedURL);
     savedURL = null;
     save.hidden = retry.hidden = dismiss.hidden = progress.hidden = true;
-    panel?.querySelectorAll("button, input").forEach((control) => { control.disabled = false; });
+    disableActions(false);
     if (document.body.dataset.backupWaiting === "true") location.reload();
   }
 
@@ -279,7 +286,10 @@
       remember({ id, kind: payload.kind, payload: { ...payload, id } });
       await run();
     } catch (error) { failure(error); }
-    finally { starting = false; }
+    finally {
+      starting = false;
+      disableActions(Boolean(active));
+    }
   }
 
   async function refresh() {
@@ -302,21 +312,29 @@
       download.type = "button";
       download.className = "secondary";
       download.textContent = copy.download;
+      download.setAttribute("aria-label", `${copy.download} ${backup.name}`);
+      download.prepend(actionIcon("M12 4v12M7 11l5 5 5-5M4 20h16"));
       download.addEventListener("click", async () => {
         if (active || running || starting) return;
         starting = true;
+        render("waiting");
         try {
           const data = { ...backup, id: crypto.randomUUID(), kind: "download", offset: 0 };
           await stored((transfers) => transfers.put(data), "readwrite");
           remember({ id: data.id, kind: "download" });
           await run();
         } catch (error) { failure(error); }
-        finally { starting = false; }
+        finally {
+          starting = false;
+          disableActions(Boolean(active));
+        }
       });
       const restore = document.createElement("button");
       restore.type = "button";
       restore.className = "secondary";
       restore.textContent = copy.restore;
+      restore.setAttribute("aria-label", `${copy.restore} ${backup.name}`);
+      restore.prepend(actionIcon("M4 10a8 8 0 1 1 1 9M4 4v6h6M12 8v5l3 2"));
       restore.addEventListener("click", () => {
         if (!active && window.confirm(`${backup.name}\n\n${copy.confirm}\n\n${copy.continues}`)) {
           start({ kind: "restore", name: backup.name, confirmed: true });
@@ -326,7 +344,26 @@
       item.append(label, controls);
       list.append(item);
     }
-    panel.querySelectorAll("button, input").forEach((control) => { control.disabled = Boolean(active); });
+    disableActions(Boolean(active));
+  }
+
+  function actionIcon(path) {
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    const shape = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    shape.setAttribute("d", path);
+    icon.append(shape);
+    return icon;
+  }
+
+  function uploadFiles(files) {
+    if (active || running || starting) return;
+    if (files.length !== 1) return failure(problem("single"));
+    const file = files[0];
+    if (!/\.zip$/i.test(file.name)) return failure(problem("invalid"));
+    if (file.size > 1024 ** 3 || !file.size) return failure(problem("size"));
+    start({ kind: "upload", size: file.size }, file);
   }
 
   retry.addEventListener("click", run);
@@ -334,11 +371,19 @@
   document.getElementById("backup-create")?.addEventListener("click", () => start({ kind: "create" }));
   document.getElementById("backup-upload")?.addEventListener("submit", (event) => {
     event.preventDefault();
-    const file = event.currentTarget.elements.file.files[0];
-    if (!file || active) return;
-    if (file.size > 1024 ** 3 || !file.size) return failure(problem("size"));
-    start({ kind: "upload", size: file.size }, file);
+    uploadFiles(picker.files);
   });
+  picker?.addEventListener("change", () => {
+    if (picker.files.length) uploadFiles(picker.files);
+    picker.value = "";
+  });
+  for (const name of ["dragover", "dragleave", "drop"]) {
+    drop?.addEventListener(name, (event) => {
+      event.preventDefault();
+      drop.classList.toggle("is-over", name === "dragover" && !active && !running && !starting);
+      if (name === "drop") uploadFiles(event.dataTransfer.files);
+    });
+  }
 
   (async () => {
     try {

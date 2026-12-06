@@ -111,7 +111,7 @@
     </footer>
   </nav>
   <main class="page" id="main-content" tabindex="-1">
-    {% if account.owner %}{% include "backup_progress.html" %}{% endif %}
+    {% if account.owner and not (page == "settings" and settings_tab == "backups") %}{% include "backup_progress.html" %}{% endif %}
     {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "statistics" %}{% include "statistics.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
     <p id="navigation-status" role="status" data-failed="{{ account_copy.menu_failed }}" hidden></p>

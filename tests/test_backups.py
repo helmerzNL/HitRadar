@@ -72,7 +72,7 @@ def rewrite(archive, target, *, replacement=None, extra=None, manifest_change=No
             changed.writestr(*extra)
 
 
-def test_password_mfa_owner_backup_restores_without_passkeys_and_excludes_flows(data, monkeypatch):
+def test_data_backup_excludes_passwords_and_preserves_live_credentials(data, monkeypatch):
     auth = Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", None)
     auth.initialize()
     with closing(auth.connect()) as db, db:
@@ -88,22 +88,22 @@ def test_password_mfa_owner_backup_restores_without_passkeys_and_excludes_flows(
     snapshot = store.create()
     with ZipFile(store.path(snapshot["name"])) as zipped:
         assert "auth.key" not in zipped.namelist()
-        database = data / "password-backup.sqlite3"
-        database.write_bytes(zipped.read("auth.sqlite3"))
-    with closing(sqlite3.connect(database)) as db:
-        assert db.execute("SELECT COUNT(*) FROM method_flows").fetchone()[0] == 0
-        assert db.execute("SELECT COUNT(*) FROM password_credentials").fetchone()[0] == 1
-        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
-        assert secret not in "\n".join(db.iterdump())
+        assert "auth.sqlite3" not in zipped.namelist()
+        assert b"backup-owner" not in b"".join(zipped.read(name) for name in zipped.namelist())
+    with closing(auth.connect()) as db:
+        credentials = db.execute("SELECT * FROM password_credentials").fetchall()
+        flows = db.execute("SELECT * FROM method_flows").fetchall()
     store.restore(snapshot["name"])
-    assert not auth.session_valid(token)
+    assert auth.session_valid(token)
     assert auth.settings("owner")["password"] and not auth.settings("owner")["keys"]
+    with closing(auth.connect()) as db:
+        assert db.execute("SELECT * FROM password_credentials").fetchall() == credentials
+        assert db.execute("SELECT * FROM method_flows").fetchall() == flows
     monkeypatch.setenv("HITRADAR_AUTH_KEY", Fernet.generate_key().decode())
-    with pytest.raises(BackupProblem, match="auth_key"):
-        store.restore(snapshot["name"])
+    store.restore(snapshot["name"])  # No authentication-key dependency in a data restore.
 
 
-def test_saved_oidc_secret_backup_requires_matching_separate_key(data, monkeypatch):
+def test_data_backup_excludes_oidc_secrets_and_preserves_live_provider(data, monkeypatch):
     auth = Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", None)
     auth.initialize()
     config = {
@@ -120,14 +120,14 @@ def test_saved_oidc_secret_backup_requires_matching_separate_key(data, monkeypat
     snapshot = store.create()
     with ZipFile(store.path(snapshot["name"])) as zipped:
         assert "auth.key" not in zipped.namelist()
-        database = data / "saved-provider-backup.sqlite3"
-        database.write_bytes(zipped.read("auth.sqlite3"))
-    with closing(sqlite3.connect(database)) as db:
-        assert config["CLIENT_SECRET"] not in "\n".join(db.iterdump())
+        assert "auth.sqlite3" not in zipped.namelist()
+    with closing(auth.connect()) as db:
+        settings = db.execute("SELECT * FROM auth_method_settings").fetchall()
     store.restore(snapshot["name"])
     monkeypatch.setenv("HITRADAR_AUTH_KEY", Fernet.generate_key().decode())
-    with pytest.raises(BackupProblem, match="auth_key"):
-        store.restore(snapshot["name"])
+    store.restore(snapshot["name"])
+    with closing(auth.connect()) as db:
+        assert db.execute("SELECT * FROM auth_method_settings").fetchall() == settings
 
 
 def test_zip_snapshot_round_trip_and_safety_backup(data):
@@ -142,42 +142,45 @@ def test_zip_snapshot_round_trip_and_safety_backup(data):
     assert backups.NAME.fullmatch(path.name)
     with ZipFile(path) as zipped:
         assert set(zipped.namelist()) == {
-            "auth.sqlite3",
             "charts.sqlite3",
-            "push.sqlite3",
             "images/cover.webp",
             "manifest.json",
         }
         assert zipped.read("images/cover.webp") == b"cover-image"
-        auth_copy = data / "copy.sqlite3"
-        auth_copy.write_bytes(zipped.read("auth.sqlite3"))
-    with closing(sqlite3.connect(auth_copy)) as db:
-        assert db.execute("SELECT avatar FROM accounts").fetchone() == (b"avatar-image",)
-        for table in ("sessions", "oauth_tokens", "oauth_codes", "oauth_families"):
-            assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone() == (0,)
-    auth_copy.unlink()
+        assert json.loads(zipped.read("manifest.json"))["format"] == 2
     with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
         db.execute("UPDATE accounts SET name = 'Changed'")
+        db.execute("INSERT INTO accounts VALUES ('new-member', ?, 'New member', NULL)", (b"member",))
+        db.execute("INSERT INTO passkeys VALUES (?, 'new-member', ?, 1, 'New key')", (b"new", b"key"))
     (data / "images" / "cover.webp").write_bytes(b"changed")
     (data / "images" / "new.png").write_bytes(b"new")
-    (data / "push.sqlite3").unlink()
+    with closing(sqlite3.connect(data / "push.sqlite3")) as db, db:
+        db.execute("UPDATE push_tests SET sent_at=456")
     safety = store.restore(snapshot["name"])
     assert safety["name"] != snapshot["name"]
     assert store.path(safety["name"]).is_file()
     with closing(sqlite3.connect(data / "auth.sqlite3")) as db:
-        assert db.execute("SELECT name, avatar FROM accounts").fetchone() == ("Owner", b"avatar-image")
-        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone() == (0,)
+        assert db.execute("SELECT name, avatar FROM accounts WHERE id='owner'").fetchone() == (
+            "Changed",
+            b"avatar-image",
+        )
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone() == (1,)
+        assert db.execute("SELECT COUNT(*) FROM oauth_tokens").fetchone() == (1,)
+        assert db.execute("SELECT name FROM accounts WHERE id='new-member'").fetchone() == ("New member",)
+        assert db.execute("SELECT name FROM passkeys WHERE account_id='new-member'").fetchone() == (
+            "New key",
+        )
     assert (data / "images" / "cover.webp").read_bytes() == b"cover-image"
     assert not (data / "images" / "new.png").exists()
     with closing(sqlite3.connect(data / "push.sqlite3")) as db:
-        assert db.execute("SELECT sent_at FROM push_tests").fetchone() == (123,)
+        assert db.execute("SELECT sent_at FROM push_tests").fetchone() == (456,)
     # The automatic safety ZIP preserves the state immediately before restoration.
     with ZipFile(store.path(safety["name"])) as zipped:
         assert zipped.read("images/cover.webp") == b"changed"
         assert zipped.read("images/new.png") == b"new"
 
 
-def test_analysis_schema_upgrade_rejects_old_backup_and_preserves_new_definitions(data):
+def test_data_restore_does_not_replace_account_analysis_definitions(data):
     store = Backups(data, app.VERSION)
     # Model a pre-feature database, then apply the additive analysis migration.
     with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
@@ -187,8 +190,7 @@ def test_analysis_schema_upgrade_rejects_old_backup_and_preserves_new_definition
     auth = Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", "")
     analyses = Analyses(charts, auth)
     analyses.initialize()
-    with pytest.raises(BackupProblem, match="incompatible"):
-        store.restore(before_upgrade["name"])
+    store.restore(before_upgrade["name"])
     charts.save("Synthetic analysis backup", 2025, 0, [{"position": 1, "artist": "Example", "title": "One"}])
     chart_id = next(e["chart_id"] for e in charts.editions() if e["name"] == "Synthetic analysis backup")
     definition = {
@@ -208,12 +210,12 @@ def test_analysis_schema_upgrade_rejects_old_backup_and_preserves_new_definition
     snapshot = store.create()
     analyses.save("owner", {"name": "Changed locally", "definition": definition}, analysis_id)
     store.restore(snapshot["name"])
-    assert analyses.saved("owner")[0]["name"] == "Synthetic saved definition"
+    assert analyses.saved("owner")[0]["name"] == "Changed locally"
     assert analyses.saved("owner")[0]["definition"] == definition
     assert not list(data.glob(".restore-*"))
 
 
-def test_statistics_upgrade_backup_restore_preserves_ordered_filters(data):
+def test_data_restore_keeps_current_account_statistics_definitions(data):
     store = Backups(data, app.VERSION)
     with closing(sqlite3.connect(data / "auth.sqlite3")) as db, db:
         db.execute("DROP TABLE saved_statistics")
@@ -223,8 +225,7 @@ def test_statistics_upgrade_backup_restore_preserves_ordered_filters(data):
         Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", ""),
     )
     stats.initialize()
-    with pytest.raises(BackupProblem, match="incompatible"):
-        store.restore(old_backup["name"])
+    store.restore(old_backup["name"])
     definition = {
         "version": 1,
         "metric": "artists",
@@ -234,9 +235,11 @@ def test_statistics_upgrade_backup_restore_preserves_ordered_filters(data):
     }
     stats.save("owner", {"name": "Ordered filters", "definition": definition})
     snapshot = store.create()
-    stats.delete("owner", stats.saved("owner")[0]["id"])
+    identifier = stats.saved("owner")[0]["id"]
+    stats.save("owner", {"name": "Current filters", "definition": definition}, identifier)
     store.restore(snapshot["name"])
     assert stats.saved("owner")[0]["definition"] == definition
+    assert stats.saved("owner")[0]["name"] == "Current filters"
 
 
 def test_restore_recovers_chart_metadata_logo_and_deleted_editions(data):
@@ -286,6 +289,37 @@ def test_restore_recovers_chart_metadata_logo_and_deleted_editions(data):
     assert charts.chart_logo(identifier) == b"logo-bytes"
     assert charts.editions()[0]["id"] == edition
     assert charts.entries(edition, "", 0)["rows"][0]["title"] == "Track"
+
+
+@pytest.mark.parametrize("format_version,expected", [(1, "incompatible"), (2, "invalid")])
+def test_archives_cannot_restore_authentication_database(data, format_version, expected):
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    credentials = (data / "auth.sqlite3").read_bytes()
+
+    def include_auth(manifest):
+        manifest["format"] = format_version
+        manifest["files"]["auth.sqlite3"] = {
+            "size": len(credentials),
+            "sha256": backups.hashlib.sha256(credentials).hexdigest(),
+        }
+
+    unsafe = data / "account-backup.zip"
+    rewrite(
+        store.path(snapshot["name"]),
+        unsafe,
+        extra=("auth.sqlite3", credentials),
+        manifest_change=include_auth,
+    )
+    with pytest.raises(BackupProblem, match=expected):
+        store.upload(unsafe)
+    # Even an archive already on disk cannot bypass the data-only allowlist.
+    store.path(snapshot["name"]).write_bytes(unsafe.read_bytes())
+    with pytest.raises(BackupProblem, match=expected):
+        store.restore(snapshot["name"])
+    assert (data / "auth.sqlite3").read_bytes() == credentials
+    assert (data / "images" / "cover.webp").read_bytes() == b"cover-image"
+    assert len(store.list()) == 1
 
 
 @pytest.mark.parametrize(
@@ -431,9 +465,28 @@ def test_owner_browser_upload_download_restore_and_locales(data):
             )
             assert result.status_code == 200
             assert (await result.get_json())["safety_backup"]
-            assert (await client.get("/api/backups", headers=HEADERS)).status_code == 401
+            assert "Set-Cookie" not in result.headers
+            assert (await client.get("/api/backups", headers=HEADERS)).status_code == 200
+            assert (await client.get("/api/backups", headers=member)).status_code == 403
+            assert (await client.get("/", headers=member)).status_code == 200
 
     asyncio.run(check())
+
+
+def test_startup_can_roll_back_legacy_authentication_journal(data):
+    store = Backups(data, app.VERSION)
+    original = (data / "auth.sqlite3").read_bytes()
+    interrupted = data / ".restore-legacy"
+    saved = interrupted / "original"
+    saved.mkdir(parents=True)
+    (saved / "auth.sqlite3").write_bytes(original)
+    (interrupted / "journal.json").write_text(json.dumps({"auth.sqlite3": True}), encoding="utf-8")
+    (data / "auth.sqlite3").write_bytes(b"interrupted legacy replacement")
+    with pytest.raises(BackupProblem, match="unsafe_path"):
+        store.safe_target("auth.sqlite3")
+    store.initialize()
+    assert (data / "auth.sqlite3").read_bytes() == original
+    assert not interrupted.exists()
 
 
 def test_maintenance_drains_whole_import_item_and_blocks_new_requests(data, monkeypatch):
@@ -604,7 +657,7 @@ def test_background_operation_survives_navigation_and_reports_real_progress(data
             assert state["steps"] > 0 and state["step"] == state["steps"]
             if kind == "restore":
                 assert state["result"]["safety_backup"]
-                assert (await client.get("/api/backups", headers=HEADERS)).status_code == 401
+                assert (await client.get("/api/backups", headers=HEADERS)).status_code == 200
                 page = await client.get("/", headers=HEADERS)
                 assert 'id="backup-progress"' in await page.get_data(as_text=True)
                 assert (await client.post(f"{url}/dismiss", headers=HEADERS)).status_code == 200
