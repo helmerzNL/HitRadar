@@ -20,24 +20,26 @@
     toggle.title = label;
   }
 
-  try {
-    collapse(localStorage.getItem(storageKey) === "true");
-  } catch (error) {
-    storageError(error);
-  }
-  toggle.hidden = false;
-  toggle.addEventListener("click", () => {
-    const collapsed = !sidebar.classList.contains("is-collapsed");
-    collapse(collapsed);
+  if (sidebar) {
     try {
-      localStorage.setItem(storageKey, String(collapsed));
-      status.hidden = true;
+      collapse(localStorage.getItem(storageKey) === "true");
     } catch (error) {
       storageError(error);
     }
-  });
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+      const collapsed = !sidebar.classList.contains("is-collapsed");
+      collapse(collapsed);
+      try {
+        localStorage.setItem(storageKey, String(collapsed));
+        status.hidden = true;
+      } catch (error) {
+        storageError(error);
+      }
+    });
+  }
 
-  const menus = ["profile-menu", "language-menu"].map((id) => document.getElementById(id));
+  const menus = ["profile-menu", "language-menu"].map((id) => document.getElementById(id)).filter(Boolean);
   for (const menu of menus) {
     menu.addEventListener("toggle", () => {
       if (menu.open) for (const other of menus) if (other !== menu) other.open = false;

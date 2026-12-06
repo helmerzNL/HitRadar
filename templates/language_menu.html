@@ -1,0 +1,13 @@
+<details class="language-menu" id="language-menu">
+  <summary class="language-menu__button" aria-label="{{ messages.language }}" title="{{ messages.language }}">
+    <svg class="language-flag" viewBox="0 0 30 20" aria-hidden="true" focusable="false"><use href="/static/flags.svg?v={{ asset_version }}#{{ locale }}"/></svg>
+  </summary>
+  <nav class="user-menu__list" aria-label="{{ messages.language }}">
+    {% for code, name in languages %}
+    <a class="user-menu__item" href="{{ language_links[code] }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>
+      <svg class="language-flag" viewBox="0 0 30 20" aria-hidden="true" focusable="false"><use href="/static/flags.svg?v={{ asset_version }}#{{ code }}"/></svg>
+      {{ name }}
+    </a>
+    {% endfor %}
+  </nav>
+</details>
