@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -141,10 +142,28 @@ class Backups:
 
     def list(self):
         return [
-            {"name": path.name, "size": path.stat().st_size}
+            {"name": path.name, "size": path.stat().st_size, "created": self.created_at(path)}
             for path in sorted(self.folder.glob("hitradar-*.zip"), reverse=True)
             if NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()
         ]
+
+    @staticmethod
+    def created_at(path):
+        try:
+            with ZipFile(path) as zipped:
+                if zipped.getinfo("manifest.json").file_size > 1024 * 1024:
+                    raise ValueError("Oversized backup manifest")
+                manifest = json.loads(zipped.read("manifest.json"))
+            created = datetime.fromisoformat(manifest["created"])
+            if created.tzinfo is None:
+                raise ValueError("Backup creation time has no timezone")
+            return created.isoformat()
+        except (BadZipFile, KeyError, ValueError, TypeError, AttributeError) as error:
+            logging.getLogger(__name__).warning("Invalid creation time in backup %s: %s", path.name, error)
+            return None
+
+    def delete(self, name):
+        self.path(name).unlink()
 
     def files(self):
         found = []

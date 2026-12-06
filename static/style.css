@@ -231,6 +231,7 @@ a { color: var(--primary); }
 .skip-link:focus { transform: none; }
 
 .backup-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 16px; }
+.backup-list time { display: block; color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
 .account-page .backup-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; overflow-wrap: anywhere; }
 .backup-list .backup-actions button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .backup-list .backup-actions { flex-wrap: nowrap; }

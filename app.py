@@ -632,7 +632,7 @@ def create_app():
         )
 
     async def backup_owner():
-        if request.method == "POST" and request.headers.get("Origin") != origin:
+        if request.method in {"POST", "DELETE"} and request.headers.get("Origin") != origin:
             abort(403)
         return await auth.require_account(owner=True)
 
@@ -800,6 +800,19 @@ def create_app():
         return await send_from_directory(
             backups.folder, path.name, mimetype="application/zip", as_attachment=True
         )
+
+    @app.delete("/api/backups/<name>")
+    async def backup_delete(name):
+        await backup_owner()
+        payload = await request.get_json()
+        if not isinstance(payload, dict) or payload.get("confirmed") is not True:
+            raise BackupProblem("confirm")
+        async with backup_operation_lock:
+            if backup_operations.busy:
+                raise BackupProblem("busy")
+            async with backup_maintenance():
+                await finish_thread(backups.delete, name)
+        return jsonify(ok=True)
 
     @app.post("/api/backups/upload")
     async def backup_upload():

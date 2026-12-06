@@ -425,6 +425,7 @@ def test_owner_browser_upload_download_restore_and_locales(data):
                 ("POST", "/api/backups"),
                 ("POST", "/api/backups/upload"),
                 ("POST", "/api/backups/restore"),
+                ("DELETE", "/api/backups/hitradar-20261206T000000000000Z.zip"),
             ]:
                 assert (await client.open(url, method=method, headers=member)).status_code == 403
             page = await client.get("/settings", headers=member)
@@ -471,6 +472,77 @@ def test_owner_browser_upload_download_restore_and_locales(data):
             assert (await client.get("/", headers=member)).status_code == 200
 
     asyncio.run(check())
+
+
+def test_owner_deletes_created_and_uploaded_archives_without_changing_data(data):
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            store = Backups(data, app.VERSION)
+            created = store.create()
+            uploaded = store.upload(store.path(created["name"]))
+            client = instance.test_client(use_cookies=False)
+            auth_before = (data / "auth.sqlite3").read_bytes()
+            for archive in (created, uploaded):
+                url = f"/api/backups/{archive['name']}"
+                assert (await client.delete(url, json={"confirmed": True})).status_code == 403
+                assert (
+                    await client.delete(url, headers={"Cookie": HEADERS["Cookie"]}, json={"confirmed": True})
+                ).status_code == 403
+                assert (
+                    await client.delete(url, headers=HEADERS, json={"confirmed": False})
+                ).status_code == 400
+                assert store.path(archive["name"]).exists()
+                result = await client.delete(url, headers=HEADERS, json={"confirmed": True})
+                assert result.status_code == 200
+                assert await result.get_json() == {"ok": True}
+                assert (
+                    await client.delete(url, headers=HEADERS, json={"confirmed": True})
+                ).status_code == 404
+            assert store.list() == []
+            for name in ("auth.sqlite3", "..%2Fauth.sqlite3", ".operation.json"):
+                assert (
+                    await client.delete(f"/api/backups/{name}", headers=HEADERS, json={"confirmed": True})
+                ).status_code == 404
+            assert (data / "auth.sqlite3").read_bytes() == auth_before
+            assert (data / "images" / "cover.webp").read_bytes() == b"cover-image"
+            assert (await client.get("/", headers=HEADERS)).status_code == 200
+
+    asyncio.run(check())
+
+
+def test_delete_refuses_archives_during_active_backup_operation(data):
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            store = Backups(data, app.VERSION)
+            archive = store.create()
+            operations = instance.extensions["backup_operations"]
+            operations.start("upload", TOKEN, size=1)
+            client = instance.test_client(use_cookies=False)
+            result = await client.delete(
+                f"/api/backups/{archive['name']}", headers=HEADERS, json={"confirmed": True}
+            )
+            assert result.status_code == 503
+            assert (await result.get_json())["error"] == "busy"
+            assert store.path(archive["name"]).exists()
+
+    asyncio.run(check())
+
+
+def test_archive_list_preserves_original_creation_time_after_upload(data, caplog):
+    store = Backups(data, app.VERSION)
+    archive = store.create()
+    original = store.created_at(store.path(archive["name"]))
+    uploaded = store.upload(store.path(archive["name"]))
+    dates = {item["name"]: item["created"] for item in store.list()}
+    assert dates[archive["name"]] == dates[uploaded["name"]] == original
+    store.path(uploaded["name"]).write_bytes(b"damaged ZIP")
+    dates = {item["name"]: item["created"] for item in store.list()}
+    assert dates[uploaded["name"]] is None
+    assert "Invalid creation time" in caplog.text
+    store.delete(uploaded["name"])
+    assert len(store.list()) == 1
 
 
 def test_startup_can_roll_back_legacy_authentication_journal(data):

@@ -331,8 +331,10 @@ Web Push, updates en terugdraaien, back-ups en lokale ontwikkeling staan in de
 
 De eigenaar kan via **Instellingen → Back-up en herstel** ZIP-back-ups maken, downloaden, uploaden en herstellen.
 Hitlijstgegevens en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
-Upload via de bestandskiezer of drag-and-drop; Download en Herstel staan naast elke back-up.
-De voortgang staat in hetzelfde blok en hervat na navigeren. Herstel maakt eerst een veiligheidsback-up.
+Upload via de bestandskiezer of drag-and-drop; Download, Herstel en Verwijderen staan naast elke back-up,
+met de oorspronkelijke aanmaakdatum als DD-MM-YYYY - HH:MM. Verwijderen vraagt bevestiging.
+De voortgang staat alleen in dit blok; na navigeren loopt de actie onzichtbaar door.
+Bij terugkeer verschijnt de actuele voortgang weer. Herstel maakt eerst een veiligheidsback-up.
 Accounts, passkeys, wachtwoorden, aanmeldinstellingen en sessies blijven ongewijzigd; opnieuw aanmelden is niet nodig.
 Maak na deze update een nieuwe databack-up: oude ZIP-back-ups met accounts worden niet meer geaccepteerd.
 Zie [de operationele handleiding](docs/operations.md#browser-zip-backups) voor limieten en herstelvoorwaarden.
