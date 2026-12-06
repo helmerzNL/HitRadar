@@ -679,7 +679,7 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .auth-card form { display: grid; gap: 12px; }
 .auth-card button { width: 100%; }
 .auth-card #setup-choices { margin: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); min-width: 0; }
-.auth-card .setup-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+#security-methods .setup-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
 .auth-card code { overflow-wrap: anywhere; }
 .auth-note { text-align: center; font-size: var(--text-sm); }
 

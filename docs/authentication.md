@@ -59,14 +59,22 @@ OIDC can be configured in the first-run wizard after setup-key verification, or 
 the owner in Account security after fresh authentication. Enter an issuer URL,
 client ID and optional write-only client secret. The UI shows the exact callback
 URI. It validates client values, issuer/endpoint URLs and discovery before saving.
-An empty secret explicitly saves a public client, not the previous secret.
+For an unchanged issuer/client ID, an empty or omitted secret **keeps** the stored
+secret. A nonempty secret replaces it. Explicit `clear_secret: true` (the labelled
+clear checkbox) removes it and selects a public client; sending both a replacement
+and clear is rejected. A new configuration without a stored secret may leave it blank
+for a public client. When changing issuer or client ID with a stored secret, supply
+a replacement or explicitly clear it; an unrelated client's secret is never reused.
+The same preservation rule applies to a preconfigured provider shown in setup.
 
 A saved **complete snapshot** overrides all OIDC environment variables, including
 `HITRADAR_OIDC_ENABLED=false`. Without a saved snapshot the variables below remain
 the fallback. Existing deployments need no Compose changes; OOBE configuration
 needs no OIDC environment values. Changing configuration invalidates pending flows
-and account credential revisions. Changing issuer requires usable local recovery
-for accounts linked to the old issuer. Existing identities are never remapped.
+and account credential revisions. Changing issuer, client ID or client secret
+requires usable local recovery for every affected linked account, not only the owner.
+A stored password is not recovery when password login is globally disabled.
+Client ID changes can change pairwise subjects; existing identities are never remapped.
 
 Setup configuration authorization lasts five minutes, is browser-bound and
 single-use, and is consumed even by failed configuration attempts. Re-enter the
@@ -97,6 +105,10 @@ silently disabling authentication. Syntax/incomplete env configuration fails sta
 Saved configuration applies immediately; environment fallback changes need a restart.
 Startup invalidates pending flows. Saved configuration is decrypted and validated
 at startup, and takes precedence even over an invalid environment fallback.
+If a restore removes the saved snapshot, the running resolver immediately uses and
+validates the environment fallback. Restore admission checks that same candidate
+configuration, never an unrelated live saved snapshot; an invalid fallback is rejected
+before replacement.
 After setup, both configuration reads and writes require the owner, fresh
 authentication and an Origin-protected POST; normal members cannot inspect it.
 
@@ -115,6 +127,8 @@ Each flow has its own HttpOnly Secure SameSite=Lax binding cookie. The callback
 removes its query and completes through a same-origin, Origin-protected POST,
 so linking still receives the ordinary **SameSite=Strict** session cookie.
 Transactions are consumed atomically before exchange, even on failed responses.
+Completion rechecks the five-minute age under the final database write lock, so a
+slow backchannel exchange cannot create an owner or grant step-up after expiry.
 
 OIDC step-up forces `prompt=login` and `max_age=0`. The signed ID token must include
 a finite numeric `auth_time` at or after the request start, not in the future and

@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node.js required for the real chooser handler")
 @pytest.mark.parametrize("locale", ["en", "nl", "de", "fr", "es", "it"])
-def test_setup_chooser_requires_one_key_and_never_launches_passkey_implicitly(locale):
+@pytest.mark.parametrize("stored_secret", [False, True])
+def test_setup_chooser_requires_one_key_and_never_launches_passkey_implicitly(locale, stored_secret):
     source = (ROOT / "static/security.js").read_text(encoding="utf-8")
     source = "\n".join(source.splitlines()[4:])
     source = source.replace("export async function authorize", "async function authorize")
@@ -51,12 +52,17 @@ const document={
 const fetch=async (url, options)=>{
  if (!options?.method) return {json:async()=>({password:true,oidc:false})};
  const body=JSON.parse(options.body); requests.push({url,body});
+ if (url.endsWith("/oidc/configure")) return {ok:true,json:async()=>({})};
  const ok=body.code==="synthetic-valid-key";
  return {ok,json:async()=>ok
-   ? {state:"synthetic-grant",configuration:{issuer:"",client_id:"",callback:"https://app.invalid/api/auth/oidc/callback"}}
+   ? {state:"synthetic-grant",configuration:{issuer:"",client_id:"",secret_set:STORED_SECRET,callback:"https://app.invalid/api/auth/oidc/callback"}}
    : {error:"setup_bad_code"}};
 };
-const context={document,fetch,translations:COPIES,window:{isSecureContext:true},
+const FormData=function(form) {
+ return form.all().filter(e=>e.tag==="input"&&e.name&&!e.disabled&&e.type!=="checkbox")
+   .map(e=>[e.name,e.value||""]);
+};
+const context={document,fetch,FormData,translations:COPIES,window:{isSecureContext:true},
  supported:()=>true,ceremony:async()=>{ceremonies++},errorMessage:()=>"",
  inviteCode:null,loginTarget:()=>"/",console};
 (async()=>{
@@ -81,12 +87,24 @@ const context={document,fetch,translations:COPIES,window:{isSecureContext:true},
  assert.equal(root.all().filter(e=>e.tag==="input"&&e.name==="code").length,0);
  const oidc=chooser.querySelectorAll("input").find(e=>e.value==="oidc");
  assert(!oidc.disabled); // configuration is possible even without environment settings
+ const clear=root.all().find(e=>e.name==="clear_secret");
+ assert.equal(Boolean(clear),STORED_SECRET);
+ if (clear) {
+   assert(root.all().some(e=>e.children.includes(COPIES[LOCALE].clearSecret)));
+   clear.checked=true; clear.events.change();
+   assert(root.all().find(e=>e.name==="secret").disabled);
+ }
+ const provider=root.all().find(e=>e.tag==="form"&&e.querySelectorAll("input").some(i=>i.name==="issuer"));
+ await provider.onsubmit({preventDefault(){}});
+ const saved=requests.find(r=>r.url.endsWith("/oidc/configure"));
+ assert.equal(saved.body.clear_secret,STORED_SECRET);
+ assert.equal(typeof saved.body.clear_secret,"boolean");
 })().catch(error=>{console.error(error);process.exit(1)});
 """
     subprocess.run(
         ["node", "-"],
-        input=f"const SOURCE={json.dumps(source)}, COPIES={json.dumps(copies)}, LOCALE={json.dumps(locale)};"
-        + harness,
+        input=f"const SOURCE={json.dumps(source)}, COPIES={json.dumps(copies)}, LOCALE={json.dumps(locale)}, "
+        f"STORED_SECRET={json.dumps(stored_secret)};" + harness,
         text=True,
         check=True,
     )

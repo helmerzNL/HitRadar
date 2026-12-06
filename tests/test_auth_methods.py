@@ -21,6 +21,7 @@ from joserfc.jwk import RSAKey
 import app
 import auth
 from auth_methods import PASSWORDS, BoundedOAuth, MethodError
+from backups import BackupProblem, Backups
 from oauth import OAuth
 
 ORIGIN = "https://hitradar.example"
@@ -515,6 +516,222 @@ def test_provider_configuration_is_encrypted_durable_and_invalidates_flows(store
     wrong_key = auth.Auth(store.path, ORIGIN, "hitradar.example", SETUP)
     with pytest.raises(RuntimeError, match="OIDC configuration"):
         wrong_key.initialize()
+
+
+@pytest.mark.parametrize("secret_field", [{}, {"secret": ""}])
+def test_managed_provider_blank_or_omitted_secret_keeps_value_and_invalidates_revision(
+    store, signing_key, monkeypatch, secret_field
+):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = setup_configuration_grant(store)
+    store.configure_oidc({"phase": "setup", "state": state, **provider_values()}, None, browser)
+    token, _ = enroll(store)
+    pending = begin_oidc(store, "login", None)[:2]
+    with closing(store.connect()) as db:
+        revision = store.account_revision(db, "owner")
+    fresh(store, token)
+    public = store.configure_oidc(
+        {"phase": "manage", "issuer": ISSUER, "client_id": "hitradar", **secret_field}, token, None
+    )
+    assert store.oidc["CLIENT_SECRET"] == "synthetic-write-only-secret"
+    assert public["secret_set"] and "synthetic-write-only-secret" not in json.dumps(public)
+    with closing(store.connect()) as db:
+        assert store.account_revision(db, "owner") != revision
+        assert not db.execute("SELECT 1 FROM method_flows").fetchone()
+    with pytest.raises(MethodError):
+        store.oidc_finish(*pending, "code", None)
+
+
+def test_managed_provider_secret_replace_clear_and_client_change_are_explicit(
+    store, signing_key, monkeypatch
+):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = setup_configuration_grant(store)
+    store.configure_oidc({"phase": "setup", "state": state, **provider_values()}, None, browser)
+    token, _ = enroll(store)
+    base = {"phase": "manage", "issuer": ISSUER, "client_id": "hitradar"}
+    fresh(store, token)
+    public = store.configure_oidc({**base, "secret": "synthetic-replacement-secret"}, token, None)
+    assert store.oidc["CLIENT_SECRET"] == "synthetic-replacement-secret"
+    assert public["secret_set"] and "synthetic-replacement-secret" not in json.dumps(public)
+    with closing(store.connect()) as db:
+        revision = store.account_revision(db, "owner")
+    for fields in (
+        {"client_id": "unrelated-client"},
+        {"issuer": "https://unrelated.example"},
+        {"clear_secret": "true"},
+        {"clear_secret": True, "secret": "conflicting-replacement"},
+    ):
+        fresh(store, token)
+        with pytest.raises(MethodError):
+            store.configure_oidc({**base, **fields}, token, None)
+        assert store.oidc["CLIENT_SECRET"] == "synthetic-replacement-secret"
+        with closing(store.connect()) as db:
+            assert store.account_revision(db, "owner") == revision
+    fresh(store, token)
+    public = store.configure_oidc({**base, "clear_secret": True}, token, None)
+    assert not public["secret_set"] and store.oidc["CLIENT_SECRET"] == ""
+    with closing(store.connect()) as db:
+        assert store.account_revision(db, "owner") != revision
+        assert "synthetic-replacement-secret" not in "\n".join(db.iterdump())
+    # A changed client may use a supplied replacement, never inherit the old secret.
+    fresh(store, token)
+    store.configure_oidc({**base, "secret": "synthetic-new-secret"}, token, None)
+    fresh(store, token)
+    public = store.configure_oidc(
+        {**base, "client_id": "new-client", "secret": "synthetic-new-client-secret"}, token, None
+    )
+    assert public["client_id"] == "new-client" and public["secret_set"]
+    assert store.oidc["CLIENT_SECRET"] == "synthetic-new-client-secret"
+    fresh(store, token)
+    store.configure_oidc({**base, "client_id": "public-client", "clear_secret": True}, token, None)
+    assert store.oidc["CLIENT_ID"] == "public-client" and store.oidc["CLIENT_SECRET"] == ""
+
+
+def test_initial_blank_provider_secret_uses_public_client_and_setup_preserves_saved_secret(
+    store, signing_key, monkeypatch
+):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = setup_configuration_grant(store)
+    public = store.configure_oidc(
+        {"phase": "setup", "state": state, **provider_values(secret="")}, None, browser
+    )
+    assert not public["secret_set"] and store.oidc["CLIENT_SECRET"] == ""
+    state, browser = setup_configuration_grant(store)
+    store.configure_oidc({"phase": "setup", "state": state, **provider_values()}, None, browser)
+    state, browser = setup_configuration_grant(store)
+    public = store.configure_oidc(
+        {"phase": "setup", "state": state, **provider_values(secret="")}, None, browser
+    )
+    assert public["secret_set"] and store.oidc["CLIENT_SECRET"] == "synthetic-write-only-secret"
+
+
+@pytest.mark.parametrize("phase", ["setup", "authorize"])
+def test_oidc_completion_rechecks_age_after_slow_token_exchange(store, signing_key, monkeypatch, phase):
+    mock_provider(monkeypatch, store, signing_key)
+    token = None
+    if phase == "authorize":
+        setup_state, setup_browser = bootstrap_oidc(store)
+        token, _, _ = store.oidc_finish(setup_state, setup_browser, "code", None)
+        # Provider authentication is fresh even though the overall transaction expires.
+        mock_provider(monkeypatch, store, signing_key, extra={"auth_time": store.clock[0] + 290})
+        state, browser, _ = begin_oidc(store, "authorize", token)
+    else:
+        state, browser = bootstrap_oidc(store)
+    original_send = BoundedOAuth.send
+
+    def slow_exchange(self, prepared, **kwargs):
+        if prepared.url.endswith("/token"):
+            store.clock[0] += 300
+        return original_send(self, prepared, **kwargs)
+
+    monkeypatch.setattr(BoundedOAuth, "send", slow_exchange)
+    with pytest.raises(MethodError, match="transaction expired during exchange"):
+        store.oidc_finish(state, browser, "code", token)
+    if phase == "setup":
+        assert not store.owner()
+    else:
+        assert not store.settings("owner", token)["step_up"]
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", token)
+
+
+def test_oidc_only_owner_cannot_change_client_or_credentials_without_local_recovery(
+    store, signing_key, monkeypatch
+):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = bootstrap_oidc(store)
+    token, _, _ = store.oidc_finish(state, browser, "code", None)
+    original = store.oidc.copy()
+    for change in ({"client_id": "pairwise-new-client"}, {"secret": "synthetic-new-client-secret"}):
+        fresh(store, token)
+        with pytest.raises(MethodError, match="usable local"):
+            store.configure_oidc(
+                {"phase": "manage", "issuer": ISSUER, "client_id": "hitradar", **change}, token, None
+            )
+        assert store.oidc == original
+
+
+def test_client_replacement_protects_every_oidc_member_with_disabled_password(
+    store, signing_key, monkeypatch
+):
+    mock_provider(monkeypatch, store, signing_key)
+    owner, _ = enroll(store)
+    add_recovery_key(store)
+    invitation = store.invite("OIDC Member").split("#invite=")[1]
+    member, _ = enroll(store, phase="invite", code=invitation, username="oidc-member")
+    member_id = store.account_for_token(member)["id"]
+    fresh(store, member)
+    state, browser, _ = begin_oidc(store, "link", member)
+    store.oidc_finish(state, browser, "code", member)
+    fresh(store, owner)
+    store.set_password_enabled(False, owner)
+    assert store.settings(member_id)["password"] and not store.password_enabled
+    fresh(store, owner)
+    payload = {"phase": "manage", "issuer": ISSUER, "client_id": "pairwise-new-client", "clear_secret": True}
+    with pytest.raises(MethodError, match="usable local"):
+        store.configure_oidc(payload, owner, None)
+    assert store.oidc["CLIENT_ID"] == "hitradar"
+    # Once the affected member has local recovery, replacement is permitted.
+    add_recovery_key(store, member_id)
+    fresh(store, owner)
+    store.configure_oidc(payload, owner, None)
+    mock_provider(
+        monkeypatch, store, signing_key, subject="new-pairwise-subject", extra={"aud": "pairwise-new-client"}
+    )
+    state, browser, _ = begin_oidc(store, "login", None)
+    with pytest.raises(MethodError, match="not linked"):
+        store.oidc_finish(state, browser, "code", None)
+    assert store.settings(member_id)["keys"]  # This is why client replacement needed local recovery.
+
+
+@pytest.mark.parametrize("valid_fallback", [True, False])
+def test_restore_without_saved_provider_uses_immediate_validated_environment_fallback(
+    store, signing_key, monkeypatch, valid_fallback
+):
+    store.clock[0] = 1_800_000_000  # ZIP timestamps must be within the DOS date range.
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(Path(store.path).parent))
+    monkeypatch.setenv("HITRADAR_ORIGIN", ORIGIN)
+    monkeypatch.setenv("HITRADAR_SETUP_CODE", SETUP)
+    monkeypatch.setenv("HITRADAR_OIDC_CLIENT_SECRET", "")
+    mock_provider(monkeypatch, store, signing_key)
+
+    async def initialize_databases():
+        async with app.create_app().test_app():
+            pass
+
+    asyncio.run(initialize_databases())
+    state, browser = bootstrap_oidc(store)
+    token, _, _ = store.oidc_finish(state, browser, "code", None)
+    backup = Backups(Path(store.path).parent, app.VERSION)
+    backup.auth = store
+    snapshot = backup.create()  # OIDC-only owner, no saved provider snapshot.
+    saved = {"ISSUER": ISSUER, "CLIENT_ID": "saved-client", "CLIENT_SECRET": "synthetic-saved-secret"}
+    with closing(store.connect()) as db, db:
+        db.execute(
+            "INSERT INTO auth_method_settings VALUES ('oidc_configuration', ?)",
+            (store.cipher.encrypt(json.dumps(saved).encode()),),
+        )
+    if not valid_fallback:
+        monkeypatch.setenv("HITRADAR_OIDC_ISSUER", "invalid-fallback")
+    restarted = auth.Auth(store.path, ORIGIN, "hitradar.example", SETUP)
+    restarted.initialize()  # Saved complete snapshot must mask even an invalid fallback.
+    restarted.clock = store.clock
+    assert restarted.oidc == saved
+    backup.auth = restarted
+    mock_provider(monkeypatch, restarted, signing_key)
+    if not valid_fallback:
+        with pytest.raises(BackupProblem, match="owner"):
+            backup.restore(snapshot["name"])
+        assert restarted.oidc == saved
+        return
+    backup.restore(snapshot["name"])
+    assert not restarted.session_valid(token)
+    assert restarted.oidc["CLIENT_ID"] == "hitradar"
+    assert restarted.oidc["CLIENT_SECRET"] == ""
+    state, browser, _ = begin_oidc(restarted, "login", None)
+    new_token, _, _ = restarted.oidc_finish(state, browser, "code", None)
+    assert restarted.account_for_token(new_token)["owner"]
 
 
 def test_provider_configuration_grants_reject_unauthorized_expired_replay_and_owner_race(

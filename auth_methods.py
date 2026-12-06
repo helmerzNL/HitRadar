@@ -89,7 +89,6 @@ class Methods:
         password_default = os.environ.get("HITRADAR_PASSWORD_ENABLED", "true").lower()
         if password_default not in {"true", "false"}:
             raise RuntimeError("HITRADAR_PASSWORD_ENABLED must be true or false.")
-        self.env_oidc = None
         self.dummy_password = PASSWORDS.hash(secrets.token_urlsafe(32))
         with closing(self.connect()) as db, db:
             db.executescript("""
@@ -143,7 +142,7 @@ class Methods:
                         "Authentication key cannot decrypt stored OIDC configuration."
                     ) from error
             else:
-                self.env_oidc = self.oidc_configuration()
+                self.oidc_configuration()
 
     @property
     def password_enabled(self):
@@ -194,7 +193,9 @@ class Methods:
             saved = db.execute(
                 "SELECT value FROM auth_method_settings WHERE key='oidc_configuration'"
             ).fetchone()
-        return json.loads(self.cipher.decrypt(saved[0]).decode()) if saved else self.env_oidc
+        # A restore may remove the saved snapshot without restarting this instance.
+        # Resolve and validate the environment only when it actually becomes effective.
+        return json.loads(self.cipher.decrypt(saved[0]).decode()) if saved else self.oidc_configuration()
 
     def oidc_configuration(self, fields=None):
         if fields is not None:
@@ -261,7 +262,18 @@ class Methods:
         }
         if any(not isinstance(value, str) for value in fields.values()):
             raise MethodError("Invalid configuration values")
-        # Empty means a public client, never an implicit read/echo of the stored secret.
+        previous = self.oidc
+        previous_snapshot = hashed(json.dumps(previous, sort_keys=True))
+        clear_secret = data.get("clear_secret", False)
+        if not isinstance(clear_secret, bool) or (clear_secret and fields["CLIENT_SECRET"]):
+            raise MethodError("Invalid secret operation")
+        if not fields["CLIENT_SECRET"] and not clear_secret and previous:
+            same_client = all(fields[name] == previous[name] for name in ("ISSUER", "CLIENT_ID"))
+            if not same_client and previous["CLIENT_SECRET"]:
+                raise MethodError("Replace or explicitly clear the secret when changing client")
+            if same_client:
+                fields["CLIENT_SECRET"] = previous["CLIENT_SECRET"]
+        # Blank preserves a matching client's secret; only explicit clear removes it.
         try:
             self.validate_oidc_configuration(fields, secure=self.secure)
             self.provider_metadata(fields)
@@ -269,6 +281,8 @@ class Methods:
             raise MethodError("Invalid or unavailable provider configuration") from None
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if previous_snapshot != hashed(json.dumps(self.oidc, sort_keys=True)):
+                raise MethodError("Provider changed during configuration")
             if phase == "setup":
                 if (
                     db.execute("SELECT 1 FROM accounts WHERE id='owner'").fetchone()
@@ -281,7 +295,14 @@ class Methods:
                 if self.account_revision(db, "owner") != revision:
                     raise MethodError("Credentials changed")
                 for account_id, issuer in db.execute("SELECT account_id, issuer FROM external_identities"):
-                    if issuer == fields["ISSUER"]:
+                    if (
+                        issuer == fields["ISSUER"]
+                        and previous
+                        and all(
+                            previous[name] == fields[name]
+                            for name in ("ISSUER", "CLIENT_ID", "CLIENT_SECRET")
+                        )
+                    ):
                         continue
                     if not db.execute("SELECT 1 FROM passkeys WHERE account_id=?", (account_id,)).fetchone():
                         password = db.execute(
@@ -816,6 +837,8 @@ class Methods:
         issuer = configuration["ISSUER"]
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if int(time.time()) - content["started"] >= AGE:
+                raise MethodError("Authentication transaction expired during exchange")
             if content["configuration"] != hashed(json.dumps(self.oidc, sort_keys=True)):
                 raise MethodError("Provider changed during authentication")
             existing = db.execute(

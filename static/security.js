@@ -209,6 +209,19 @@ function providerForm(parent, phase, config, grant, onSaved) {
   const secret = field(form, "secret", copy.clientSecret, "password", "new-password");
   secret.required = false;
   form.append(node("p", copy.secretHelp));
+  let clear;
+  if (config.secret_set) {
+    const label = node("label");
+    label.className = "setup-choice";
+    clear = node("input");
+    Object.assign(clear, { type: "checkbox", name: "clear_secret" });
+    clear.addEventListener("change", () => {
+      secret.disabled = clear.checked;
+      if (clear.checked) secret.value = "";
+    });
+    label.append(clear, document.createTextNode(copy.clearSecret));
+    form.append(label);
+  }
   const save = node("button", copy.saveProvider);
   save.type = "submit";
   form.append(save);
@@ -218,6 +231,7 @@ function providerForm(parent, phase, config, grant, onSaved) {
       if (phase === "manage") await authorize();
       await send("oidc/configure", {
         phase, state: grant, ...Object.fromEntries(new FormData(form)),
+        clear_secret: Boolean(clear?.checked),
       });
       secret.value = "";
       status.textContent = copy.providerSaved;
