@@ -316,8 +316,9 @@ via HTTPS (of `localhost`).
    ```
 
 5. Laat je reverse proxy naar poort `7272` van de host wijzen en open het adres uit `HITRADAR_ORIGIN`. Vul de
-   setupcode in en maak een passkey of wachtwoord met authenticator-MFA aan. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
-   Zie [authenticatie](docs/authentication.md) voor optionele OIDC en het apart bewaren van de MFA-versleutelingssleutel.
+   setupcode in en kies een passkey, wachtwoord met authenticator-MFA of OpenID Connect. De OIDC-provider kun je
+   in dezelfde wizard instellen. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
+   Zie [authenticatie](docs/authentication.md) voor providerinstellingen en het apart bewaren van de versleutelingssleutel.
 6. Installeer de app via de installatieoptie van je browser, of op iPhone/iPad via **Deel → Zet op beginscherm**.
 
 Controleren of alles draait: `GET /healthz` geeft `{"status":"ok"}` en `GET /api/version` toont de versie.
@@ -342,8 +343,9 @@ uv sync --locked
 uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 ```
 
-Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om een eerste passkey of wachtwoord met MFA aan te
-maken. Activeer de git-hooks met `python scripts/setup_hooks.py`. Nieuwe functies gaan via een pull request naar `beta`.
+Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om de eerste eigenaar met
+een passkey, wachtwoord met MFA of OpenID Connect aan te maken. Activeer de git-hooks met `python scripts/setup_hooks.py`.
+Nieuwe functies gaan via een pull request naar `beta`.
 
 De [databasebenchmark](docs/performance.md) beschrijft de prestaties bij twee miljoen noteringen,
 de meetmethode en de gevolgen van de eerste upgrade voor opstarttijd, geheugen en schijfruimte.

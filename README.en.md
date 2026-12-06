@@ -314,8 +314,9 @@ You need a Linux host with Docker (amd64 or arm64) and an HTTPS reverse proxy. P
    ```
 
 5. Point your reverse proxy at port `7272` on the host and open the address from `HITRADAR_ORIGIN`. Enter the setup
-   code and create a passkey or password with authenticator MFA. You can then remove `HITRADAR_SETUP_CODE`.
-   Configure optional OIDC and preserve the MFA encryption key as described in [authentication](docs/authentication.md).
+   code and choose a passkey, password with authenticator MFA, or OpenID Connect. You can configure the OIDC
+   provider in the same wizard. You can then remove `HITRADAR_SETUP_CODE`.
+   See [authentication](docs/authentication.md) for provider settings and preserving the encryption key separately.
 6. Install the app with your browser's install option, or on iPhone/iPad via **Share → Add to Home Screen**.
 
 To check that it runs: `GET /healthz` returns `{"status":"ok"}` and `GET /api/version` shows the version.
@@ -341,7 +342,8 @@ uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 ```
 
 Open `http://localhost:7272` and stop with Ctrl+C. Set `HITRADAR_SETUP_CODE` in your shell to create the first
-passkey or password with MFA. Enable the git hooks with `python scripts/setup_hooks.py`. New features go to `beta` through a pull request.
+owner with a passkey, password with MFA, or OpenID Connect. Enable the git hooks with `python scripts/setup_hooks.py`.
+New features go to `beta` through a pull request.
 
 The [database benchmark](docs/performance.md) documents two-million-entry performance,
 measurement methods and the first upgrade's startup, memory and storage implications.

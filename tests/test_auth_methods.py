@@ -315,7 +315,7 @@ def test_oidc_rejects_wrong_signature_and_symmetric_algorithms(store, signing_ke
         store.verify_id_token(encoded, {"keys": [signing_key.as_dict(private=False)]}, "nonce", "access")
 
 
-def mock_provider(monkeypatch, store, signing_key, subject="subject"):
+def mock_provider(monkeypatch, store, signing_key, subject="subject", extra=None):
     recorded = []
 
     def send(self, prepared, **kwargs):
@@ -338,7 +338,13 @@ def mock_provider(monkeypatch, store, signing_key, subject="subject"):
                 "token_type": "Bearer",
                 "id_token": jwt.encode(
                     {"alg": "RS256", "kid": "test-key"},
-                    claims(store, nonce=store.test_nonce, sub=subject, email="same@example.invalid"),
+                    claims(
+                        store,
+                        nonce=store.test_nonce,
+                        sub=subject,
+                        email="same@example.invalid",
+                        **(extra or {}),
+                    ),
                     signing_key,
                 ),
             }
@@ -358,6 +364,346 @@ def begin_oidc(store, phase, token, next_path=None):
     assert query["response_type"] == ["code"]
     assert query["scope"] == ["openid"]
     return state, browser, url
+
+
+def bootstrap_oidc(store):
+    state, browser, url = store.oidc_begin("setup", None, setup_code=SETUP)
+    store.test_nonce = parse_qs(urlsplit(url).query)["nonce"][0]
+    return state, browser
+
+
+def setup_configuration_grant(store):
+    with closing(store.connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        store.admission(db, "setup", SETUP)
+    return store.flow({"kind": "setup-config", "started": int(store.clock[0])})
+
+
+def provider_values(**extra):
+    return {"issuer": ISSUER, "client_id": "hitradar", "secret": "synthetic-write-only-secret", **extra}
+
+
+def test_oidc_setup_key_gate_browser_replay_and_owner_race(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    for code in (None, "wrong", [], ""):
+        with pytest.raises(MethodError):
+            store.oidc_begin("setup", None, setup_code=code)
+    first = bootstrap_oidc(store)
+    first_nonce = store.test_nonce
+    with pytest.raises(MethodError):
+        store.oidc_finish(first[0], "wrong-browser", "code", None)
+    with pytest.raises(MethodError):
+        store.oidc_finish("x" * 43, first[1], "code", None)
+    # Two authorized setups may start; only the first completion can create an owner.
+    second = bootstrap_oidc(store)
+    token, linked, _ = store.oidc_finish(*second, "code", None)
+    assert not linked and store.account_for_token(token)["owner"]
+    with pytest.raises(MethodError):
+        store.oidc_finish(*second, "code", None)
+    store.test_nonce = first_nonce
+    with pytest.raises(MethodError):
+        store.oidc_finish(*first, "code", None)
+    with pytest.raises(MethodError):
+        bootstrap_oidc(store)
+    with closing(store.connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0] == 1
+        assert not db.execute("SELECT 1 FROM password_credentials").fetchone()
+
+
+def test_oidc_two_valid_bootstrap_completions_are_atomic(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    first = bootstrap_oidc(store)
+    with closing(store.connect()) as db:
+        encrypted = db.execute("SELECT content FROM method_flows").fetchone()[0]
+    # Separate, valid browser transactions with the same synthetic provider response.
+    second = store.flow(json.loads(store.cipher.decrypt(encrypted)))
+
+    def complete(flow):
+        try:
+            return store.oidc_finish(*flow, "code", None)
+        except MethodError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sum(value is not None for value in pool.map(complete, [first, second])) == 1
+
+
+def test_oidc_setup_cannot_replace_local_owner_or_claim_existing_identity(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = bootstrap_oidc(store)
+    enroll(store)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", None)
+    assert not store.settings("owner")["oidc_linked"]
+    with closing(store.connect()) as db, db:
+        db.execute("DELETE FROM accounts")
+        db.execute("INSERT INTO accounts VALUES ('member', ?, 'Member', NULL)", (b"member",))
+        db.execute("INSERT INTO external_identities VALUES (?, 'subject', 'member')", (ISSUER,))
+    state, browser = bootstrap_oidc(store)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", None)
+    assert not store.owner()
+
+
+@pytest.mark.parametrize("extra", [{"iss": "https://wrong.example"}, {"nonce": "wrong"}])
+def test_oidc_bootstrap_rejects_wrong_issuer_or_nonce(store, signing_key, monkeypatch, extra):
+    # Override claims only after a correctly bound authorization has started.
+    mock_provider(monkeypatch, store, signing_key, extra={k: v for k, v in extra.items() if k != "nonce"})
+    state, browser = bootstrap_oidc(store)
+    if "nonce" in extra:
+        store.test_nonce = extra["nonce"]
+    with pytest.raises((MethodError, AuthlibBaseError, JoseError)):
+        store.oidc_finish(state, browser, "code", None)
+    assert not store.owner()
+
+
+def test_oidc_only_owner_requires_fresh_same_identity_session_and_can_add_password(
+    store, signing_key, monkeypatch
+):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = bootstrap_oidc(store)
+    token, _, _ = store.oidc_finish(state, browser, "code", None)
+    with pytest.raises(MethodError):
+        enroll(store, phase="manage", token=token)
+    assert store.issue("add", None, "Recovery", token)[0] == 403
+    state, browser, url = begin_oidc(store, "authorize", token)
+    query = parse_qs(urlsplit(url).query)
+    assert query["prompt"] == ["login"] and query["max_age"] == ["0"]
+    with pytest.raises(MethodError):  # auth_time is mandatory, even with a new ID token.
+        store.oidc_finish(state, browser, "code", token)
+    for extra, subject in (
+        ({"auth_time": store.clock[0] - 1}, "subject"),
+        ({"auth_time": store.clock[0] + 1}, "subject"),
+        ({"auth_time": True}, "subject"),
+        ({"auth_time": store.clock[0]}, "different-identity"),
+    ):
+        mock_provider(monkeypatch, store, signing_key, subject=subject, extra=extra)
+        state, browser, _ = begin_oidc(store, "authorize", token)
+        with pytest.raises(MethodError):
+            store.oidc_finish(state, browser, "code", token)
+        assert not store.settings("owner", token)["step_up"]
+    mock_provider(monkeypatch, store, signing_key, extra={"auth_time": store.clock[0]})
+    state, browser, _ = begin_oidc(store, "authorize", token)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", "x" * 43)
+    state, browser, _ = begin_oidc(store, "authorize", token)
+    assert store.oidc_finish(state, browser, "code", token)[:2] == (token, True)
+    assert store.settings("owner", token)["step_up"]
+    new_token, _ = enroll(store, phase="manage", token=token)
+    assert store.account_for_token(new_token)["owner"]
+    assert not store.session_valid(token)
+
+
+def test_provider_configuration_is_encrypted_durable_and_invalidates_flows(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    pending = bootstrap_oidc(store)
+    state, browser = setup_configuration_grant(store)
+    public = store.configure_oidc({"phase": "setup", "state": state, **provider_values()}, None, browser)
+    assert public["secret_set"] and public["callback"] == ORIGIN + "/api/auth/oidc/callback"
+    assert "secret" not in public and "synthetic-write-only-secret" not in json.dumps(public)
+    with closing(store.connect()) as db:
+        assert "synthetic-write-only-secret" not in "\n".join(db.iterdump())
+        assert not db.execute("SELECT 1 FROM method_flows").fetchone()
+    with pytest.raises(MethodError):
+        store.oidc_finish(*pending, "code", None)
+    monkeypatch.setenv("HITRADAR_OIDC_ISSUER", "invalid-env-is-ignored")
+    restarted = auth.Auth(store.path, ORIGIN, "hitradar.example", SETUP)
+    restarted.initialize()
+    assert restarted.oidc["CLIENT_SECRET"] == "synthetic-write-only-secret"
+    assert restarted.oidc["ISSUER"] == ISSUER
+    monkeypatch.setenv("HITRADAR_AUTH_KEY", Fernet.generate_key().decode())
+    wrong_key = auth.Auth(store.path, ORIGIN, "hitradar.example", SETUP)
+    with pytest.raises(RuntimeError, match="OIDC configuration"):
+        wrong_key.initialize()
+
+
+def test_provider_configuration_grants_reject_unauthorized_expired_replay_and_owner_race(
+    store, signing_key, monkeypatch
+):
+    mock_provider(monkeypatch, store, signing_key)
+    data = {"phase": "setup", "state": "x" * 43, **provider_values()}
+    with pytest.raises(MethodError):
+        store.configure_oidc(data, None, None)
+    state, browser = setup_configuration_grant(store)
+    data["state"] = state
+    with pytest.raises(MethodError):
+        store.configure_oidc(data, None, "wrong-browser")
+    store.clock[0] += 300
+    with pytest.raises(MethodError):
+        store.configure_oidc(data, None, browser)
+    state, browser = setup_configuration_grant(store)
+    data["state"] = state
+    token, _ = enroll(store)
+    with pytest.raises(MethodError):
+        store.configure_oidc(data, None, browser)
+    with pytest.raises(MethodError):
+        store.configure_oidc(data, None, browser)
+    with pytest.raises(MethodError):
+        store.configure_oidc({"phase": "manage", **provider_values()}, token, None)
+    fresh(store, token)
+    assert store.configure_oidc({"phase": "manage", **provider_values()}, token, None)["secret_set"]
+    with pytest.raises(MethodError):
+        store.configure_oidc({"phase": "manage", **provider_values()}, token, None)
+
+
+def test_configuration_owner_race_during_discovery_and_invalid_values(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    for changes in ({"issuer": "http://evil.example"}, {"client_id": ""}, {"secret": "\n"}):
+        state, browser = setup_configuration_grant(store)
+        with pytest.raises(MethodError):
+            store.configure_oidc(
+                {"phase": "setup", "state": state, **provider_values(**changes)}, None, browser
+            )
+        assert not store.owner()
+    state, browser = setup_configuration_grant(store)
+    original = store.provider_metadata
+
+    def race(config=None):
+        result = original(config)
+        enroll(store)
+        return result
+
+    monkeypatch.setattr(store, "provider_metadata", race)
+    with pytest.raises(MethodError):
+        store.configure_oidc({"phase": "setup", "state": state, **provider_values()}, None, browser)
+    with closing(store.connect()) as db:
+        assert not db.execute("SELECT 1 FROM auth_method_settings WHERE key='oidc_configuration'").fetchone()
+
+
+def test_bootstrap_rechecks_configuration_after_token_exchange(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = bootstrap_oidc(store)
+    grant, binding = setup_configuration_grant(store)
+    original = store.verify_id_token
+
+    def changed_provider(*args, **kwargs):
+        subject = original(*args, **kwargs)
+        store.configure_oidc({"phase": "setup", "state": grant, **provider_values()}, None, binding)
+        return subject
+
+    monkeypatch.setattr(store, "verify_id_token", changed_provider)
+    with pytest.raises(MethodError, match="Provider changed"):
+        store.oidc_finish(state, browser, "code", None)
+    assert not store.owner()
+
+
+def test_oidc_only_owner_can_add_passkey_after_fresh_provider_authentication(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = bootstrap_oidc(store)
+    token, _, _ = store.oidc_finish(state, browser, "code", None)
+    mock_provider(monkeypatch, store, signing_key, extra={"auth_time": store.clock[0]})
+    state, browser, _ = begin_oidc(store, "authorize", token)
+    store.oidc_finish(state, browser, "code", token)
+    status, issued = store.issue("add", None, "OIDC recovery", token)
+    assert status == 200
+    monkeypatch.setattr(
+        auth,
+        "verify_registration_response",
+        lambda **_: SimpleNamespace(credential_id=b"oidc-key", credential_public_key=b"public", sign_count=0),
+    )
+    assert store.finish("add", issued["ticket"], {}, token) == token
+    assert store.settings("owner")["keys"] == ["OIDC recovery"]
+    assert store.issue("add", None, "Second key", token)[0] == 403
+
+
+def test_oidc_setup_configuration_http_authorization_and_secret_redaction(store, signing_key, monkeypatch):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(Path(store.path).parent))
+    monkeypatch.setenv("HITRADAR_ORIGIN", ORIGIN)
+    monkeypatch.setenv("HITRADAR_SETUP_CODE", SETUP)
+    mock_provider(monkeypatch, store, signing_key)
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        try:
+            client = instance.test_client()
+            headers = {"Origin": ORIGIN}
+            gate = "/api/auth/setup/gate"
+            assert (await client.post(gate, json={"code": SETUP})).status_code == 403
+            assert (
+                await client.post(gate, json={"code": SETUP}, headers={"Origin": "https://wrong.example"})
+            ).status_code == 403
+            assert (await client.post(gate, json={"code": "bad"}, headers=headers)).status_code == 401
+            assert (await client.post("/api/auth/oidc/configuration", json={})).status_code == 403
+            assert (
+                await client.post("/api/auth/oidc/configuration", json={}, headers=headers)
+            ).status_code == 401
+            assert (
+                await client.post(
+                    "/api/auth/oidc/configure", json={"phase": "setup", **provider_values()}, headers=headers
+                )
+            ).status_code == 400
+            response = await client.post(gate, json={"code": SETUP}, headers=headers)
+            granted = await response.get_json()
+            assert response.status_code == 200
+            assert not store.owner()
+            assert (await client.get("/api/auth/settings")).status_code == 401
+            saved = await client.post(
+                "/api/auth/oidc/configure",
+                json={"phase": "setup", "state": granted["state"], **provider_values()},
+                headers=headers,
+            )
+            assert saved.status_code == 200
+            assert "synthetic-write-only-secret" not in await saved.get_data(as_text=True)
+            assert (
+                await client.post(
+                    "/api/auth/oidc/configure",
+                    json={"phase": "setup", "state": granted["state"], **provider_values()},
+                    headers=headers,
+                )
+            ).status_code == 400
+            started = await client.post(
+                "/api/auth/oidc/start", json={"phase": "setup", "code": SETUP}, headers=headers
+            )
+            assert started.status_code == 200
+            query = parse_qs(urlsplit((await started.get_json())["url"]).query)
+            store.test_nonce = query["nonce"][0]
+            finished = await client.post(
+                "/api/auth/oidc/finish",
+                json={"state": query["state"][0], "code": "code"},
+                headers=headers,
+            )
+            assert finished.status_code == 200
+            assert (
+                await client.post("/api/auth/oidc/configuration", json={}, headers=headers)
+            ).status_code == 401
+            with closing(store.connect()) as db, db:
+                db.execute("UPDATE sessions SET step_up_until=?", (store.clock[0] + 120,))
+            public = await client.post("/api/auth/oidc/configuration", json={}, headers=headers)
+            assert public.status_code == 200
+            assert "synthetic-write-only-secret" not in await public.get_data(as_text=True)
+            with closing(store.connect()) as db, db:
+                db.execute("UPDATE sessions SET step_up_until=0")
+            assert (await client.post(gate, json={"code": SETUP}, headers=headers)).status_code == 401
+            assert (
+                await client.post(
+                    "/api/auth/oidc/configure", json={"phase": "manage", **provider_values()}, headers=headers
+                )
+            ).status_code == 400
+        finally:
+            await instance.shutdown()
+
+    asyncio.run(check())
+
+
+def test_oidc_stepup_fails_after_revision_change_logout_and_expiry(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    state, browser = bootstrap_oidc(store)
+    token, _, _ = store.oidc_finish(state, browser, "code", None)
+    mock_provider(monkeypatch, store, signing_key, extra={"auth_time": store.clock[0]})
+    state, browser, _ = begin_oidc(store, "authorize", token)
+    with closing(store.connect()) as db, db:
+        store.changed_credentials(db, "owner")
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", token)
+    state, browser, _ = begin_oidc(store, "authorize", token)
+    store.clock[0] += 300
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", token)
+    state, browser, _ = begin_oidc(store, "authorize", token)
+    store.revoke(token)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", token)
 
 
 def test_oidc_link_login_email_does_not_register_and_replay(store, signing_key, monkeypatch):

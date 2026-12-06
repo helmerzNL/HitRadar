@@ -1,5 +1,5 @@
 const suffix = new URL(import.meta.url).search;
-const { ceremony, supported } = await import(`./passkey.js${suffix}`);
+const { ceremony, supported, errorMessage } = await import(`./passkey.js${suffix}`);
 const { inviteCode, loginTarget } = await import(`./auth-context.js${suffix}`);
 const translations = await fetch(`/static/security-messages.json${suffix}`).then((r) => r.json());
 const copy = translations[document.documentElement.lang] || translations.en;
@@ -14,6 +14,7 @@ function field(form, name, text, type = "text", autocomplete = "off") {
   const label = node("label", text);
   const input = node("input");
   Object.assign(input, { name, type, required: true, autocomplete });
+  input.spellcheck = false;
   if (name === "username") {
     input.pattern = "[a-z0-9][a-z0-9_.\\-]{2,63}";
     input.maxLength = 64;
@@ -35,7 +36,10 @@ async function send(path, body) {
   });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.error === "remaining_method_required" ? copy.methodGuard : copy.failed);
+    throw new Error(result.error === "remaining_method_required" ? copy.methodGuard :
+      result.error === "setup_bad_code" ? copy.badSetupCode :
+      result.error === "provider_configuration_failed" ? copy.providerConfigurationFailed :
+      result.error === "provider_unavailable" ? copy.providerUnavailable : copy.failed);
   }
   return response.json();
 }
@@ -61,6 +65,8 @@ export async function authorize() {
     if (!r.ok) throw new Error(copy.failed);
     return r.json();
   });
+  // This is a server-validated, single-use authorization window, not an OIDC login shortcut.
+  if (settings.step_up) return;
   return new Promise((resolve, reject) => {
     const dialog = node("dialog");
     dialog.className = "security-dialog";
@@ -77,7 +83,7 @@ export async function authorize() {
       passkey.onclick = async () => {
         passkey.disabled = true;
         try { await ceremony("authorize"); done(); }
-        catch { error.textContent = copy.failed; }
+        catch (failure) { error.textContent = errorMessage(failure, copy); }
         finally { passkey.disabled = false; }
       };
       dialog.append(passkey);
@@ -101,6 +107,17 @@ export async function authorize() {
       };
       dialog.append(form);
     }
+    if (settings.oidc_enabled && settings.oidc_linked) {
+      dialog.append(node("p", copy.oidcFreshHelp));
+      const oidc = node("button", copy.oidcFresh);
+      oidc.type = "button";
+      oidc.onclick = async () => {
+        oidc.disabled = true;
+        try { await redirectOidc("authorize"); }
+        catch (failure) { error.textContent = failure.message; oidc.disabled = false; }
+      };
+      dialog.append(oidc);
+    }
     const cancel = node("button", copy.cancel);
     cancel.type = "button";
     const cancelled = () => { dialog.remove(); reject(new Error(copy.cancel)); };
@@ -116,13 +133,18 @@ async function enrollment(form, phase) {
   if (phase === "manage") await authorize();
   const values = Object.fromEntries(new FormData(form));
   const pending = await send("password/begin", {
-    ...values, phase, code: phase === "invite" ? inviteCode : values.code,
+    ...values, phase, code: phase === "invite" ? inviteCode :
+      phase === "setup" ? document.getElementById("setup-code").value : values.code,
   });
+  if (phase === "setup") document.getElementById("setup-code").value = "";
   form.reset();
   form.hidden = true;
+  if (phase === "setup") {
+    for (const choice of document.querySelectorAll("#setup-choices input")) choice.disabled = true;
+  }
   const panel = node("section");
   panel.className = "stack";
-  panel.append(node("h3", copy.enroll), node("p", copy.enrollHelp));
+  panel.append(node(phase === "setup" ? "h2" : "h3", copy.enroll), node("p", copy.enrollHelp));
   const secret = node("code", pending.secret);
   const link = node("a", copy.openAuthenticator);
   link.href = pending.uri;
@@ -147,14 +169,69 @@ async function enrollment(form, phase) {
       form.hidden = false;
       clearTimeout(expiry);
       status.textContent = copy.restartEnrollment;
+      if (phase === "setup") {
+        document.getElementById("setup-gate").hidden = false;
+        document.getElementById("setup-choices").hidden = true;
+      }
     }
   };
   panel.append(confirmation);
   root.append(panel);
   const expiry = setTimeout(() => {
     panel.remove(); form.hidden = false; status.textContent = copy.restartEnrollment;
+    if (phase === "setup") {
+      document.getElementById("setup-gate").hidden = false;
+      document.getElementById("setup-choices").hidden = true;
+    }
   }, 300000);
   otp.focus();
+}
+
+async function redirectOidc(phase) {
+  const { url } = await send("oidc/start", {
+    phase, next: loginTarget(),
+    code: phase === "setup" ? document.getElementById("setup-code").value : undefined,
+  });
+  try { localStorage.setItem("hitradar-auth-locale", document.documentElement.lang); }
+  catch { /* Storage is optional; callback falls back to English. */ }
+  location.assign(url);
+}
+
+function providerForm(parent, phase, config, grant, onSaved) {
+  const form = node("form");
+  form.className = "stack";
+  form.append(node(phase === "setup" ? "h2" : "h3", copy.configureOidc), node("p", copy.callbackHelp));
+  form.append(node("code", config.callback));
+  const issuer = field(form, "issuer", copy.issuer, "url");
+  issuer.value = config.issuer;
+  const client = field(form, "client_id", copy.clientId);
+  client.value = config.client_id;
+  const secret = field(form, "secret", copy.clientSecret, "password", "new-password");
+  secret.required = false;
+  form.append(node("p", copy.secretHelp));
+  const save = node("button", copy.saveProvider);
+  save.type = "submit";
+  form.append(save);
+  form.onsubmit = async (event) => {
+    event.preventDefault(); save.disabled = true;
+    try {
+      if (phase === "manage") await authorize();
+      await send("oidc/configure", {
+        phase, state: grant, ...Object.fromEntries(new FormData(form)),
+      });
+      secret.value = "";
+      status.textContent = copy.providerSaved;
+      onSaved();
+    } catch (error) {
+      status.textContent = error.message;
+      // Setup grants are consumed by attempts, including failed discovery.
+      if (phase === "setup") {
+        form.hidden = true;
+        document.getElementById("setup-gate").hidden = false;
+      }
+    } finally { save.disabled = false; }
+  };
+  parent.append(form);
 }
 
 async function render() {
@@ -163,11 +240,78 @@ async function render() {
     { cache: "no-store" }).then((r) => r.json());
   const passwordEnabled = phase === "manage" ? settings.password_enabled : settings.password;
   const oidcEnabled = phase === "manage" ? settings.oidc_enabled : settings.oidc;
-  root.append(node("h2", copy.title));
+  let passwordPanel = root;
+  let oidcPanel = root;
+  if (phase === "setup") {
+    const gate = document.getElementById("setup-gate");
+    const gateButton = gate.querySelector("button");
+    gateButton.textContent = copy.setupContinue;
+    const chooser = node("fieldset");
+    chooser.hidden = true;
+    chooser.className = "stack";
+    chooser.id = "setup-choices";
+    chooser.append(node("legend", copy.chooseMethod));
+    const passkeyPanel = document.getElementById("passkey");
+    passkeyPanel.querySelector("button").textContent = copy.createPasskey;
+    if (!supported(true)) passkeyPanel.append(node("p",
+      window.isSecureContext ? copy.passkeyBrowser : copy.passkeyOrigin));
+    passwordPanel = node("section"); oidcPanel = node("section");
+    passwordPanel.className = oidcPanel.className = "stack";
+    passwordPanel.hidden = oidcPanel.hidden = true;
+    const choices = [
+      ["passkey", copy.passkey, passkeyPanel, true],
+      ["password", copy.passwordChoice, passwordPanel, passwordEnabled],
+      ["oidc", copy.oidcLogin, oidcPanel, true],
+    ];
+    for (const [value, text, panel, available] of choices) {
+      const label = node("label");
+      const radio = node("input");
+      Object.assign(radio, { type: "radio", name: "setup-method", value, disabled: !available });
+      radio.addEventListener("change", () => {
+        for (const [, , other] of choices) other.hidden = other !== panel;
+        status.textContent = "";
+      });
+      label.className = "setup-choice";
+      label.append(radio, document.createTextNode(text));
+      chooser.append(label);
+    }
+    if (!passwordEnabled) chooser.append(node("p", copy.passwordUnavailable));
+    oidcPanel.append(node("p", copy.oidcSetupHelp));
+    const oidcStart = button(copy.oidcLogin, () => redirectOidc("setup"));
+    oidcStart.disabled = !oidcEnabled;
+    oidcPanel.append(oidcStart);
+    let configurationForm;
+    gate.onsubmit = async (event) => {
+      event.preventDefault();
+      gateButton.disabled = true;
+      try {
+        const grant = await send("setup/gate", { code: document.getElementById("setup-code").value });
+        configurationForm?.remove();
+        providerForm(oidcPanel, "setup", grant.configuration, grant.state, () => {
+          oidcStart.disabled = false;
+          configurationForm.remove();
+        });
+        configurationForm = oidcPanel.querySelector("form");
+        gate.hidden = true;
+        chooser.hidden = false;
+        for (const input of chooser.querySelectorAll("input")) {
+          input.disabled = input.value === "password" && !passwordEnabled;
+          input.checked = false;
+        }
+        for (const [, , panel] of choices) panel.hidden = true;
+        chooser.querySelector("input:not(:disabled)").focus();
+        status.textContent = "";
+      } catch (error) {
+        status.textContent = error.message;
+        document.getElementById("setup-code").focus();
+      }
+      finally { gateButton.disabled = false; }
+    };
+    root.append(chooser, passwordPanel, oidcPanel);
+  } else root.append(node("h2", copy.title));
   if (passwordEnabled || phase === "manage") {
     const form = node("form");
     form.className = "stack";
-    if (phase === "setup") field(form, "code", copy.setupCode, "password");
     const username = field(form, "username", copy.username, "text", "username");
     if (phase === "manage") username.value = settings.username;
     field(form, "password", copy.password, "password",
@@ -203,7 +347,7 @@ async function render() {
         location.reload();
       }));
     }
-    root.append(form);
+    passwordPanel.append(form);
     if (phase === "manage" && settings.password) {
       root.append(button(copy.removePassword, async () => {
         if (!confirm(copy.removeConfirm)) return;
@@ -213,16 +357,20 @@ async function render() {
       }));
     }
   }
-  if (oidcEnabled && (phase === "login" || phase === "manage")) {
-    root.append(button(phase === "manage" ? copy.linkOidc : copy.oidcLogin, async () => {
+  if (oidcEnabled && ["login", "manage"].includes(phase)) {
+    oidcPanel.append(button(phase === "manage" ? copy.linkOidc : copy.oidcLogin, async () => {
       if (phase === "manage") await authorize();
-      const { url } = await send("oidc/start", {
-        phase: phase === "manage" ? "link" : "login", next: loginTarget(),
-      });
-      try { localStorage.setItem("hitradar-auth-locale", document.documentElement.lang); }
-      catch { /* Storage is optional; callback falls back to English. */ }
-      location.assign(url);
+      await redirectOidc(phase === "manage" ? "link" : phase);
     }));
+  }
+  if (phase === "manage" && settings.owner) {
+    const configure = button(copy.configureOidc, async () => {
+      await authorize();
+      const config = await send("oidc/configuration", {});
+      providerForm(root, "manage", config, undefined, () => location.reload());
+      configure.hidden = true;
+    });
+    root.append(configure);
   }
   if (phase === "manage" && settings.oidc_linked) {
     root.append(node("p", copy.oidcLinked));

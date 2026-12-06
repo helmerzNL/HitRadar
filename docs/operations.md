@@ -44,12 +44,15 @@ For a new installation or an upgrade without an owner, generate a random setup c
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then enter it on the setup screen and save a passkey
-or a password with mandatory authenticator MFA.
+Set `HITRADAR_SETUP_CODE` in Dockhand or `.env`, redeploy, then verify it on the setup screen and choose a passkey,
+password with mandatory authenticator MFA, or OpenID Connect. The same wizard can configure the OIDC provider.
+Saved provider settings override the complete OIDC environment fallback, including `HITRADAR_OIDC_ENABLED=false`;
+no Compose edits or OIDC environment variables are needed for wizard configuration. Register the callback URI shown
+in the wizard. After setup only the owner can change the provider, after fresh authentication.
 For local development, set the same variable in your shell before starting Hypercorn and use `localhost`.
 After registration the code cannot enroll another owner and can be removed from the deployment configuration.
 Keep access to your passkey (for example via a synced password manager). Under **Settings → Passkeys**, choose a name
-and confirm with an existing passkey or password + MFA before enrolling another one.
+and confirm with an existing passkey, password + MFA or fresh linked-provider login before enrolling another one.
 The same tab manages password/MFA and optional OIDC. The owner can persistently disable/re-enable password login,
 with remaining-method guards for every account. See [authentication and recovery](authentication.md).
 There is no automated recovery.
@@ -344,7 +347,8 @@ menu offers a reload separately; the notice does not appear below the page conte
 
 One Quart/Hypercorn container serves web and push. `DATA_PATH/push.sqlite3` holds the test-notification rate limit and
 `DATA_PATH/auth.sqlite3` holds profiles, passkeys, encrypted password/MFA credentials, external identities,
-saved login policy and login state; `DATA_PATH/auth.key` (or `HITRADAR_AUTH_KEY`) encrypts MFA secrets.
+saved login policy, encrypted provider configuration and login state; `DATA_PATH/auth.key`
+(or `HITRADAR_AUTH_KEY`) encrypts MFA secrets and the saved provider snapshot.
 `DATA_PATH/charts.sqlite3` holds imported charts.
 ### Browser ZIP backups
 
@@ -366,7 +370,8 @@ timeouts for upload and backup/restore. Other upload limits are unchanged. Reser
 expanded incoming databases and a complete automatic safety backup. Archives are not automatically deleted.
 They are not encrypted: protect the data directory and copy downloads to protected off-host storage.
 Back up deployment configuration and `auth.key` separately; this feature does not include `.env`, `auth.key`,
-OIDC client secrets or VAPID/private passkey keys.
+environment OIDC secrets or VAPID/private passkey keys. Saved OIDC client secrets are included only as encrypted
+configuration, and restoring them requires the matching separately preserved key.
 
 Restore requires owner access, the configured origin and an explicit browser confirmation. It validates all paths,
 checksums, SQLite integrity and schema compatibility before replacing anything. Backups from a newer application
