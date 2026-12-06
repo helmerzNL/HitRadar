@@ -109,7 +109,7 @@ def test_native_account_and_import_pages_with_side_menu(monkeypatch, tmp_path):
     pages = asyncio.run(check(True))
     assert all(status == 200 for status, _ in pages.values())
     assert 'id="chart-files"' in pages["/import"][1] and 'id="chart-files"' not in pages["/"][1]
-    assert 'id="profile-form"' in pages["/profile"][1] and 'id="add-passkey"' in pages["/settings"][1]
+    assert 'id="profile-form"' in pages["/profile"][1] and 'id="appearance-form"' in pages["/settings"][1]
     assert 'class="sidenav"' in pages["/"][1] and 'href="/import?lang=' not in pages["/"][1]
     assert 'href="/import?lang=' in pages["/charts"][1]
     assert (
@@ -211,6 +211,132 @@ def test_appearance_settings_use_labelled_native_controls_in_every_locale(monkey
             assert app.ACCOUNT_MESSAGES[locale]["skip_content"] in html
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("owner", [True, False])
+def test_settings_tabs_render_only_selected_controls_and_keep_locale(monkeypatch, tmp_path, owner):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda *_: {"id": "u", "name": "U", "avatar": False, "owner": owner},
+    )
+    controls = {
+        "general": {"appearance-form"},
+        "passkeys": {"add-passkey"},
+        "device": {"push-status", "install"},
+        "users": {"create-invite"},
+        "backups": {"backup-panel"},
+    }
+
+    async def check():
+        instance = app.create_app()
+        async with instance.test_app():
+            client = instance.test_client()
+            tabs = controls if owner else {key: controls[key] for key in ("general", "passkeys", "device")}
+            for locale in app.MESSAGES:
+                assert app.ACCOUNT_MESSAGES[locale]["settings_device"].strip()
+                for tab, expected in tabs.items():
+                    response = await client.get(f"/settings?tab={tab}&lang={locale}")
+                    html = await response.get_data(as_text=True)
+                    assert response.status_code == 200
+                    assert response.headers["Cache-Control"] == "no-store"
+                    nav = html.split('<nav class="profile-tabs"', 1)[1].split("</nav>", 1)[0]
+                    assert nav.count('aria-current="page"') == 1
+                    assert f'href="/settings?tab={tab}&amp;lang={locale}" aria-current="page"' in nav
+                    for link in controls:
+                        assert (f'href="/settings?tab={link}&amp;lang={locale}"' in nav) == (link in tabs)
+                    for control in set().union(*controls.values()):
+                        assert (f'id="{control}"' in html) == (control in expected)
+                    assert ('src="/static/backups.js?' in html) == (tab == "backups")
+                    if tab == "general":
+                        for language in app.MESSAGES:
+                            assert f'href="?lang={language}"' in html
+                    if tab == "device":
+                        assert 'id="subscribe"' in html and 'id="unsubscribe"' in html
+                        assert 'id="test-push"' in html
+            default = await (await client.get("/settings")).get_data(as_text=True)
+            assert 'href="/settings?tab=general&amp;lang=en" aria-current="page"' in default
+            assert (await client.get("/settings?tab=unknown")).status_code == 404
+            if not owner:
+                for tab in ("users", "backups"):
+                    assert (await client.get(f"/settings?tab={tab}")).status_code == 403
+
+    asyncio.run(check())
+
+
+def test_account_settings_script_handles_separate_passkeys_and_users_tabs():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is required for the browser script regression")
+    script = r"""
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const raw = fs.readFileSync("static/account.js", "utf8");
+const source = raw.slice(raw.indexOf("\n") + 1);
+class Element {
+  constructor() { this.children = []; this.dataset = {}; this.events = {}; this.textContent = ""; }
+  addEventListener(event, callback) { this.events[event] = callback; }
+  replaceChildren(...children) { this.children = children; }
+  append(child) { this.children.push(child); }
+}
+async function check(tab, owner, fail = false) {
+  const ids = { "account-copy": new Element(), "profile-menu": new Element() };
+  ids["account-copy"].dataset = { failed: "Failed", owner: "Owner", member: "Member" };
+  if (tab === "passkeys") {
+    for (const id of ["account-keys", "keys-status", "add-passkey"]) ids[id] = new Element();
+  } else if (tab === "users") {
+    for (const id of ["account-users", "account-invites", "users-status", "create-invite"])
+      ids[id] = new Element();
+  }
+  let requests = 0;
+  const warnings = [];
+  const context = {
+    Blob, console: { warn: (...args) => warnings.push(args) },
+    document: {
+      getElementById: id => ids[id] || null, addEventListener() {},
+      createElement: () => new Element()
+    },
+    fetch: async path => {
+      assert.equal(path, "/api/auth/settings");
+      requests++;
+      return {
+        ok: !fail, status: fail ? 503 : 200,
+        json: async () => ({
+          keys: ["Laptop"],
+          users: owner ? [{ id: "owner", name: "Owner" }, { id: "member", name: "Member" }] : null,
+          invites: owner ? [{ id: "invite", name: "Invite" }] : null
+        })
+      };
+    }
+  };
+  vm.runInNewContext(source, context);
+  for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests, ["passkeys", "users"].includes(tab) ? 1 : 0);
+  if (fail) {
+    assert.equal(ids[tab === "users" ? "users-status" : "keys-status"].textContent, "Failed");
+    assert.equal(warnings.length, 1);
+  } else {
+    assert.equal(warnings.length, 0);
+    if (tab === "passkeys") assert.equal(ids["account-keys"].children[0].textContent, "Laptop");
+    if (tab === "users") {
+      assert.equal(ids["account-users"].children.length, 2);
+      assert.equal(ids["account-users"].children[1].children.length, 1);
+      assert.equal(ids["account-invites"].children[0].textContent, "Invite");
+    }
+  }
+}
+(async () => {
+  await check("passkeys", true);
+  await check("passkeys", false);
+  await check("users", true);
+  await check("passkeys", true, true);
+  await check("users", true, true);
+  await check("general", true);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script], cwd=app.ROOT, check=True)
 
 
 def test_asset_urls_change_after_same_version_rebuild(monkeypatch, tmp_path):

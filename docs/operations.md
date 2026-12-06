@@ -49,6 +49,11 @@ Keep access to your passkey (for example via a synced password manager). Under *
 and confirm with an existing passkey before enrolling another one. There is no password fallback or automated recovery.
 A server backup retains public credentials, not the authenticators' private keys.
 
+Settings uses the same tab navigation as the profile page. **General** contains appearance, language and the AI
+connection link; **Passkeys** manages sign-in keys; **App and notifications** contains installation and Web Push.
+The owner additionally sees **User management** and **Backups**. Only the selected tab's controls are loaded.
+Tab links preserve the selected language and work without JavaScript; browser Back/Forward returns to the previous tab.
+
 Open the profile menu to change your display name or upload a PNG, JPEG or WebP profile photo (up to 512 KiB;
 the reverse proxy must allow the same body size on `/api/auth/avatar`). In **Settings → User management** the owner can
 create a single-use invitation and copy its link, cancel pending invitations, or remove members and revoke their sessions.

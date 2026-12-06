@@ -492,7 +492,7 @@ def test_metadata_upgrade_preserves_tracks_and_queues_legacy_database(charts):
             )
             for name in ("track_metadata", "track_metadata_retry")
         ]
-    snapshot = Path(__file__).resolve().parents[1] / "docs" / "schema" / "v0.1.47-track-metadata.sql"
+    snapshot = Path(__file__).resolve().parents[1] / "docs" / "schema" / "v0.1.48-track-metadata.sql"
     expected = [
         " ".join(statement.split()) for statement in snapshot.read_text().split(";") if statement.strip()
     ]
