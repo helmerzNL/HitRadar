@@ -98,6 +98,41 @@ Chart metadata and logo bytes live in `charts.sqlite3` alongside the editions an
 database backup procedure. Upgrades add the metadata table without replacing existing chart IDs or editions.
 Restore a backup to recover an accidentally deleted chart; there is no undo button.
 
+### Track release dates, genres and backfill
+
+Imports persist a `pending` metadata row for each new track in `charts.sqlite3`.
+On upgrade, existing tracks are queued automatically without changing their IDs or chart entries.
+The existing single-process import worker enriches one track at a time whenever no import edition
+is ready. Imports therefore do not depend on MusicBrainz availability; a saved import receipt does
+not mean its metadata lookup has finished. The worker shares the MusicBrainz one-request-per-second
+limiter with artist lookups and pauses with other database work during backup/restore.
+
+MusicBrainz recording search must yield one exact title and matching complete artist credit,
+with score at least 90. Ambiguous or truncated results are not guessed. Genres belong to the
+matched recording, not its artist or album. `first-release-date` is the recording's earliest
+known release date; retain `YYYY`, `YYYY-MM` or `YYYY-MM-DD` exactly as supplied, rather than
+inventing a month or day. Unknown dates remain null and unknown genres an empty list.
+
+Track, library, edition and artist-track API responses include `release_date`, `genres`,
+`recording_mbid` and `metadata_status`. The `track_metadata` table stores lookup timestamps
+and retry scheduling: incomplete, missing, ambiguous or unavailable results retry after one day;
+complete results refresh after 30 days. Provider outages are logged and never erase previously
+saved metadata. Reimporting and restarting preserve results and retry scheduling.
+`HITRADAR_ARTIST_LOOKUP=false` leaves queued work pending and disables all external music lookups.
+The backfill resumes automatically when lookups are enabled again.
+
+To inspect progress, run this read-only query against `charts.sqlite3`:
+
+```sql
+SELECT status, COUNT(*) AS tracks,
+       SUM(release_date IS NOT NULL) AS with_release_date,
+       SUM(genres != '[]') AS with_genres
+FROM track_metadata GROUP BY status;
+```
+
+Create a new ZIP backup after upgrading: the existing exact-schema restore check rejects backups
+that predate `track_metadata`. Restore an old backup with its matching app version before upgrading.
+
 ### MCP and AI assistants
 
 HitRadar follows the [MealieShopper in-process OAuth pattern](https://github.com/Flux76HQ/App-Guidance/blob/main/shared/framework/technical-framework/mcp-oauth-server.md).

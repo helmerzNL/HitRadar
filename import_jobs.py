@@ -18,7 +18,7 @@ PAGE_SIZE = 20
 class ImportJobs:
     """One server worker; jobs, staged bytes and receipts live in the chart database."""
 
-    def __init__(self, charts, sources, logger, maintenance=None):
+    def __init__(self, charts, sources, logger, maintenance=None, lookup=None):
         self.charts = charts
         self.sources = sources
         self.logger = logger
@@ -27,6 +27,7 @@ class ImportJobs:
         self.lease = None
         self.resources = ExitStack()
         self.maintenance = maintenance
+        self.lookup = lookup
 
     def acquire(self):
         # The serving lifespan owns this lock, not the initialization call.
@@ -386,6 +387,8 @@ class ImportJobs:
                         self.logger.exception("Background chart import failed unexpectedly")
                         result = {"state": "failed", "error": "failure"}
                     await asyncio.to_thread(self.finish, item, result)
+                elif self.lookup is not None:
+                    await asyncio.to_thread(self.lookup.backfill_one)
             if item is None:
                 try:
                     await asyncio.wait_for(self.stopping.wait(), timeout=1)

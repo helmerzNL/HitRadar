@@ -219,7 +219,7 @@ def create_app():
     oauth = register_mcp_routes(app, auth, charts, lookup, VERSION, asset_version)
     import_lock = asyncio.Semaphore(1)
     sources = Sources(VERSION)
-    jobs = ImportJobs(charts, sources, app.logger, maintenance)
+    jobs = ImportJobs(charts, sources, app.logger, maintenance, lookup)
     app.extensions["import_jobs"] = jobs
     host_data = os.environ.get("DATA_PATH")
     if host_data is not None and not host_data.startswith("/"):
