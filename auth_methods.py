@@ -42,6 +42,10 @@ class MethodError(ValueError):
     pass
 
 
+class SetupError(MethodError):
+    """Setup authorization failed before any provider or credential ceremony."""
+
+
 class BoundedOAuth(OAuth2Session):
     """No redirects, bounded response bodies and timeouts, including token exchange."""
 
@@ -85,7 +89,6 @@ class Methods:
         password_default = os.environ.get("HITRADAR_PASSWORD_ENABLED", "true").lower()
         if password_default not in {"true", "false"}:
             raise RuntimeError("HITRADAR_PASSWORD_ENABLED must be true or false.")
-        self.oidc = self.oidc_configuration()
         self.dummy_password = PASSWORDS.hash(secrets.token_urlsafe(32))
         with closing(self.connect()) as db, db:
             db.executescript("""
@@ -126,6 +129,20 @@ class Methods:
                     self.cipher.decrypt(secret)
                 except InvalidToken as error:
                     raise RuntimeError("Authentication key cannot decrypt stored MFA credentials.") from error
+            saved = db.execute(
+                "SELECT value FROM auth_method_settings WHERE key='oidc_configuration'"
+            ).fetchone()
+            if saved:
+                try:
+                    self.validate_oidc_configuration(
+                        json.loads(self.cipher.decrypt(saved[0]).decode()), secure=self.secure
+                    )
+                except InvalidToken as error:
+                    raise RuntimeError(
+                        "Authentication key cannot decrypt stored OIDC configuration."
+                    ) from error
+            else:
+                self.oidc_configuration()
 
     @property
     def password_enabled(self):
@@ -170,7 +187,20 @@ class Methods:
             for (account_id,) in db.execute("SELECT id FROM accounts"):
                 self.changed_credentials(db, account_id)
 
-    def oidc_configuration(self):
+    @property
+    def oidc(self):
+        with closing(self.connect()) as db:
+            saved = db.execute(
+                "SELECT value FROM auth_method_settings WHERE key='oidc_configuration'"
+            ).fetchone()
+        # A restore may remove the saved snapshot without restarting this instance.
+        # Resolve and validate the environment only when it actually becomes effective.
+        return json.loads(self.cipher.decrypt(saved[0]).decode()) if saved else self.oidc_configuration()
+
+    def oidc_configuration(self, fields=None):
+        if fields is not None:
+            self.validate_oidc_configuration(fields, secure=self.secure)
+            return fields
         enabled = os.environ.get("HITRADAR_OIDC_ENABLED", "").lower()
         fields = {
             name: os.environ.get(f"HITRADAR_OIDC_{name}", "")
@@ -180,11 +210,16 @@ class Methods:
             raise RuntimeError("HITRADAR_OIDC_ENABLED must be true or false.")
         if enabled == "false" or (not enabled and not any(fields.values())):
             return None
+        self.validate_oidc_configuration(fields, secure=self.secure)
+        return fields
+
+    @staticmethod
+    def validate_oidc_configuration(fields, *, secure=True):
         if not fields["ISSUER"] or not fields["CLIENT_ID"]:
             raise RuntimeError("OIDC requires HITRADAR_OIDC_ISSUER and HITRADAR_OIDC_CLIENT_ID.")
         try:
-            self.validate_provider_url(fields["ISSUER"])
-            if self.secure and urlsplit(fields["ISSUER"]).scheme != "https":
+            Methods.validate_provider_url(fields["ISSUER"])
+            if secure and urlsplit(fields["ISSUER"]).scheme != "https":
                 raise MethodError("Production OIDC requires HTTPS")
         except MethodError as error:
             raise RuntimeError("OIDC issuer must be an HTTPS URL (HTTP only on localhost).") from error
@@ -196,7 +231,95 @@ class Methods:
             or (fields["CLIENT_SECRET"] and not fields["CLIENT_SECRET"].isprintable())
         ):
             raise RuntimeError("OIDC client ID/secret must be bounded printable values.")
-        return fields
+
+    def public_oidc_configuration(self):
+        config = self.oidc
+        return {
+            "issuer": config["ISSUER"] if config else "",
+            "client_id": config["CLIENT_ID"] if config else "",
+            "secret_set": bool(config and config["CLIENT_SECRET"]),
+            "callback": self.origin + "/api/auth/oidc/callback",
+        }
+
+    def configure_oidc(self, data, token, browser):
+        phase = data.get("phase")
+        if phase == "setup":
+            grant = self.take_flow(data.get("state"), browser, "setup-config")
+            with closing(self.connect()) as db:
+                if db.execute("SELECT 1 FROM accounts WHERE id='owner'").fetchone():
+                    raise SetupError("Setup unavailable")
+            revision = None
+        elif phase == "manage":
+            with closing(self.connect()) as db:
+                if self.session_row(db, token, fresh=True) != "owner":
+                    raise MethodError("Owner required")
+                revision = self.account_revision(db, "owner")
+        else:
+            raise MethodError("Invalid configuration operation")
+        fields = {
+            name: data.get(key, "")
+            for name, key in (("ISSUER", "issuer"), ("CLIENT_ID", "client_id"), ("CLIENT_SECRET", "secret"))
+        }
+        if any(not isinstance(value, str) for value in fields.values()):
+            raise MethodError("Invalid configuration values")
+        previous = self.oidc
+        previous_snapshot = hashed(json.dumps(previous, sort_keys=True))
+        clear_secret = data.get("clear_secret", False)
+        if not isinstance(clear_secret, bool) or (clear_secret and fields["CLIENT_SECRET"]):
+            raise MethodError("Invalid secret operation")
+        if not fields["CLIENT_SECRET"] and not clear_secret and previous:
+            same_client = all(fields[name] == previous[name] for name in ("ISSUER", "CLIENT_ID"))
+            if not same_client and previous["CLIENT_SECRET"]:
+                raise MethodError("Replace or explicitly clear the secret when changing client")
+            if same_client:
+                fields["CLIENT_SECRET"] = previous["CLIENT_SECRET"]
+        # Blank preserves a matching client's secret; only explicit clear removes it.
+        try:
+            self.validate_oidc_configuration(fields, secure=self.secure)
+            self.provider_metadata(fields)
+        except RuntimeError, MethodError, ValueError, TypeError, KeyError, requests.RequestException:
+            raise MethodError("Invalid or unavailable provider configuration") from None
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if previous_snapshot != hashed(json.dumps(self.oidc, sort_keys=True)):
+                raise MethodError("Provider changed during configuration")
+            if phase == "setup":
+                if (
+                    db.execute("SELECT 1 FROM accounts WHERE id='owner'").fetchone()
+                    or int(time.time()) - grant["started"] >= AGE
+                ):
+                    raise SetupError("Setup unavailable")
+            else:
+                if self.consume_step_up(db, token) != "owner":
+                    raise MethodError("Owner required")
+                if self.account_revision(db, "owner") != revision:
+                    raise MethodError("Credentials changed")
+                for account_id, issuer in db.execute("SELECT account_id, issuer FROM external_identities"):
+                    if (
+                        issuer == fields["ISSUER"]
+                        and previous
+                        and all(
+                            previous[name] == fields[name]
+                            for name in ("ISSUER", "CLIENT_ID", "CLIENT_SECRET")
+                        )
+                    ):
+                        continue
+                    if not db.execute("SELECT 1 FROM passkeys WHERE account_id=?", (account_id,)).fetchone():
+                        password = db.execute(
+                            "SELECT 1 FROM password_credentials WHERE account_id=?", (account_id,)
+                        ).fetchone()
+                        if not password or not self.password_enabled:
+                            raise MethodError("Keep a usable local sign-in method before changing issuer")
+            encrypted = self.cipher.encrypt(json.dumps(fields).encode())
+            db.execute(
+                "INSERT INTO auth_method_settings VALUES ('oidc_configuration', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (encrypted,),
+            )
+            db.execute("DELETE FROM method_flows")
+            for (account_id,) in db.execute("SELECT id FROM accounts"):
+                self.changed_credentials(db, account_id)
+        return self.public_oidc_configuration()
 
     @staticmethod
     def changed_credentials(db, account_id):
@@ -242,10 +365,11 @@ class Methods:
         if issuer and (parsed.scheme, parsed.netloc) != (urlsplit(issuer).scheme, urlsplit(issuer).netloc):
             raise MethodError("Provider endpoints must share the configured issuer origin")
 
-    def provider_metadata(self):
-        if not self.oidc:
+    def provider_metadata(self, configuration=None):
+        configuration = configuration or self.oidc
+        if not configuration:
             raise MethodError("OIDC is disabled")
-        issuer = self.oidc["ISSUER"]
+        issuer = configuration["ISSUER"]
         with BoundedOAuth() as client:
             metadata = client.get(
                 issuer.rstrip("/") + "/.well-known/openid-configuration", withhold_token=True
@@ -267,11 +391,11 @@ class Methods:
             raise MethodError("Provider must support RS256 or ES256 ID tokens")
         return metadata
 
-    def provider_ready(self):
-        if not self.oidc:
+    def provider_ready(self, configuration=None):
+        if not (configuration or self.oidc):
             return False
         try:
-            metadata = self.provider_metadata()
+            metadata = self.provider_metadata(configuration) if configuration else self.provider_metadata()
             with BoundedOAuth() as client:
                 keys = client.get(metadata["jwks_uri"], withhold_token=True).json()
             KeySet.import_key_set(keys)
@@ -321,22 +445,32 @@ class Methods:
         db.execute("UPDATE sessions SET step_up_until=0 WHERE token=?", (bytes.fromhex(hashed(token)),))
         return account_id
 
-    def flow(self, content):
+    def flow(self, content, db=None):
+        if db is None:
+            with closing(self.connect()) as connection, connection:
+                return self.flow(content, connection)
         state, browser = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-        with closing(self.connect()) as db, db:
-            db.execute("DELETE FROM method_flows WHERE expires<=?", (int(time.time()),))
-            if db.execute("SELECT COUNT(*) FROM method_flows").fetchone()[0] >= 100:
-                raise MethodError("Too many pending authentication requests")
-            db.execute(
-                "INSERT INTO method_flows VALUES (?, ?, ?, ?)",
-                (
-                    hashed(state),
-                    hashed(browser),
-                    self.cipher.encrypt(json.dumps(content).encode()),
-                    int(time.time()) + AGE,
-                ),
-            )
+        db.execute("DELETE FROM method_flows WHERE expires<=?", (int(time.time()),))
+        if db.execute("SELECT COUNT(*) FROM method_flows").fetchone()[0] >= 100:
+            raise MethodError("Too many pending authentication requests")
+        db.execute(
+            "INSERT INTO method_flows VALUES (?, ?, ?, ?)",
+            (
+                hashed(state),
+                hashed(browser),
+                self.cipher.encrypt(json.dumps(content).encode()),
+                int(time.time()) + AGE,
+            ),
+        )
         return state, browser
+
+    def setup_grant(self, code):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            self.admission(db, "setup", code)
+            state, browser = self.flow({"kind": "setup-config", "started": int(time.time())}, db)
+            config = self.public_oidc_configuration()
+            return state, browser, config
 
     def take_flow(self, state, browser, kind):
         if not isinstance(state, str) or len(state) != 43 or not browser:
@@ -356,12 +490,12 @@ class Methods:
     def admission(self, db, phase, code):
         if phase == "setup":
             if (
-                self.owner()
+                db.execute("SELECT 1 FROM accounts WHERE id='owner'").fetchone()
                 or not self.setup_hash
                 or not isinstance(code, str)
                 or not hmac.compare_digest(self.setup_hash, bytes.fromhex(hashed(code)))
             ):
-                raise MethodError("Setup unavailable or incorrect code")
+                raise SetupError("Setup unavailable or incorrect code")
             return "owner", "Owner", ""
         if phase != "invite" or not isinstance(code, str) or len(code) != 43:
             raise MethodError("Invalid invitation")
@@ -546,60 +680,87 @@ class Methods:
                 )
             return self.new_session(db, row[0])
 
-    def oidc_begin(self, phase, token, next_path=None):
-        if phase not in {"login", "link"}:
+    def oidc_begin(self, phase, token, next_path=None, setup_code=None):
+        if phase not in {"login", "link", "setup", "authorize"}:
             raise MethodError("Invalid OIDC operation")
-        metadata = self.provider_metadata()
-        account_id = None
-        revision = ""
-        if phase == "link":
+        # Reject unauthorized bootstrap before contacting the provider.
+        if phase == "setup":
             with closing(self.connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
-                account_id = self.consume_step_up(db, token)
+                self.admission(db, phase, setup_code)
+        configuration = self.oidc
+        metadata = self.provider_metadata(configuration)
+        account_id = None
+        revision = ""
+        subject = None
+        if phase in {"link", "authorize", "setup"}:
+            with closing(self.connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                if phase == "setup":
+                    account_id, _, _ = self.admission(db, phase, setup_code)
+                elif phase == "link":
+                    account_id = self.consume_step_up(db, token)
+                else:
+                    account_id = self.session_row(db, token)
+                    identity = db.execute(
+                        "SELECT subject FROM external_identities WHERE account_id=? AND issuer=?",
+                        (account_id, self.oidc["ISSUER"]),
+                    ).fetchone()
+                    if not identity:
+                        raise MethodError("No linked identity for fresh authentication")
+                    subject = identity[0]
                 revision = self.account_revision(db, account_id)
+                if configuration != self.oidc:
+                    raise MethodError("Provider changed during authentication")
         nonce, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
         state, browser = self.flow(
             {
                 "kind": "oidc",
                 "phase": phase,
                 "account": account_id,
-                "session": hashed(token) if phase == "link" else "",
+                "session": hashed(token) if phase in {"link", "authorize"} else "",
                 "nonce": nonce,
                 "verifier": verifier,
                 "metadata": metadata,
+                "configuration": hashed(json.dumps(configuration, sort_keys=True)),
                 "next": self.return_path(next_path),
                 "revision": revision,
+                "subject": subject,
+                "started": int(time.time()),
             }
         )
-        with self.oidc_client() as client:
+        with self.oidc_client(configuration) as client:
             url, _ = client.create_authorization_url(
                 metadata["authorization_endpoint"],
                 state=state,
                 nonce=nonce,
                 code_verifier=verifier,
+                **({"prompt": "login", "max_age": 0} if phase == "authorize" else {}),
             )
         return state, browser, url
 
-    def oidc_client(self):
+    def oidc_client(self, configuration=None):
+        configuration = configuration or self.oidc
         return BoundedOAuth(
-            self.oidc["CLIENT_ID"],
-            self.oidc["CLIENT_SECRET"] or None,
+            configuration["CLIENT_ID"],
+            configuration["CLIENT_SECRET"] or None,
             redirect_uri=self.origin + "/api/auth/oidc/callback",
             scope="openid",
             code_challenge_method="S256",
-            token_endpoint_auth_method="client_secret_basic" if self.oidc["CLIENT_SECRET"] else "none",
+            token_endpoint_auth_method="client_secret_basic" if configuration["CLIENT_SECRET"] else "none",
         )
 
-    def verify_id_token(self, encoded, keys, nonce, access_token):
+    def verify_id_token(self, encoded, keys, nonce, access_token, *, fresh_after=None, configuration=None):
+        configuration = configuration or self.oidc
         decoded = jwt.decode(encoded, KeySet.import_key_set(keys), algorithms=["RS256", "ES256"])
         claims = CodeIDToken(
             decoded.claims,
             decoded.header,
             options={
-                "iss": {"value": self.oidc["ISSUER"]},
-                "aud": {"value": self.oidc["CLIENT_ID"]},
+                "iss": {"value": configuration["ISSUER"]},
+                "aud": {"value": configuration["CLIENT_ID"]},
             },
-            params={"client_id": self.oidc["CLIENT_ID"], "nonce": nonce, "access_token": access_token},
+            params={"client_id": configuration["CLIENT_ID"], "nonce": nonce, "access_token": access_token},
         )
         for name in ("exp", "iat", "nbf"):
             if name == "nbf" and name not in claims:
@@ -621,15 +782,32 @@ class Methods:
             or ("at_hash" in claims and not access_token)
         ):
             raise MethodError("Invalid ID token claims")
+        if fresh_after is not None:
+            auth_time = claims.get("auth_time")
+            now = time.time()
+            if (
+                isinstance(auth_time, bool)
+                or not isinstance(auth_time, (int, float))
+                or not math.isfinite(auth_time)
+                or auth_time < fresh_after
+                or auth_time > now
+                or now - auth_time >= AGE
+            ):
+                raise MethodError("Fresh provider authentication required")
         return claims["sub"]
 
     def oidc_finish(self, state, browser, code, token):
-        if not self.oidc:
+        configuration = self.oidc
+        if not configuration:
             raise MethodError("Invalid OIDC response")
         content = self.take_flow(state, browser, "oidc")
         if not isinstance(code, str) or not 1 <= len(code) <= 4096:
             raise MethodError("Invalid OIDC response")
-        if content["phase"] == "link":
+        if content["metadata"]["issuer"] != configuration["ISSUER"] or content["configuration"] != hashed(
+            json.dumps(configuration, sort_keys=True)
+        ):
+            raise MethodError("Provider changed during authentication")
+        if content["phase"] in {"link", "authorize"}:
             with closing(self.connect()) as db:
                 if (
                     not token
@@ -640,7 +818,7 @@ class Methods:
                 if self.account_revision(db, content["account"]) != content["revision"]:
                     raise MethodError("Credentials changed during linking")
         metadata = content["metadata"]
-        with self.oidc_client() as client:
+        with self.oidc_client(configuration) as client:
             tokens = client.fetch_token(
                 metadata["token_endpoint"],
                 grant_type="authorization_code",
@@ -648,19 +826,38 @@ class Methods:
                 code_verifier=content["verifier"],
             )
             keys = client.get(metadata["jwks_uri"], withhold_token=True).json()
-        subject = self.verify_id_token(tokens["id_token"], keys, content["nonce"], tokens.get("access_token"))
-        issuer = self.oidc["ISSUER"]
+        subject = self.verify_id_token(
+            tokens["id_token"],
+            keys,
+            content["nonce"],
+            tokens.get("access_token"),
+            fresh_after=content["started"] if content["phase"] == "authorize" else None,
+            configuration=configuration,
+        )
+        issuer = configuration["ISSUER"]
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if int(time.time()) - content["started"] >= AGE:
+                raise MethodError("Authentication transaction expired during exchange")
+            if content["configuration"] != hashed(json.dumps(self.oidc, sort_keys=True)):
+                raise MethodError("Provider changed during authentication")
             existing = db.execute(
                 "SELECT account_id FROM external_identities WHERE issuer=? AND subject=?", (issuer, subject)
             ).fetchone()
-            if content["phase"] == "link":
+            if content["phase"] in {"link", "authorize"}:
                 account_id = self.session_row(db, token)
                 if hashed(token) != content["session"] or account_id != content["account"]:
                     raise MethodError("Session changed")
                 if self.account_revision(db, account_id) != content["revision"]:
                     raise MethodError("Credentials changed during linking")
+                if content["phase"] == "authorize":
+                    if not existing or existing[0] != account_id or subject != content["subject"]:
+                        raise MethodError("Fresh authentication identity changed")
+                    db.execute(
+                        "UPDATE sessions SET step_up_until=? WHERE token=?",
+                        (int(time.time()) + 120, bytes.fromhex(hashed(token))),
+                    )
+                    return token, True, "/settings?tab=passkeys"
                 if existing and existing[0] != account_id:
                     raise MethodError("Identity is already linked")
                 if not existing:
@@ -669,6 +866,15 @@ class Methods:
                     )
                     self.changed_credentials(db, account_id)
                 return token, True, "/settings?tab=passkeys"
+            if content["phase"] == "setup":
+                if db.execute("SELECT 1 FROM accounts WHERE id='owner'").fetchone() or existing:
+                    raise MethodError("Owner or identity already configured")
+                db.execute(
+                    "INSERT INTO accounts VALUES ('owner', ?, 'Owner', NULL)", (secrets.token_bytes(32),)
+                )
+                db.execute("INSERT INTO external_identities VALUES (?, ?, 'owner')", (issuer, subject))
+                self.changed_credentials(db, "owner")
+                return self.new_session(db, "owner"), False, "/"
             if not existing or not db.execute("SELECT 1 FROM accounts WHERE id=?", (existing[0],)).fetchone():
                 raise MethodError("External identity is not linked")
             return self.new_session(db, existing[0]), False, content["next"]
@@ -734,6 +940,49 @@ class Methods:
         async def methods():
             return jsonify(password=self.password_enabled, oidc=bool(self.oidc))
 
+        @app.post("/api/auth/setup/gate")
+        async def setup_gate():
+            data = await payload()
+            state, browser, config = await finish_thread(self.setup_grant, data.get("code"))
+            response = jsonify(ok=True, state=state, configuration=config)
+            response.set_cookie(
+                self.method_cookie(state),
+                browser,
+                max_age=AGE,
+                httponly=True,
+                secure=self.secure,
+                samesite="Strict",
+            )
+            return response
+
+        @app.post("/api/auth/oidc/configuration")
+        async def oidc_configuration():
+            await payload()
+            await self.require_account(owner=True)
+            with closing(self.connect()) as db:
+                if self.session_row(db, request.cookies.get(self.cookie), fresh=True) != "owner":
+                    abort(403)
+            return jsonify(self.public_oidc_configuration())
+
+        @app.post("/api/auth/oidc/configure")
+        async def oidc_configure():
+            data = await payload()
+            state = data.get("state", "")
+            if not isinstance(state, str):
+                abort(400)
+            try:
+                config = await finish_thread(
+                    self.configure_oidc,
+                    data,
+                    request.cookies.get(self.cookie),
+                    request.cookies.get(self.method_cookie(state)),
+                )
+            except SetupError:
+                return jsonify(error="setup_bad_code"), 401
+            except MethodError:
+                return jsonify(error="provider_configuration_failed"), 400
+            return jsonify(config)
+
         @app.post("/api/auth/methods/password-enabled")
         async def password_enabled():
             await self.require_account(owner=True)
@@ -798,8 +1047,14 @@ class Methods:
             data = await payload()
             try:
                 state, browser, url = await finish_thread(
-                    self.oidc_begin, data.get("phase"), request.cookies.get(self.cookie), data.get("next")
+                    self.oidc_begin,
+                    data.get("phase"),
+                    request.cookies.get(self.cookie),
+                    data.get("next"),
+                    data.get("code"),
                 )
+            except SetupError:
+                return jsonify(error="setup_bad_code"), 401
             except AuthlibBaseError, JoseError, KeyError, TypeError, ValueError, requests.RequestException:
                 return jsonify(error="provider_unavailable"), 503
             response = jsonify(url=url)
@@ -871,6 +1126,10 @@ class Methods:
         async def method_error(error):
             # Never expose library responses, identifiers, codes or credential material.
             return jsonify(error="authentication_failed"), 401
+
+        @app.errorhandler(SetupError)
+        async def setup_error(error):
+            return jsonify(error="setup_bad_code"), 401
 
         @app.errorhandler(InvalidToken)
         async def invalid_secret(error):

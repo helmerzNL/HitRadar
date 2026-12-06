@@ -6,15 +6,17 @@ There is no password-only authenticated session and no email-based identity link
 
 ## Setup and recovery
 
-- First owner: enter the existing random `HITRADAR_SETUP_CODE`, then register a
-  passkey **or** a username/password and authenticator. The owner account is created
-  only after successful authenticator confirmation. Remove the setup code afterwards.
+- First owner: verify the random `HITRADAR_SETUP_CODE`, then explicitly choose a
+  passkey, username/password with authenticator, or OpenID Connect. Verifying the
+  key creates no account/session and launches no passkey ceremony. Password setup
+  creates the owner only after TOTP confirmation; OIDC setup creates it only after
+  a validated, browser-bound provider callback. Remove the setup code afterwards.
 - Members: the owner issues the existing 24-hour invitation. The invited user can
   enroll either local method. An invitation is consumed atomically at confirmation.
 - **Settings → Passkeys → Account security** manages all methods. Adding a passkey
-  works after existing-passkey verification **or** password + TOTP verification.
+  works after existing-passkey, password + TOTP, or fresh linked-OIDC verification.
   Password/MFA replacement, removal, OIDC linking/unlinking and login-policy changes
-  require recent local authentication, bound to the existing session.
+  require recent authentication, bound to the existing session.
 - Passwords contain 12–256 characters and are stored as salted Argon2id hashes.
   Usernames contain 3–64 lowercase ASCII letters/digits/dots/underscores/hyphens,
   start with a letter/digit, and are unique; they are not profile display names.
@@ -24,7 +26,7 @@ There is no password-only authenticated session and no email-based identity link
   Enrollment, login and reauthentication consume the counter atomically.
   **Wait for the next code after enrollment or another successful verification.**
 - Keep at least one passkey for recovery. There are no recovery codes, email reset,
-  automated account recovery or provider-based step-up. Removing password + MFA
+  automated account recovery. Removing password + MFA
   requires a registered passkey; unlinking OIDC requires another currently enabled
   local login method. Password/MFA replacement rotates all account sessions;
   method removal invalidates other browser sessions. Pending security-management
@@ -53,7 +55,34 @@ needed. A setup code cannot take over an existing owner.
 
 ## OIDC deployment
 
-OIDC is environment-only; there is no provider configuration UI.
+OIDC can be configured in the first-run wizard after setup-key verification, or by
+the owner in Account security after fresh authentication. Enter an issuer URL,
+client ID and optional write-only client secret. The UI shows the exact callback
+URI. It validates client values, issuer/endpoint URLs and discovery before saving.
+For an unchanged issuer/client ID, an empty or omitted secret **keeps** the stored
+secret. A nonempty secret replaces it. Explicit `clear_secret: true` (the labelled
+clear checkbox) removes it and selects a public client; sending both a replacement
+and clear is rejected. A new configuration without a stored secret may leave it blank
+for a public client. When changing issuer or client ID with a stored secret, supply
+a replacement or explicitly clear it; an unrelated client's secret is never reused.
+The same preservation rule applies to a preconfigured provider shown in setup.
+
+A saved **complete snapshot** overrides all OIDC environment variables, including
+`HITRADAR_OIDC_ENABLED=false`. Without a saved snapshot the variables below remain
+the fallback. Existing deployments need no Compose changes; OOBE configuration
+needs no OIDC environment values. Changing configuration invalidates pending flows
+and account credential revisions. Changing issuer, client ID or client secret
+requires usable local recovery for every affected linked account, not only the owner.
+A stored password is not recovery when password login is globally disabled.
+Client ID changes can change pairwise subjects; existing identities are never remapped.
+
+Setup configuration authorization lasts five minutes, is browser-bound and
+single-use, and is consumed even by failed configuration attempts. Re-enter the
+setup key to retry. Both configuration and owner creation check owner absence
+under a database write lock at completion; starting a flow cannot reserve ownership
+or authorize configuration once another setup has completed. After setup the key
+cannot read/write provider configuration; owner authentication and fresh step-up
+are required for writes. Every write also checks the exact configured Origin.
 
 | Variable | Meaning |
 |---|---|
@@ -67,17 +96,27 @@ Request scope is only `openid`. The provider must advertise authorization-code a
 PKCE S256 support. HTTP is accepted only for `localhost` development. Authorization,
 token and JWKS endpoints must share the configured issuer's exact origin, have no
 credentials/query/fragment, and use HTTPS (or that localhost exception).
-This is a deliberate env-admin trust boundary: internal HTTPS issuers are permitted,
+This is a deliberate owner-controlled trust boundary: internal HTTPS issuers are permitted,
 but discovery cannot introduce another host, scheme or port. No redirects, disabled
 TLS checks, arbitrary callback bases or token-supplied key URLs are supported.
 Backchannel requests use 5-second connect/10-second read timeouts and 1 MiB body limits.
 Metadata and JWKS are fetched on demand; provider outages fail explicitly, not by
 silently disabling authentication. Syntax/incomplete env configuration fails startup.
-Restart after configuration changes; startup invalidates pending flows.
+Saved configuration applies immediately; environment fallback changes need a restart.
+Startup invalidates pending flows. Saved configuration is decrypted and validated
+at startup, and takes precedence even over an invalid environment fallback.
+If a restore removes the saved snapshot, the running resolver immediately uses and
+validates the environment fallback. Restore admission checks that same candidate
+configuration, never an unrelated live saved snapshot; an invalid fallback is rejected
+before replacement.
+After setup, both configuration reads and writes require the owner, fresh
+authentication and an Origin-protected POST; normal members cannot inspect it.
 
-Existing users self-link after fresh local authentication. **No OIDC bootstrap,
-invitation registration, automatic registration, email matching, role mapping or
-owner assignment** is allowed. Identities use the exact `(issuer, subject)` pair.
+Existing users self-link after fresh authentication. The sole bootstrap exception
+is an explicitly setup-key-authorized first owner, with atomic owner-absence checks
+at start and completion. A previously linked identity cannot claim ownership.
+**No invitation registration, normal-login automatic registration, email matching
+or role mapping** is allowed. Identities use the exact `(issuer, subject)` pair.
 Only one identity for the configured issuer can be linked per account. Provider
 tokens are exchange material, never saved or used as local sessions.
 
@@ -88,6 +127,15 @@ Each flow has its own HttpOnly Secure SameSite=Lax binding cookie. The callback
 removes its query and completes through a same-origin, Origin-protected POST,
 so linking still receives the ordinary **SameSite=Strict** session cookie.
 Transactions are consumed atomically before exchange, even on failed responses.
+Completion rechecks the five-minute age under the final database write lock, so a
+slow backchannel exchange cannot create an owner or grant step-up after expiry.
+
+OIDC step-up forces `prompt=login` and `max_age=0`. The signed ID token must include
+a finite numeric `auth_time` at or after the request start, not in the future and
+less than five minutes old. Missing/stale authentication, another subject/issuer,
+a changed/revoked session or a changed credential revision fails closed. A normal
+OIDC session is never enough. Successful step-up authorizes one existing security
+action for two minutes; return to Account security and repeat that action.
 
 `joserfc.jwt.decode` verifies trusted JWKS signatures with the fixed RS256/ES256
 allowlist. Authlib `CodeIDToken` validates issuer, audience/authorized party, expiry,
@@ -99,7 +147,8 @@ only that local endpoint is accepted as an OIDC return destination.
 
 ## Storage, backups and operations
 
-MFA secrets and pending flow contents are Fernet-encrypted. Set an optional
+MFA secrets, saved provider configuration (including the client secret) and pending
+flow contents are Fernet-encrypted. Set an optional
 `HITRADAR_AUTH_KEY` (Fernet key), or preserve the generated **`DATA_PATH/auth.key`**.
 The generated file has mode 0600 on Linux. Protect the entire data directory and
 deployment environment; on Windows apply equivalent private directory ACLs.
@@ -107,10 +156,13 @@ Never rotate/delete this key without a deliberate credential migration.
 Existing secrets that cannot be decrypted fail startup explicitly.
 
 Application ZIP/pre-update backups retain password hashes, encrypted MFA secrets,
-external identities, credential revisions and saved password-login policy.
-They exclude `auth.key`, environment/provider secrets, browser sessions, pending flows,
+external identities, credential revisions, saved provider configuration and password-login policy.
+They exclude `auth.key`, environment secrets, browser sessions, pending flows,
 attempt counters and MCP grants/tokens. Back up the key/configuration **separately**.
-Restore validates MFA decryption before replacing data; a wrong/missing key is rejected.
+Restore validates MFA and saved-provider decryption before replacing data; a wrong/missing key is rejected.
+An OIDC-only owner's restore checks the provider in the backup, not an unrelated
+current provider. ZIP archives contain encrypted saved client secrets, never cleartext;
+preserve `auth.key` separately to keep them usable.
 After restore sign in using a method present in the restored accounts. Old-schema ZIP
 restores remain subject to the application's existing exact-schema compatibility rule.
 

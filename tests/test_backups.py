@@ -103,6 +103,33 @@ def test_password_mfa_owner_backup_restores_without_passkeys_and_excludes_flows(
         store.restore(snapshot["name"])
 
 
+def test_saved_oidc_secret_backup_requires_matching_separate_key(data, monkeypatch):
+    auth = Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", None)
+    auth.initialize()
+    config = {
+        "ISSUER": "https://identity.example",
+        "CLIENT_ID": "synthetic-backup-client",
+        "CLIENT_SECRET": "synthetic-backup-client-secret",
+    }
+    with closing(auth.connect()) as db, db:
+        db.execute(
+            "INSERT INTO auth_method_settings VALUES ('oidc_configuration', ?)",
+            (auth.cipher.encrypt(json.dumps(config).encode()),),
+        )
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    with ZipFile(store.path(snapshot["name"])) as zipped:
+        assert "auth.key" not in zipped.namelist()
+        database = data / "saved-provider-backup.sqlite3"
+        database.write_bytes(zipped.read("auth.sqlite3"))
+    with closing(sqlite3.connect(database)) as db:
+        assert config["CLIENT_SECRET"] not in "\n".join(db.iterdump())
+    store.restore(snapshot["name"])
+    monkeypatch.setenv("HITRADAR_AUTH_KEY", Fernet.generate_key().decode())
+    with pytest.raises(BackupProblem, match="auth_key"):
+        store.restore(snapshot["name"])
+
+
 def test_zip_snapshot_round_trip_and_safety_backup(data):
     store = Backups(data, app.VERSION)
     (data / "backup" / "unrelated.zip").write_bytes(b"do not recurse")

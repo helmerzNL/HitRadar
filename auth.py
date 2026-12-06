@@ -364,7 +364,7 @@ class Auth(Methods):
             with closing(self.connect()) as db, db:
                 db.execute("DELETE FROM sessions WHERE token = ?", (digest(token),))
 
-    def settings(self, account_id):
+    def settings(self, account_id, session=None):
         with closing(self.connect()) as db:
             keys = [
                 row[0]
@@ -382,6 +382,15 @@ class Auth(Methods):
                 "username": password[0] if password else "",
                 "password_enabled": self.password_enabled,
                 "oidc_enabled": bool(self.oidc),
+                "step_up": bool(
+                    db.execute(
+                        "SELECT 1 FROM sessions WHERE token=? AND account_id=? AND expires>? "
+                        "AND step_up_until>?",
+                        (digest(session), account_id, int(time.time()), int(time.time())),
+                    ).fetchone()
+                )
+                if session
+                else False,
                 "oidc_linked": bool(
                     db.execute(
                         "SELECT 1 FROM external_identities WHERE account_id=?", (account_id,)
@@ -502,7 +511,9 @@ class Auth(Methods):
         @app.get("/api/auth/settings")
         async def settings():
             account = await self.require_account()
-            return jsonify(await finish_thread(self.settings, account["id"]))
+            return jsonify(
+                await finish_thread(self.settings, account["id"], request.cookies.get(self.cookie))
+            )
 
         @app.post("/api/auth/profile")
         async def profile():

@@ -325,6 +325,39 @@ class Backups:
                 if name == "auth.sqlite3":
                     password_owner = False
                     passwords = []
+                    saved_oidc = None
+                    if db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='auth_method_settings'"
+                    ).fetchone():
+                        saved_oidc = db.execute(
+                            "SELECT value FROM auth_method_settings WHERE key='oidc_configuration'"
+                        ).fetchone()
+                    restored_oidc = None
+                    if saved_oidc:
+                        try:
+                            key = os.environ.get("HITRADAR_AUTH_KEY") or (self.data / "auth.key").read_bytes()
+                            restored_oidc = json.loads(Fernet(key).decrypt(saved_oidc[0]))
+                            from auth_methods import Methods
+
+                            Methods.validate_oidc_configuration(
+                                restored_oidc, secure=self.auth.secure if self.auth else False
+                            )
+                        except (
+                            OSError,
+                            ValueError,
+                            RuntimeError,
+                            TypeError,
+                            KeyError,
+                            InvalidToken,
+                        ) as error:
+                            raise BackupProblem("auth_key") from error
+                    elif self.auth:
+                        try:
+                            # Match what the running resolver uses after this backup
+                            # removes a saved snapshot, not today's live saved provider.
+                            restored_oidc = self.auth.oidc_configuration()
+                        except (RuntimeError, ValueError, TypeError, KeyError) as error:
+                            raise BackupProblem("owner") from error
                     if db.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='password_credentials'"
                     ).fetchone():
@@ -356,13 +389,14 @@ class Backups:
                         "WHERE accounts.id = 'owner'"
                     ).fetchone()
                     oidc_owner = False
-                    if not passkey_owner and not password_owner and self.auth and self.auth.oidc:
+                    provider = restored_oidc
+                    if not passkey_owner and not password_owner and self.auth and provider:
                         oidc_owner = db.execute(
                             "SELECT 1 FROM external_identities WHERE account_id='owner' AND issuer=?",
-                            (self.auth.oidc["ISSUER"],),
+                            (provider["ISSUER"],),
                         ).fetchone()
                         if oidc_owner:
-                            oidc_owner = self.auth.provider_ready()
+                            oidc_owner = self.auth.provider_ready(provider)
                     if not (passkey_owner or password_owner or oidc_owner):
                         raise BackupProblem("owner")
         except sqlite3.DatabaseError as error:

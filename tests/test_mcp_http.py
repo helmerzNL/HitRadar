@@ -692,6 +692,7 @@ def test_login_javascript_returns_only_to_local_consent():
         source.splitlines()[0], "const ceremony = async () => {}; const supported = () => true;"
     )
     source = source.replace(source.splitlines()[1], "const inviteCode = null;")
+    source = source.replace(source.splitlines()[2], "const copies = {en:{}};")
     harness = """
 const vm = require("node:vm");
 async function check(next, expected) {
@@ -700,7 +701,7 @@ async function check(next, expected) {
   const location = {origin:"https://hitradar.example.com", search:"?next="+encodeURIComponent(next),
     hash:"", replace:(url)=>{destination=url}, reload:()=>{reloaded=true}};
   const context = {URL, URLSearchParams, console, location, navigator:{},
-    document:{getElementById:(id)=>id==="passkey"?form:id==="auth-status"?{}:null}};
+    document:{documentElement:{lang:"en"},getElementById:(id)=>id==="passkey"?form:id==="auth-status"?{}:null}};
   vm.runInNewContext(SOURCE, context);
   await submit({preventDefault(){}});
   if (expected ? destination!==expected : !reloaded || destination) throw Error("Unsafe or missing login return: "+next);
