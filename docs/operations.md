@@ -6,6 +6,8 @@ passkey login, manual chart import, on-demand Top 2000/Top 40 source imports, op
 and an update notice. Read-only MCP with per-user OAuth consent is available; scheduled source imports are not.
 Chart-history analysis is available on **Analyze**, with private saved definitions and bounded SVG/table results.
 See [analysis semantics, API, limits and isolated acceptance setup](analyses.md). Owners import from the Charts header.
+**Statistics** adds artist appearances, cross-chart artists and cached artist-genre proportions with private,
+ordered drag-and-drop filters. See [statistics semantics, API and upgrade/backup requirements](statistics.md).
 The [first-release specification](https://github.com/Flux76HQ/App-Guidance/blob/main/projects/hitradar/specs/first-release.md)
 tracks that scope.
 
@@ -303,11 +305,11 @@ If browser storage is blocked or invalid, Settings reports it; changes can still
 
 Spotlight totals, timelines and chart graphs use imported appearances, not a release date or the artist's
 complete career. A graph shows one chart at a time in imported-edition order; absent editions are not invented.
-Each track card on an artist page also has this graph and its own chart selector. Its table initially shows
-at most ten appearances; **Show more** adds the next ten without truncating the graph or changing another card.
-The displayed count is announced to assistive technology; the button becomes disabled after the last batch.
+Each track card on an artist page has this graph and its own chart selector, without an appearance table
+or show-more button. The information icon beside the chart name shows the explanation on hover, focus or tap;
+Escape dismisses it. The track title opens the track page, where all exact appearance tables remain available.
 Hovering a plotted point shows a native tooltip with the chart name, year, week when applicable and exact
-position. The same text labels the point; the tables retain the values without requiring hover.
+position. The same text labels the point; the track-page tables retain the values without requiring hover.
 Artist photos and cover art retain local SVG fallbacks when lookups are disabled or an image cannot load.
 
 ## Updates and rollback

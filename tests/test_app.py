@@ -1,7 +1,9 @@
 import asyncio
 import base64
 import logging
+import os
 import re
+import shlex
 import shutil
 import sqlite3
 import struct
@@ -25,6 +27,34 @@ from updates import RELEASES, ReleaseCheck, latest_release
 
 def b64(raw):
     return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def test_docker_runtime_files_can_import_application(tmp_path):
+    runtime = tmp_path / "image"
+    runtime.mkdir()
+    for line in (app.ROOT / "Dockerfile").read_text().splitlines():
+        if not line.startswith("COPY ") or "--from=" in line:
+            continue
+        *sources, destination = shlex.split(line)[1:]
+        for name in sources:
+            source = app.ROOT / name
+            target = runtime / destination
+            if source.is_dir():
+                shutil.copytree(source, target)
+            else:
+                if len(sources) > 1 or destination.endswith("/"):
+                    target /= source.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+    environment = {
+        **os.environ,
+        "PYTHONPATH": "",
+        "HITRADAR_DATA_DIR": str(tmp_path / "data"),
+        "HITRADAR_ORIGIN": "http://localhost:7272",
+        "HITRADAR_ARTIST_LOOKUP": "false",
+        "HITRADAR_UPDATE_CHECK": "false",
+    }
+    subprocess.run([sys.executable, "-c", "import app"], cwd=runtime, env=environment, check=True)
 
 
 def test_installation_assets_and_locales(monkeypatch, tmp_path):
@@ -164,13 +194,13 @@ def test_spotlight_pages_keep_real_track_identity_and_accessible_controls(monkey
             assert html.index("/static/chart_history.js?") < html.index("/static/artist.js?")
             for key in (
                 "chart_journey",
-                "chart_journey_help",
-                "chart_journey_description",
-                "more",
-                "entries_shown",
+                "artist_chart_help",
+                "chart_help_label",
             ):
                 assert f'data-{key.replace("_", "-")}="' in html
                 assert unescape(app.CHART_MESSAGES[locale][key]) in unescape(html)
+            assert 'data-entries-shown="' not in html and 'data-more="' not in html
+            assert 'data-chart-journey-help="' not in html
             track = await client.get(f"/track?id={track_id}&lang={locale}")
             html = await track.get_data(as_text=True)
             assert track.status_code == 200
@@ -301,6 +331,7 @@ def test_language_menu_preserves_page_filters_and_build_details(monkeypatch, tmp
             for path, query in (
                 ("/settings", {"tab": ["about"], "lang": ["nl"]}),
                 ("/", {"chart": ["one", "two"], "year_from": ["2020"], "lang": ["nl", "en"]}),
+                ("/statistics", {"lang": ["nl"]}),
             ):
                 response = await client.get(
                     path, query_string=[(name, value) for name, values in query.items() for value in values]
@@ -322,6 +353,11 @@ def test_language_menu_preserves_page_filters_and_build_details(monkeypatch, tmp
                     assert translated.status_code == 200
                     assert f'<html lang="{link["lang"]}">' in await translated.get_data(as_text=True)
                 assert 'id="navigation-toggle"' in html and 'aria-controls="navigation-links"' in html
+                navigation = html.split('id="navigation-links">', 1)[1].split("</div>", 1)[0]
+                assert re.search(
+                    r'href="/statistics\?lang=nl"(?: aria-current="page")? aria-label=', navigation
+                )
+                assert navigation.count('class="sidenav__label"') == 4
                 footer = html.split('<footer class="sidenav__footer">', 1)[1].split("</footer>", 1)[0]
                 assert f"v{app.VERSION}" in footer and build in footer
             about = await (await client.get("/settings?tab=about&lang=nl")).get_data(as_text=True)

@@ -737,7 +737,14 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .track-card .table-wrap { margin-top: 0; }
 .track-card > * { min-width: 0; }
 .artist-track-history { display: grid; gap: 12px; }
-.artist-places-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.artist-track-history .track-history__head { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.artist-chart-field { position: relative; min-width: 0; }
+.artist-chart-label { display: flex; align-items: center; gap: 4px; }
+.artist-chart-field select { width: 100%; }
+.chart-help__button { width: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; border: 0; background: transparent; color: var(--primary); box-shadow: none; }
+.chart-help__button:hover { background: var(--selection); color: var(--primary); box-shadow: none; }
+.chart-help__button span { width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: var(--text-md); font-weight: 700; }
+.chart-help__text { position: absolute; top: 44px; inset-inline-end: 0; z-index: 20; display: block; width: 20rem; max-width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); font-size: var(--text-md); line-height: 1.6; }
 .artist-places caption { text-align: left; font-weight: 600; padding-block: 0 8px; overflow-wrap: anywhere; }
 .artist-places { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .artist-places th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--border); }

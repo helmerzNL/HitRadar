@@ -67,6 +67,10 @@ each track and artist performed over the years. For chart lovers who host the ap
   with a guided drag-or-keyboard builder, graphs, details tables and private saved definitions.
   Missing editions stay visible; release-year/decade analysis awaits original release metadata.
   [Analysis semantics and limits](docs/analyses.md). Owners find **Import charts** in the Charts page header.
+- **Statistics** – artist appearances, artists in multiple charts and genre proportions.
+  Build, reorder and save filters by drag-and-drop or keyboard; view filters, graphs and details tables.
+  Genre proportions use cached artist metadata with explicit unknown values.
+  [Statistics semantics and limits](docs/statistics.md).
 - **Artist page** – background from [MusicBrainz](https://musicbrainz.org), an artist photo, covers, a 30-second
   preview and links to Spotify, YouTube Music and Apple Music.
 - **Spotlight** – stage illustrations and a timeline for artists; vinyl, cover art and a per-chart graph for tracks.
