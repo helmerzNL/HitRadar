@@ -192,61 +192,50 @@
       const history = node("section", "artist-track-history");
       history.setAttribute("aria-label", track.title + " · " + copy.chartJourney);
       const heading = node("div", "track-history__head");
+      const field = node("div", "artist-chart-field");
+      const labelRow = node("div", "artist-chart-label");
       const label = node("label", "", copy.chart);
       const select = node("select");
       select.id = "artist-history-" + track.track_id;
       label.htmlFor = select.id;
-      label.append(select);
-      heading.append(node("h4", "", copy.chartJourney), label);
+      const help = node("span", "chart-help");
+      const helpButton = node("button", "chart-help__button");
+      helpButton.type = "button";
+      helpButton.setAttribute("aria-label", copy.chartHelpLabel + ": " + track.title);
+      const icon = node("span", "", "i");
+      icon.setAttribute("aria-hidden", "true");
+      helpButton.append(icon);
+      const tooltip = node("span", "chart-help__text", copy.artistChartHelp);
+      tooltip.id = select.id + "-help";
+      tooltip.setAttribute("role", "tooltip");
+      tooltip.hidden = true;
+      helpButton.setAttribute("aria-describedby", tooltip.id);
+      const showHelp = () => { tooltip.hidden = false; };
+      const hideHelp = () => { tooltip.hidden = true; };
+      help.addEventListener("mouseenter", showHelp);
+      help.addEventListener("mouseleave", () => {
+        if (document.activeElement !== helpButton) hideHelp();
+      });
+      helpButton.addEventListener("focus", showHelp);
+      helpButton.addEventListener("blur", () => {
+        if (!help.matches(":hover")) hideHelp();
+      });
+      helpButton.addEventListener("click", showHelp);
+      help.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        hideHelp();
+        event.stopPropagation();
+      });
+      help.append(helpButton, tooltip);
+      labelRow.append(label, help);
+      field.append(labelRow, select);
+      heading.append(node("h4", "", copy.chartJourney), field);
       const plot = node("div");
-      history.append(heading, node("p", "muted", copy.chartJourneyHelp), plot);
-      window.HitRadarChartHistory(select, plot, track.appearances, copy, select.id, 360);
+      history.append(heading, plot);
+      window.HitRadarChartHistory(select, plot, track.appearances, {
+        ...copy, chartJourneyDescription: copy.artistChartHelp,
+      }, select.id, 360);
       card.append(history);
-
-      const wrap = node("div", "table-wrap");
-      wrap.tabIndex = 0;
-      wrap.setAttribute("role", "region");
-      wrap.setAttribute("aria-label", track.title + " · " + copy.allAppearances);
-      const table = node("table", "artist-places");
-      table.append(node("caption", "", copy.allAppearances + " · " + track.title));
-      const head = table.createTHead().insertRow();
-      const dated = track.appearances.some((place) => place.chart_date);
-      for (const label of [copy.chart, copy.year, copy.week, ...(dated ? [copy.chartDate] : []), copy.position]) {
-        const cell = node("th", "", label);
-        cell.scope = "col";
-        head.append(cell);
-      }
-      const body = table.createTBody();
-      body.id = "artist-places-" + track.track_id;
-      const controls = node("div", "artist-places-controls");
-      const count = node("p", "muted");
-      count.setAttribute("role", "status");
-      const more = node("button", "secondary", copy.more);
-      more.type = "button";
-      more.setAttribute("aria-label", copy.more + " · " + track.title);
-      more.setAttribute("aria-controls", body.id);
-      more.hidden = track.appearances.length <= 10;
-      let shown = 0;
-      function showMore() {
-        for (const place of track.appearances.slice(shown, shown + 10)) {
-          const row = body.insertRow();
-          row.append(
-            node("td", "", place.chart),
-            node("td", "", String(place.year)),
-            node("td", "", place.week ? String(place.week) : "–"),
-            ...(dated ? [node("td", "", place.chart_date || "–")] : []),
-            node("td", "artist-places__position", "#" + place.position),
-          );
-        }
-        shown = body.rows.length;
-        count.textContent = copy.entriesShown.replace("{shown}", String(shown)).replace("{total}", String(track.appearances.length));
-        more.disabled = shown === track.appearances.length;
-      }
-      more.addEventListener("click", showMore);
-      showMore();
-      controls.append(count, more);
-      wrap.append(table);
-      card.append(wrap, controls);
     }
 
     const links = node("div", "artist-track__links");
