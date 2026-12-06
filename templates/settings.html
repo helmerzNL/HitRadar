@@ -93,10 +93,14 @@
         <p>{{ backup_copy.help }}</p>
         <div><button id="backup-create" type="button">{{ backup_copy.create }}</button></div>
         <form class="stack" id="backup-upload">
-          <label>{{ backup_copy.upload }} <input name="file" type="file" accept=".zip,application/zip" required></label>
-          <div><button type="submit">{{ backup_copy.upload }}</button></div>
+          <label id="backup-drop" class="drop-zone" for="backup-file">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+            {{ backup_copy.choose }}
+            <input id="backup-file" name="file" type="file" accept=".zip,application/zip">
+          </label>
         </form>
         <ul id="backup-list" class="backup-list"></ul>
+        {% with backup_inline=true %}{% include "backup_progress.html" %}{% endwith %}
       </section>
       {% elif settings_tab == 'users' and account.owner %}
       <section class="box">

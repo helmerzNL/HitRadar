@@ -14,26 +14,13 @@ from pathlib import Path
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
-from cryptography.fernet import Fernet, InvalidToken
-
 ZIP_LIMIT = 1024 * 1024 * 1024
 EXPANDED_LIMIT = 2 * ZIP_LIMIT
 ENTRY_LIMIT = 10_000
-DATABASES = {"auth.sqlite3", "charts.sqlite3", "push.sqlite3"}
-REQUIRED_DATABASES = {"auth.sqlite3", "charts.sqlite3"}
+DATABASES = {"charts.sqlite3"}
+REQUIRED_DATABASES = DATABASES
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}
 NAME = re.compile(r"hitradar-\d{8}T\d{12}Z\.zip")
-TRANSIENT_AUTH = (
-    "method_flows",
-    "method_limits",
-    "sessions",
-    "challenges",
-    "setup_limit",
-    "invites",
-    "oauth_tokens",
-    "oauth_codes",
-    "oauth_families",
-)
 
 
 class BackupProblem(Exception):
@@ -130,21 +117,11 @@ def schema(db):
     }
 
 
-def scrub(db):
-    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    db.execute("PRAGMA secure_delete=ON")
-    for table in TRANSIENT_AUTH:
-        if table in tables:
-            db.execute(f"DELETE FROM {table}")
-    db.commit()
-
-
 class Backups:
     def __init__(self, data, version):
         self.data = data
         self.folder = data / "backup"
         self.version = version
-        self.auth = None
 
     def initialize(self):
         if self.folder.is_symlink():
@@ -220,8 +197,6 @@ class Backups:
                         copy = staging / name
                         with closing(readonly(source)) as original, closing(sqlite3.connect(copy)) as db:
                             original.backup(db)
-                            if name == "auth.sqlite3":
-                                scrub(db)
                             if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                                 raise BackupProblem("database")
                         source = copy
@@ -238,7 +213,7 @@ class Backups:
                     json.dumps(
                         {
                             "application": "HitRadar",
-                            "format": 1,
+                            "format": 2,
                             "version": self.version,
                             "created": datetime.now(UTC).isoformat(),
                             "files": metadata,
@@ -281,7 +256,7 @@ class Backups:
                     raise BackupProblem("invalid")
                 version = manifest.get("version", "")
                 if (
-                    manifest.get("format") != 1
+                    manifest.get("format") != 2
                     or not isinstance(version, str)
                     or not re.fullmatch(r"\d+\.\d+\.\d+", version)
                     or tuple(map(int, version.split("."))) > tuple(map(int, self.version.split(".")))
@@ -328,87 +303,8 @@ class Backups:
                     with closing(readonly(live)) as current:
                         if schema(db) != schema(current):
                             raise BackupProblem("incompatible")
-                elif name != "push.sqlite3" or schema(db) != {
-                    ("table", "push_tests"): "CREATE TABLE push_tests (sent_at INTEGER NOT NULL)"
-                }:
+                else:
                     raise BackupProblem("incompatible")
-                if name == "auth.sqlite3":
-                    password_owner = False
-                    passwords = []
-                    saved_oidc = None
-                    if db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='auth_method_settings'"
-                    ).fetchone():
-                        saved_oidc = db.execute(
-                            "SELECT value FROM auth_method_settings WHERE key='oidc_configuration'"
-                        ).fetchone()
-                    restored_oidc = None
-                    if saved_oidc:
-                        try:
-                            key = os.environ.get("HITRADAR_AUTH_KEY") or (self.data / "auth.key").read_bytes()
-                            restored_oidc = json.loads(Fernet(key).decrypt(saved_oidc[0]))
-                            from auth_methods import Methods
-
-                            Methods.validate_oidc_configuration(
-                                restored_oidc, secure=self.auth.secure if self.auth else False
-                            )
-                        except (
-                            OSError,
-                            ValueError,
-                            RuntimeError,
-                            TypeError,
-                            KeyError,
-                            InvalidToken,
-                        ) as error:
-                            raise BackupProblem("auth_key") from error
-                    elif self.auth:
-                        try:
-                            # Match what the running resolver uses after this backup
-                            # removes a saved snapshot, not today's live saved provider.
-                            restored_oidc = self.auth.oidc_configuration()
-                        except (RuntimeError, ValueError, TypeError, KeyError) as error:
-                            raise BackupProblem("owner") from error
-                    if db.execute(
-                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='password_credentials'"
-                    ).fetchone():
-                        passwords = db.execute(
-                            "SELECT account_id, secret FROM password_credentials"
-                        ).fetchall()
-                        if passwords:
-                            try:
-                                key = (
-                                    os.environ.get("HITRADAR_AUTH_KEY")
-                                    or (self.data / "auth.key").read_bytes()
-                                )
-                                cipher = Fernet(key)
-                                for account_id, encrypted in passwords:
-                                    cipher.decrypt(encrypted)
-                                    password_owner |= account_id == "owner"
-                            except (OSError, ValueError, InvalidToken) as error:
-                                raise BackupProblem("auth_key") from error
-                    enabled = (
-                        db.execute(
-                            "SELECT value FROM auth_method_settings WHERE key='password_enabled'"
-                        ).fetchone()
-                        if passwords
-                        else None
-                    )
-                    password_owner = password_owner and enabled and enabled[0] == "true"
-                    passkey_owner = db.execute(
-                        "SELECT 1 FROM accounts JOIN passkeys ON accounts.id = passkeys.account_id "
-                        "WHERE accounts.id = 'owner'"
-                    ).fetchone()
-                    oidc_owner = False
-                    provider = restored_oidc
-                    if not passkey_owner and not password_owner and self.auth and provider:
-                        oidc_owner = db.execute(
-                            "SELECT 1 FROM external_identities WHERE account_id='owner' AND issuer=?",
-                            (provider["ISSUER"],),
-                        ).fetchone()
-                        if oidc_owner:
-                            oidc_owner = self.auth.provider_ready(provider)
-                    if not (passkey_owner or password_owner or oidc_owner):
-                        raise BackupProblem("owner")
         except sqlite3.DatabaseError as error:
             raise BackupProblem("database") from error
 
@@ -419,8 +315,8 @@ class Backups:
             self.validate(source, Path(temporary), progress)
         return self.publish(source)
 
-    def safe_target(self, name):
-        if not data_name(name):
+    def safe_target(self, name, *, recovery=False):
+        if not data_name(name) and not (recovery and name in {"auth.sqlite3", "push.sqlite3"}):
             raise BackupProblem("unsafe_path")
         target = self.data.joinpath(*name.split("/"))
         if target.is_symlink() or any(
@@ -436,7 +332,8 @@ class Backups:
         if journal.is_file() and not (folder / "committed").exists():
             entries = json.loads(journal.read_text(encoding="utf-8"))
             for name, existed in entries.items():
-                target = self.safe_target(name)
+                # Roll back unfinished journals written by the older full-backup implementation too.
+                target = self.safe_target(name, recovery=True)
                 original = folder / "original" / name
                 if original.is_file():
                     target.unlink(missing_ok=True)
@@ -453,8 +350,6 @@ class Backups:
             incoming = folder / "incoming"
             incoming.mkdir()
             files = self.validate(archive, incoming, progress)
-            with closing(sqlite3.connect(incoming / "auth.sqlite3")) as db:
-                scrub(db)
             with closing(sqlite3.connect(incoming / "charts.sqlite3")) as db, db:
                 db.execute("UPDATE import_items SET state = 'pending' WHERE state = 'running'")
                 db.execute("UPDATE import_jobs SET state = 'paused' WHERE state != 'completed'")

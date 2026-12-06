@@ -357,7 +357,12 @@ or restore a listed backup. Archives are saved under **`DATA_PATH/backup/`** (in
 `HITRADAR_DATA_DIR/backup/`) as `hitradar-YYYYMMDDTHHMMSSffffffZ.zip`, with a UTC timestamp.
 Uploads receive a new timestamped HitRadar filename; uploading validates and stores the archive, but does not restore it.
 
-The progress card remains available on every owner page. Transfers show actual bytes and MiB; server work shows
+On the backup settings page, progress is integrated below the backup actions and archive list, inside the same panel,
+not above the page. Retry, dismiss and save controls remain usable while backup actions are disabled.
+The upload area matches chart import: choose one ZIP or drag and drop it onto the area.
+Multiple files, non-ZIP files and oversized files show localized errors without starting an upload.
+Each archive has adjacent Download and Restore buttons with filename-specific accessible labels.
+Progress remains available on other owner pages after navigation. Transfers show actual bytes and MiB; server work shows
 its phase (waiting, checking, creating the safety backup, replacing) and completed/total files. Unknown totals use
 an indeterminate bar, not an estimated percentage. Uploads and downloads use chunks of at most **4 MiB**.
 The chosen upload file and received download chunks are kept in IndexedDB, while the current operation is kept in
@@ -373,12 +378,16 @@ storage. The server stores the latest operation in `backup/.operation.json` and 
 neither is included in ZIP backups. Only one server operation runs at a time. Restart recovery rolls back an incomplete
 restore using the existing journal, marks unfinished operations as interrupted and removes the partial upload.
 Graceful shutdown waits for an active disk operation to finish. A failed upload can be stopped from its progress card.
-The operation's random identifier plus the initiating session cookie can read progress even after restore revokes sessions,
+The operation's random identifier plus the initiating session cookie can read progress,
 but cannot authorize other data access. A signed-in owner can also read the latest operation.
 
-The archive contains consistent SQLite snapshots of `auth.sqlite3`, `charts.sqlite3` and, when present, `push.sqlite3`,
-plus local PNG, JPEG, WebP, GIF and AVIF files under the data directory. Profile photos are BLOBs in `auth.sqlite3`;
-cached artist/cover URLs are in `charts.sqlite3`. Images hosted by Deezer/iTunes remain external URLs, not offline copies.
+The format-2 archive contains a consistent SQLite snapshot of **`charts.sqlite3` only**,
+plus local PNG, JPEG, WebP, GIF and AVIF files under the data directory.
+`auth.sqlite3` and `push.sqlite3` are neither exported nor replaced. Accounts, passkeys, password hashes,
+MFA secrets, provider settings, password-login policy, profile photos, account-scoped saved analyses/statistics,
+invitations, sessions, OAuth grants and push subscriptions stay in the current installation.
+Saved analyses/statistics are deliberate account-scoped exclusions, not part of the portable chart-data archive.
+Cached artist/cover URLs are in `charts.sqlite3`. Images hosted by Deezer/iTunes remain external URLs, not offline copies.
 Hidden paths, backup folders, SQLite sidecars, process locks and `.env` are excluded.
 The manifest records the HitRadar format/application version and each file's size and SHA-256 checksum.
 These checks detect damage, not provenance: only upload archives from a trusted source.
@@ -389,25 +398,24 @@ timeouts for upload and backup/restore. Other upload limits are unchanged. Reser
 expanded incoming databases and a complete automatic safety backup. Archives are not automatically deleted.
 They are not encrypted: protect the data directory and copy downloads to protected off-host storage.
 Back up deployment configuration and `auth.key` separately; this feature does not include `.env`, `auth.key`,
-environment OIDC secrets or VAPID/private passkey keys. Saved OIDC client secrets are included only as encrypted
-configuration, and restoring them requires the matching separately preserved key.
+environment OIDC secrets or VAPID/private passkey keys. Saved OIDC configuration is also excluded.
 The chunked UI uses `PUT /api/backups/operations/<id>/upload`, with at most **4 MiB per request**;
 the proxy must pass `Upload-Offset`, `Range`, `Content-Range` and `Content-Length` unchanged. The legacy whole-ZIP
 upload remains supported. No Compose or `.env` changes are needed.
 
 Restore requires owner access, the configured origin and an explicit browser confirmation. It validates all paths,
 checksums, SQLite integrity and schema compatibility before replacing anything. Backups from a newer application
-version or a different database schema are rejected; an owner with a usable sign-in method is required.
-Stored MFA secrets must decrypt using the installation's authentication key before replacement.
-HitRadar creates another timestamped ZIP of the current state before restoration.
+version or a different database schema are rejected. Old format-1 ZIPs containing accounts are also rejected;
+create a fresh data-only ZIP after updating. Authentication files cannot be injected into a format-2 archive.
+HitRadar creates another timestamped data-only ZIP of the current state before restoration.
 Requests and the import worker drain before replacement; new data requests temporarily return `503` with
 `Retry-After: 5`, while `/healthz`, static assets and operation progress remain available. The initiating owner's
 page navigation shows the progress screen during maintenance instead of a raw error. Imports already processing finish first.
 Restored incomplete batches are paused and can be resumed explicitly.
 
-After restoration, all web sessions, pending invitations/challenges and OAuth grants/tokens are cleared.
-Sign in again with a method present in the restored backup, **on the same hostname**;
-authenticator private keys are not part of the backup. Reconnect assistants after signing in.
+After restoration, existing users and all their sign-in methods continue working. Web sessions,
+pending invitations/challenges, credential revisions and OAuth grants/tokens remain unchanged.
+Users or passkeys created after the backup are preserved too; no sign-in or assistant reconnection is required.
 The app need not restart. Replacement failures roll back the original files; an interrupted replacement journal
 is recovered on the next startup, before any database is opened. The automatic safety ZIP remains available in `backup/`.
 Run only one application process per data directory; the process lock also protects startup recovery.

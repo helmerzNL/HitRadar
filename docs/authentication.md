@@ -56,7 +56,7 @@ Disabling retains credentials, invalidates all pending method enrollments/OIDC f
 and rejects password sign-in (including concurrent/in-flight requests at commit).
 It does not sign out existing browser sessions. Password + TOTP **reauthentication
 inside an existing session** remains available, including re-enabling login.
-Changes persist across restarts and backups; editing the environment default does
+Changes persist across restarts and data restores; editing the environment default does
 not override them. Keep a passkey: if OIDC subsequently goes offline and there is
 no usable session or passkey, operator intervention in the saved configuration is
 needed. A setup code cannot take over an existing owner.
@@ -163,16 +163,19 @@ deployment environment; on Windows apply equivalent private directory ACLs.
 Never rotate/delete this key without a deliberate credential migration.
 Existing secrets that cannot be decrypted fail startup explicitly.
 
-Application ZIP/pre-update backups retain password hashes, encrypted MFA secrets,
-external identities, credential revisions, saved provider configuration and password-login policy.
-They exclude `auth.key`, environment secrets, browser sessions, pending flows,
-attempt counters and MCP grants/tokens. Back up the key/configuration **separately**.
-Restore validates MFA and saved-provider decryption before replacing data; a wrong/missing key is rejected.
-An OIDC-only owner's restore checks the provider in the backup, not an unrelated
-current provider. ZIP archives contain encrypted saved client secrets, never cleartext;
-preserve `auth.key` separately to keep them usable.
-After restore sign in using a method present in the restored accounts. Old-schema ZIP
-restores remain subject to the application's existing exact-schema compatibility rule.
+Application ZIP backups include chart data and local images only. They never include or restore
+`auth.sqlite3`, `push.sqlite3`, accounts, password hashes, MFA secrets, passkeys, external identities,
+credential revisions, saved provider configuration or password-login policy.
+Data restores leave current users, sessions, pending flows and MCP grants/tokens untouched,
+including credentials created after the backup. No new sign-in is required.
+Old format-1 authentication-bearing ZIPs are rejected; create a fresh data backup after updating.
+Chart-schema compatibility checks still apply.
+
+Separate host pre-update SQLite backups retain accounts and encrypted authentication configuration
+for deployment rollback; these are not portable application ZIPs. They omit transient sessions and flows.
+Protect these backups and preserve the matching `auth.key` and deployment configuration **separately**.
+Manual host rollback replaces authentication data and has different access-recovery requirements;
+see [pre-update SQLite backups](operations.md#pre-update-sqlite-backups).
 
 Password/MFA and OIDC credential changes and password-login policy changes update an
 account security revision in the same transaction. Existing MCP OAuth authorization

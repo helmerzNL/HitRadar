@@ -22,7 +22,7 @@ from joserfc.jwk import RSAKey
 import app
 import auth
 from auth_methods import PASSWORDS, BoundedOAuth, MethodError, totp_qr_data_uri
-from backups import BackupProblem, Backups
+from backups import Backups
 from oauth import OAuth
 
 ORIGIN = "https://hitradar.example"
@@ -710,7 +710,7 @@ def test_client_replacement_protects_every_oidc_member_with_disabled_password(
 
 
 @pytest.mark.parametrize("valid_fallback", [True, False])
-def test_restore_without_saved_provider_uses_immediate_validated_environment_fallback(
+def test_data_restore_preserves_saved_provider_and_oidc_session(
     store, signing_key, monkeypatch, valid_fallback
 ):
     store.clock[0] = 1_800_000_000  # ZIP timestamps must be within the DOS date range.
@@ -728,7 +728,6 @@ def test_restore_without_saved_provider_uses_immediate_validated_environment_fal
     state, browser = bootstrap_oidc(store)
     token, _, _ = store.oidc_finish(state, browser, "code", None)
     backup = Backups(Path(store.path).parent, app.VERSION)
-    backup.auth = store
     snapshot = backup.create()  # OIDC-only owner, no saved provider snapshot.
     saved = {"ISSUER": ISSUER, "CLIENT_ID": "saved-client", "CLIENT_SECRET": "synthetic-saved-secret"}
     with closing(store.connect()) as db, db:
@@ -742,17 +741,10 @@ def test_restore_without_saved_provider_uses_immediate_validated_environment_fal
     restarted.initialize()  # Saved complete snapshot must mask even an invalid fallback.
     restarted.clock = store.clock
     assert restarted.oidc == saved
-    backup.auth = restarted
-    mock_provider(monkeypatch, restarted, signing_key)
-    if not valid_fallback:
-        with pytest.raises(BackupProblem, match="owner"):
-            backup.restore(snapshot["name"])
-        assert restarted.oidc == saved
-        return
+    mock_provider(monkeypatch, restarted, signing_key, extra={"aud": saved["CLIENT_ID"]})
     backup.restore(snapshot["name"])
-    assert not restarted.session_valid(token)
-    assert restarted.oidc["CLIENT_ID"] == "hitradar"
-    assert restarted.oidc["CLIENT_SECRET"] == ""
+    assert restarted.session_valid(token)
+    assert restarted.oidc == saved
     state, browser, _ = begin_oidc(restarted, "login", None)
     new_token, _, _ = restarted.oidc_finish(state, browser, "code", None)
     assert restarted.account_for_token(new_token)["owner"]
