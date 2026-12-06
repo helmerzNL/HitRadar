@@ -691,6 +691,7 @@ def test_login_javascript_returns_only_to_local_consent():
     source = source.replace(
         source.splitlines()[0], "const ceremony = async () => {}; const supported = () => true;"
     )
+    source = source.replace(source.splitlines()[1], "const inviteCode = null;")
     harness = """
 const vm = require("node:vm");
 async function check(next, expected) {

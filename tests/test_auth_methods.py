@@ -1,0 +1,829 @@
+import asyncio
+import base64
+import hashlib
+import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from http.cookies import SimpleCookie
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
+
+import pyotp
+import pytest
+import requests
+from authlib.common.errors import AuthlibBaseError
+from cryptography.fernet import Fernet
+from joserfc import jwt
+from joserfc.errors import JoseError
+from joserfc.jwk import RSAKey
+
+import app
+import auth
+from auth_methods import PASSWORDS, BoundedOAuth, MethodError
+from oauth import OAuth
+
+ORIGIN = "https://hitradar.example"
+ISSUER = "https://identity.example"
+SETUP = "test-only-owner-setup-" * 3
+PASSWORD = "test-only-passphrase-with-entropy"
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    clock = [1_000_000]
+    monkeypatch.setattr("auth_methods.time.time", lambda: clock[0])
+    monkeypatch.setattr(pyotp.TOTP, "now", lambda self: self.at(clock[0]))
+    monkeypatch.delenv("HITRADAR_AUTH_KEY", raising=False)
+    monkeypatch.delenv("HITRADAR_PASSWORD_ENABLED", raising=False)
+    monkeypatch.setenv("HITRADAR_OIDC_ENABLED", "true")
+    monkeypatch.setenv("HITRADAR_OIDC_ISSUER", ISSUER)
+    monkeypatch.setenv("HITRADAR_OIDC_CLIENT_ID", "hitradar")
+    instance = auth.Auth(tmp_path / "auth.sqlite3", ORIGIN, "hitradar.example", SETUP)
+    instance.initialize()
+    instance.clock = clock
+    return instance
+
+
+def enroll(store, *, phase="setup", code=SETUP, username="owner-user", token=None):
+    state, browser, secret, _ = store.password_begin(
+        {"phase": phase, "code": code, "username": username, "password": PASSWORD}, token
+    )
+    session = store.password_finish(state, browser, pyotp.TOTP(secret).now(), token)
+    return session, secret
+
+
+def credentials(store, secret):
+    store.clock[0] += 30
+    return {"username": "owner-user", "password": PASSWORD, "otp": pyotp.TOTP(secret).now()}
+
+
+def fresh(store, token):
+    with closing(store.connect()) as db, db:
+        db.execute("UPDATE sessions SET step_up_until=?", (store.clock[0] + 120,))
+
+
+def metadata():
+    return {
+        "issuer": ISSUER,
+        "authorization_endpoint": ISSUER + "/authorize",
+        "token_endpoint": ISSUER + "/token",
+        "jwks_uri": ISSUER + "/jwks",
+        "code_challenge_methods_supported": ["S256"],
+        "response_types_supported": ["code"],
+        "id_token_signing_alg_values_supported": ["RS256"],
+    }
+
+
+@pytest.fixture
+def signing_key():
+    return RSAKey.generate_key(2048, parameters={"kid": "test-key"})
+
+
+def claims(store, **extra):
+    return {
+        "iss": ISSUER,
+        "sub": "subject",
+        "aud": "hitradar",
+        "nonce": "nonce",
+        "iat": store.clock[0],
+        "exp": store.clock[0] + 300,
+        **extra,
+    }
+
+
+def verify(store, key, body, **extra):
+    return store.verify_id_token(
+        jwt.encode({"alg": "RS256", "kid": "test-key"}, body, key),
+        {"keys": [key.as_dict(private=False)]},
+        "nonce",
+        extra.get("access_token", "access-token"),
+    )
+
+
+def test_password_requires_verified_mfa_and_encrypts_secrets(store):
+    state, browser, secret, uri = store.password_begin(
+        {"phase": "setup", "code": SETUP, "username": "owner-user", "password": PASSWORD}, None
+    )
+    assert uri.startswith("otpauth://totp/HitRadar:")
+    assert not store.owner()
+    with pytest.raises(MethodError):
+        store.password_login({"username": "owner-user", "password": PASSWORD, "otp": "000000"})
+    token = store.password_finish(state, browser, pyotp.TOTP(secret).now(), None)
+    assert store.account_for_token(token)["owner"]
+    with closing(store.connect()) as db:
+        persisted = "\n".join(db.iterdump())
+        password_hash = db.execute("SELECT password_hash FROM password_credentials").fetchone()[0]
+    assert PASSWORD not in persisted and secret not in persisted
+    assert password_hash.startswith("$argon2id$")
+    assert PASSWORDS.verify(password_hash, PASSWORD)
+    assert not store.settings("owner")["keys"]
+    with pytest.raises(MethodError):
+        store.password_login(
+            {"username": "owner-user", "password": PASSWORD, "otp": pyotp.TOTP(secret).now()}
+        )
+    payload = credentials(store, secret)
+    token2 = store.password_login(payload)
+    assert token2 != token and store.session_valid(token2)
+    with pytest.raises(MethodError):
+        store.password_login(payload)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"password": "wrong"},
+        {"otp": "wrong"},
+        {"otp": 123456},
+        {"username": "unknown-user"},
+        {"username": []},
+        {"password": "x" * 257},
+    ],
+)
+def test_password_rejects_invalid_credentials_without_session(store, change):
+    _, secret = enroll(store)
+    payload = {**credentials(store, secret), **change}
+    with pytest.raises(MethodError):
+        store.password_login(payload)
+
+
+def test_totp_replay_is_atomic_across_workers(store):
+    _, secret = enroll(store)
+    payload = credentials(store, secret)
+
+    def login():
+        try:
+            return store.password_login(payload)
+        except MethodError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: login(), range(2)))
+    assert sum(result is not None for result in results) == 1
+
+
+def test_enrollment_consumption_browser_binding_and_expiry(store):
+    payload = {"phase": "setup", "code": SETUP, "username": "owner-user", "password": PASSWORD}
+    state, browser, secret, _ = store.password_begin(payload, None)
+    with pytest.raises(MethodError):
+        store.password_finish(state, "wrong-browser", pyotp.TOTP(secret).now(), None)
+    assert not store.owner()
+    with pytest.raises(MethodError):
+        store.password_finish(state, browser, "wrong", None)
+    with pytest.raises(MethodError):
+        store.password_finish(state, browser, pyotp.TOTP(secret).now(), None)
+    state, browser, secret, _ = store.password_begin(payload, None)
+    store.clock[0] += 300
+    with pytest.raises(MethodError):
+        store.password_finish(state, browser, pyotp.TOTP(secret).now(), None)
+    assert not store.owner()
+
+
+def test_invitation_and_owner_setup_policy(store):
+    _, secret = enroll(store)
+    with pytest.raises(MethodError):
+        enroll(store)
+    with pytest.raises(MethodError):
+        enroll(store, phase="invite", code="a" * 43, username="member-user")
+    code = store.invite("Member").split("#invite=")[1]
+    member, _ = enroll(store, phase="invite", code=code, username="member-user")
+    assert not store.account_for_token(member)["owner"]
+    assert store.settings("owner")["invites"] == []
+    with pytest.raises(MethodError):
+        enroll(store, phase="invite", code=code, username="second-user")
+    assert secret
+
+
+def test_password_step_up_without_passkeys_rotates_sessions_on_replacement(store):
+    token, secret = enroll(store)
+    with pytest.raises(MethodError):
+        enroll(store, phase="manage", token=token)
+    assert store.password_login(credentials(store, secret), token, authorize=True) == token
+    state, browser, new_secret, _ = store.password_begin(
+        {"phase": "manage", "username": "owner-new", "password": PASSWORD}, token
+    )
+    with pytest.raises(MethodError):
+        store.password_begin({"phase": "manage", "username": "owner-new", "password": PASSWORD}, token)
+    new_token = store.password_finish(state, browser, pyotp.TOTP(new_secret).now(), token)
+    assert not store.session_valid(token) and store.session_valid(new_token)
+    fresh(store, new_token)
+    with pytest.raises(MethodError):
+        store.remove_method("password", new_token)
+    with closing(store.connect()) as db, db:
+        db.execute("INSERT INTO passkeys VALUES (?, 'owner', ?, 0, 'Recovery')", (b"key", b"public"))
+    store.remove_method("password", new_token)
+    assert not store.settings("owner")["password"]
+
+
+def test_password_enrollment_cannot_finish_after_logout_or_session_switch(store):
+    token, secret = enroll(store)
+    store.password_login(credentials(store, secret), token, authorize=True)
+    state, browser, new_secret, _ = store.password_begin(
+        {"phase": "manage", "username": "owner-new", "password": PASSWORD}, token
+    )
+    store.revoke(token)
+    with pytest.raises(MethodError):
+        store.password_finish(state, browser, pyotp.TOTP(new_secret).now(), token)
+    assert store.settings("owner")["username"] == "owner-user"
+
+
+def test_removing_credentials_invalidates_pending_enrollment_and_link(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    token, _ = enroll(store)
+    add_recovery_key(store)
+    fresh(store, token)
+    state, browser, pending_secret, _ = store.password_begin(
+        {"phase": "manage", "username": "new-password", "password": PASSWORD}, token
+    )
+    fresh(store, token)
+    oidc_state, oidc_browser, _ = begin_oidc(store, "link", token)
+    fresh(store, token)
+    store.remove_method("password", token)
+    with pytest.raises(MethodError):
+        store.password_finish(state, browser, pyotp.TOTP(pending_secret).now(), token)
+    with pytest.raises(MethodError):
+        store.oidc_finish(oidc_state, oidc_browser, "code", token)
+    assert not store.settings("owner")["password"] and not store.settings("owner")["oidc_linked"]
+
+
+def test_password_can_add_passkey_using_existing_step_up(store, monkeypatch):
+    token, secret = enroll(store)
+    assert store.issue("add", None, "Recovery", token)[0] == 403
+    store.password_login(credentials(store, secret), token, authorize=True)
+    status, issued = store.issue("add", None, "Recovery", token)
+    assert status == 200
+    monkeypatch.setattr(
+        auth,
+        "verify_registration_response",
+        lambda **_: SimpleNamespace(credential_id=b"recovery", credential_public_key=b"public", sign_count=0),
+    )
+    assert store.finish("add", issued["ticket"], {}, token) == token
+    assert store.settings("owner")["keys"] == ["Recovery"]
+
+
+def test_oidc_signature_and_claims_with_real_library(store, signing_key):
+    assert verify(store, signing_key, claims(store)) == "subject"
+    access = "access-token"
+    at_hash = base64.urlsafe_b64encode(hashlib.sha256(access.encode()).digest()[:16]).rstrip(b"=").decode()
+    assert verify(store, signing_key, claims(store, at_hash=at_hash), access_token=access) == "subject"
+    assert verify(store, signing_key, claims(store, aud=["hitradar", "other"], azp="hitradar")) == "subject"
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"iss": "https://attacker.example"},
+        {"iss": ISSUER + "/"},
+        {"aud": "other"},
+        {"aud": ["other", "third"], "azp": "hitradar"},
+        {"aud": ["hitradar", "other"]},
+        {"azp": "other"},
+        {"nonce": "wrong"},
+        {"sub": ""},
+        {"sub": 3},
+        {"exp": 999_900},
+        {"iat": 1_000_100},
+        {"nbf": 1_000_100},
+        {"at_hash": "wrong"},
+        {"exp": True},
+        {"iat": "1000000"},
+        {"nbf": "1000000"},
+    ],
+)
+def test_oidc_rejects_invalid_claims(store, signing_key, changed):
+    with pytest.raises((MethodError, JoseError, AuthlibBaseError)):
+        verify(store, signing_key, claims(store, **changed))
+
+
+@pytest.mark.parametrize("missing", ["iss", "sub", "aud", "exp", "iat", "nonce"])
+def test_oidc_requires_essential_claims(store, signing_key, missing):
+    body = claims(store)
+    body.pop(missing)
+    with pytest.raises((MethodError, JoseError, AuthlibBaseError)):
+        verify(store, signing_key, body)
+
+
+def test_oidc_rejects_wrong_signature_and_symmetric_algorithms(store, signing_key):
+    other = RSAKey.generate_key(2048, parameters={"kid": "test-key"})
+    encoded = jwt.encode({"alg": "RS256", "kid": "test-key"}, claims(store), other)
+    with pytest.raises((MethodError, JoseError, AuthlibBaseError)):
+        store.verify_id_token(encoded, {"keys": [signing_key.as_dict(private=False)]}, "nonce", "access")
+    from joserfc.jwk import OctKey
+
+    encoded = jwt.encode({"alg": "HS256"}, claims(store), OctKey.generate_key(256))
+    with pytest.raises((MethodError, JoseError, AuthlibBaseError)):
+        store.verify_id_token(encoded, {"keys": [signing_key.as_dict(private=False)]}, "nonce", "access")
+
+
+def mock_provider(monkeypatch, store, signing_key, subject="subject"):
+    recorded = []
+
+    def send(self, prepared, **kwargs):
+        recorded.append(prepared)
+        response = requests.Response()
+        response.status_code = 200
+        response.url = prepared.url
+        if prepared.url.endswith("openid-configuration"):
+            body = metadata()
+        elif prepared.url.endswith("/jwks"):
+            assert "Authorization" not in prepared.headers
+            body = {"keys": [signing_key.as_dict(private=False)]}
+        else:
+            posted = parse_qs(prepared.body)
+            assert posted["grant_type"] == ["authorization_code"]
+            assert posted["redirect_uri"] == [ORIGIN + "/api/auth/oidc/callback"]
+            assert len(posted["code_verifier"][0]) >= 43
+            body = {
+                "access_token": "access-token",
+                "token_type": "Bearer",
+                "id_token": jwt.encode(
+                    {"alg": "RS256", "kid": "test-key"},
+                    claims(store, nonce=store.test_nonce, sub=subject, email="same@example.invalid"),
+                    signing_key,
+                ),
+            }
+        response._content = json.dumps(body).encode()
+        return response
+
+    monkeypatch.setattr(BoundedOAuth, "send", send)
+    return recorded
+
+
+def begin_oidc(store, phase, token, next_path=None):
+    state, browser, url = store.oidc_begin(phase, token, next_path)
+    query = parse_qs(urlsplit(url).query)
+    store.test_nonce = query["nonce"][0]
+    assert query["state"] == [state]
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["response_type"] == ["code"]
+    assert query["scope"] == ["openid"]
+    return state, browser, url
+
+
+def test_oidc_link_login_email_does_not_register_and_replay(store, signing_key, monkeypatch):
+    requests_seen = mock_provider(monkeypatch, store, signing_key)
+    state, browser, _ = begin_oidc(store, "login", None)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", None)
+    assert not store.owner()
+    token, secret = enroll(store)
+    with pytest.raises(MethodError):
+        store.oidc_begin("link", token)
+    store.password_login(credentials(store, secret), token, authorize=True)
+    state, browser, _ = begin_oidc(store, "link", token)
+    result = store.oidc_finish(state, browser, "code", token)
+    assert result[:2] == (token, True)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", token)
+    state, browser, _ = begin_oidc(store, "login", None, "/oauth/authorize?client_id=assistant")
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, "other-browser", "code", None)
+    new_token, linked, next_path = store.oidc_finish(state, browser, "code", None)
+    assert not linked and new_token != token
+    assert next_path == "/oauth/authorize?client_id=assistant"
+    assert store.account_for_token(new_token)["owner"]
+    assert any(r.url.endswith("/token") for r in requests_seen)
+    with closing(store.connect()) as db:
+        dump = "\n".join(db.iterdump())
+    assert "access-token" not in dump and "same@example.invalid" not in dump
+    fresh(store, new_token)
+    store.remove_method("oidc", new_token)
+    state, browser, _ = begin_oidc(store, "login", None)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", None)
+
+
+def test_oidc_link_requires_same_live_session_at_callback(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    token, secret = enroll(store)
+    store.password_login(credentials(store, secret), token, authorize=True)
+    state, browser, _ = begin_oidc(store, "link", token)
+    store.revoke(token)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", token)
+    assert not store.settings("owner")["oidc_linked"]
+
+
+def test_oidc_duplicate_identity_cannot_take_over_an_account(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    token, _ = enroll(store)
+    fresh(store, token)
+    state, browser, _ = begin_oidc(store, "link", token)
+    store.oidc_finish(state, browser, "code", token)
+    code = store.invite("Member").split("#invite=")[1]
+    member, _ = enroll(store, phase="invite", code=code, username="member-user")
+    fresh(store, member)
+    state, browser, _ = begin_oidc(store, "link", member)
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", member)
+    assert not store.settings(store.account_for_token(member)["id"])["oidc_linked"]
+
+
+def test_oidc_callback_replay_is_atomic_and_expired_flows_fail(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    token, _ = enroll(store)
+    fresh(store, token)
+    state, browser, _ = begin_oidc(store, "link", token)
+
+    def complete():
+        try:
+            return store.oidc_finish(state, browser, "code", token)
+        except MethodError:
+            return None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sum(value is not None for value in pool.map(lambda _: complete(), range(2))) == 1
+    state, browser, _ = begin_oidc(store, "login", None)
+    store.clock[0] += 300
+    with pytest.raises(MethodError):
+        store.oidc_finish(state, browser, "code", None)
+
+
+def test_real_method_mutations_revoke_mcp_grants(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    token, _ = enroll(store)
+    oauth = OAuth(store)
+    oauth.initialize()
+    client = oauth.register({"redirect_uris": ["https://assistant.example/callback"]})
+
+    def grant():
+        verifier = "v" * 43
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+        params = oauth.authorization(
+            {
+                "client_id": client["client_id"],
+                "redirect_uri": client["redirect_uris"][0],
+                "response_type": "code",
+                "code_challenge_method": "S256",
+                "code_challenge": challenge,
+            }
+        )
+        return oauth.exchange(
+            {
+                "grant_type": "authorization_code",
+                "client_id": params["client_id"],
+                "redirect_uri": params["redirect_uri"],
+                "code": oauth.issue(params, "owner"),
+                "code_verifier": verifier,
+            }
+        )
+
+    tokens = grant()
+    assert oauth.verify(tokens["access_token"])
+    fresh(store, token)
+    token, _ = enroll(store, phase="manage", token=token)
+    assert oauth.verify(tokens["access_token"]) is None
+    tokens = grant()
+    fresh(store, token)
+    state, browser, _ = begin_oidc(store, "link", token)
+    store.oidc_finish(state, browser, "code", token)
+    assert oauth.verify(tokens["access_token"]) is None
+    tokens = grant()
+    fresh(store, token)
+    store.remove_method("oidc", token)
+    assert oauth.verify(tokens["access_token"]) is None
+    add_recovery_key(store)
+    tokens = grant()
+    fresh(store, token)
+    store.remove_method("password", token)
+    assert oauth.verify(tokens["access_token"]) is None
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "https://evil.example/oauth/authorize?x=1",
+        "//evil.example/oauth/authorize?x=1",
+        "/other?x=1",
+        "/oauth/authorize?x=1#fragment",
+        "/oauth/authorize?\ninvalid",
+    ],
+)
+def test_oidc_rejects_external_return_paths(store, value):
+    assert store.return_path(value) == "/"
+
+
+def test_restart_clears_flows_and_wrong_encryption_key_fails_explicitly(store, monkeypatch):
+    token, _ = enroll(store)
+    store.flow({"kind": "oidc"})
+    store.initialize()
+    assert store.session_valid(token)
+    with closing(store.connect()) as db:
+        assert db.execute("SELECT COUNT(*) FROM method_flows").fetchone()[0] == 0
+    monkeypatch.setenv("HITRADAR_AUTH_KEY", Fernet.generate_key().decode())
+    with pytest.raises(RuntimeError, match="cannot decrypt"):
+        store.initialize()
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"HITRADAR_OIDC_ENABLED": "yes"},
+        {"HITRADAR_OIDC_ISSUER": ""},
+        {"HITRADAR_OIDC_CLIENT_ID": ""},
+        {"HITRADAR_OIDC_ISSUER": "http://identity.example"},
+        {"HITRADAR_OIDC_ISSUER": "http://localhost:8181"},
+        {"HITRADAR_OIDC_ISSUER": "https://identity.example:invalid"},
+        {"HITRADAR_OIDC_CLIENT_ID": "   "},
+        {"HITRADAR_OIDC_ISSUER": "https://user:password@identity.example"},
+        {"HITRADAR_AUTH_KEY": "invalid"},
+        {"HITRADAR_PASSWORD_ENABLED": "yes"},
+    ],
+)
+def test_invalid_configuration_fails_explicitly(store, monkeypatch, values):
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    with pytest.raises(RuntimeError):
+        store.initialize()
+
+
+def test_optional_disabling_keeps_existing_passkeys_and_credentials(store, monkeypatch):
+    token, secret = enroll(store)
+    monkeypatch.setenv("HITRADAR_PASSWORD_ENABLED", "false")
+    monkeypatch.setenv("HITRADAR_OIDC_ENABLED", "false")
+    store.initialize()
+    assert store.session_valid(token)
+    assert store.oidc is None
+    # The environment supplies only the first-run default; saved owner settings persist.
+    assert store.password_enabled
+    add_recovery_key(store)
+    fresh(store, token)
+    store.set_password_enabled(False, token)
+    with pytest.raises(MethodError):
+        store.password_login(credentials(store, secret))
+
+
+def add_recovery_key(store, account_id="owner"):
+    with closing(store.connect()) as db, db:
+        db.execute(
+            "INSERT INTO passkeys VALUES (?, ?, ?, 0, 'Recovery')",
+            (account_id.encode(), account_id, b"public"),
+        )
+
+
+def test_owner_password_toggle_persists_and_invalidates_pending_enrollments(store):
+    token, secret = enroll(store)
+    add_recovery_key(store)
+    code = store.invite("Member").split("#invite=")[1]
+    state, browser, pending_secret, _ = store.password_begin(
+        {"phase": "invite", "code": code, "username": "member-user", "password": PASSWORD}, None
+    )
+    with pytest.raises(MethodError):
+        store.set_password_enabled(False, token)
+    store.password_login(credentials(store, secret), token, authorize=True)
+    store.set_password_enabled(False, token)
+    assert not store.password_enabled and store.settings("owner")["password"]
+    with pytest.raises(MethodError):
+        store.password_login(credentials(store, secret))
+    with pytest.raises(MethodError):
+        store.password_finish(state, browser, pyotp.TOTP(pending_secret).now(), None)
+    store.initialize()
+    assert not store.password_enabled
+    # Disabled browser login does not remove password + MFA reauthentication for recovery.
+    store.password_login(credentials(store, secret), token, authorize=True)
+    store.set_password_enabled(True, token)
+    assert store.password_enabled
+    assert store.password_login(credentials(store, secret))
+
+
+def test_owner_toggle_rejects_owner_and_member_lockout(store):
+    token, _ = enroll(store)
+    fresh(store, token)
+    with pytest.raises(MethodError):
+        store.set_password_enabled(False, token)
+    assert store.password_enabled
+    add_recovery_key(store)
+    code = store.invite("Member").split("#invite=")[1]
+    member, _ = enroll(store, phase="invite", code=code, username="member-user")
+    fresh(store, member)
+    with pytest.raises(MethodError):
+        store.set_password_enabled(False, member)
+    fresh(store, token)
+    with pytest.raises(MethodError):
+        store.set_password_enabled(False, token)
+    assert store.password_enabled
+    add_recovery_key(store, store.account_for_token(member)["id"])
+    store.set_password_enabled(False, token)
+    assert not store.password_enabled
+
+
+def test_owner_toggle_requires_linked_valid_oidc_not_only_provider_config(store, signing_key, monkeypatch):
+    mock_provider(monkeypatch, store, signing_key)
+    token, _ = enroll(store)
+    fresh(store, token)
+    with pytest.raises(MethodError):
+        store.set_password_enabled(False, token)
+    state, browser, _ = begin_oidc(store, "link", token)
+    store.oidc_finish(state, browser, "code", token)
+    fresh(store, token)
+    store.set_password_enabled(False, token)
+    fresh(store, token)
+    with pytest.raises(MethodError):
+        store.remove_method("oidc", token)
+    fresh(store, token)
+    store.set_password_enabled(True, token)
+    fresh(store, token)
+    monkeypatch.setattr(
+        store, "provider_metadata", lambda: (_ for _ in ()).throw(requests.ConnectionError("offline"))
+    )
+    with pytest.raises(MethodError):
+        store.set_password_enabled(False, token)
+    assert store.password_enabled
+
+
+def test_bounded_http_rejects_redirects_and_large_responses(monkeypatch):
+    def fake_send(self, prepared, **kwargs):
+        assert kwargs["allow_redirects"] is False
+        assert kwargs["timeout"] == (5, 10)
+        response = requests.Response()
+        response.status_code = 302
+        response.headers["Location"] = "https://evil.example"
+        response._content = b""
+        response._content_consumed = True
+        return response
+
+    monkeypatch.setattr(requests.Session, "send", fake_send)
+    with BoundedOAuth() as client, pytest.raises(MethodError):
+        client.get(ISSUER, withhold_token=True)
+
+    def large_send(self, prepared, **kwargs):
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b"x" * (1024 * 1024 + 1)
+        response._content_consumed = True
+        return response
+
+    monkeypatch.setattr(requests.Session, "send", large_send)
+    with BoundedOAuth() as client, pytest.raises(MethodError):
+        client.get(ISSUER, withhold_token=True)
+
+
+def test_provider_metadata_rejects_issuer_mismatch_and_untrusted_endpoints(store, monkeypatch):
+    def response(self, url, **kwargs):
+        return SimpleNamespace(json=lambda: {**metadata(), "issuer": ISSUER + "/"})
+
+    monkeypatch.setattr(BoundedOAuth, "get", response)
+    with pytest.raises(MethodError):
+        store.provider_metadata()
+    monkeypatch.setattr(
+        BoundedOAuth,
+        "get",
+        lambda *a, **k: SimpleNamespace(json=lambda: {**metadata(), "jwks_uri": "https://evil.example/jwks"}),
+    )
+    with pytest.raises(MethodError):
+        store.provider_metadata()
+    with pytest.raises(MethodError):
+        store.validate_provider_url("https://identity.example/jwks#fragment", ISSUER)
+
+
+def test_locales_are_complete_and_have_usable_strings():
+    root = Path(__file__).resolve().parents[1]
+    locales = json.loads((root / "messages.json").read_text(encoding="utf-8"))
+    copies = json.loads((root / "static/security-messages.json").read_text(encoding="utf-8"))
+    assert copies.keys() == locales.keys()
+    for copy in copies.values():
+        assert copy.keys() == copies["en"].keys()
+        assert all(isinstance(value, str) and value.strip() for value in copy.values())
+
+
+def test_password_http_origin_cookies_limits_and_no_session_before_mfa(tmp_path, monkeypatch):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("HITRADAR_ORIGIN", ORIGIN)
+    monkeypatch.setenv("HITRADAR_SETUP_CODE", SETUP)
+    monkeypatch.setenv("HITRADAR_OIDC_ENABLED", "false")
+    clock = [1_000_000]
+    monkeypatch.setattr("auth_methods.time.time", lambda: clock[0])
+    monkeypatch.setattr(pyotp.TOTP, "now", lambda self: self.at(clock[0]))
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        try:
+            client = instance.test_client()
+            headers = {"Origin": ORIGIN}
+            body = {"phase": "setup", "code": SETUP, "username": "owner-user", "password": PASSWORD}
+            assert (await client.post("/api/auth/password/begin", json=body)).status_code == 403
+            assert (
+                await client.post(
+                    "/api/auth/password/begin", json=body, headers={"Origin": "https://evil.example"}
+                )
+            ).status_code == 403
+            started = await client.post("/api/auth/password/begin", json=body, headers=headers)
+            assert started.status_code == 200
+            assert started.headers["Cache-Control"] == "no-store"
+            assert "Secure" in started.headers["Set-Cookie"] and "HttpOnly" in started.headers["Set-Cookie"]
+            pending = await started.get_json()
+            assert (await client.get("/api/auth/settings")).status_code == 401
+            finished = await client.post(
+                "/api/auth/password/finish",
+                json={"state": pending["state"], "otp": pyotp.TOTP(pending["secret"]).now()},
+                headers=headers,
+            )
+            assert finished.status_code == 200
+            assert "SameSite=Strict" in finished.headers["Set-Cookie"]
+            assert (await client.get("/api/auth/settings")).status_code == 200
+            for _ in range(20):
+                assert (
+                    await client.post(
+                        "/api/auth/password/login",
+                        headers=headers,
+                        json={"username": "owner-user", "password": "bad"},
+                    )
+                ).status_code in {401, 429}
+            assert (
+                await client.post(
+                    "/api/auth/password/login",
+                    headers=headers,
+                    json={"username": "owner-user", "password": "bad"},
+                )
+            ).status_code == 429
+        finally:
+            await instance.shutdown()
+
+    asyncio.run(check())
+
+
+def test_password_toggle_http_owner_stepup_and_origin(tmp_path, monkeypatch):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("HITRADAR_ORIGIN", ORIGIN)
+    monkeypatch.setenv("HITRADAR_SETUP_CODE", SETUP)
+    monkeypatch.setenv("HITRADAR_OIDC_ENABLED", "false")
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        try:
+            store = auth.Auth(tmp_path / "auth.sqlite3", ORIGIN, "hitradar.example", SETUP)
+            store.initialize()
+            token, _ = enroll(store)
+            add_recovery_key(store)
+            code = store.invite("Member").split("#invite=")[1]
+            member, _ = enroll(store, phase="invite", code=code, username="member-user")
+            client = instance.test_client(use_cookies=False)
+            path = "/api/auth/methods/password-enabled"
+            headers = {"Cookie": f"__Host-hitradar={token}", "Origin": ORIGIN}
+            assert (await client.post(path, json={"enabled": False})).status_code == 403
+            assert (
+                await client.post(path, json={"enabled": False}, headers={"Origin": ORIGIN})
+            ).status_code == 401
+            assert (
+                await client.post(
+                    path,
+                    json={"enabled": False},
+                    headers={"Cookie": f"__Host-hitradar={member}", "Origin": ORIGIN},
+                )
+            ).status_code == 403
+            assert (await client.post(path, json={"enabled": False}, headers=headers)).status_code == 409
+            add_recovery_key(store, store.account_for_token(member)["id"])
+            with closing(store.connect()) as db, db:
+                db.execute("UPDATE sessions SET step_up_until=?", (__import__("time").time() + 120,))
+            assert (await client.post(path, json={"enabled": False}, headers=headers)).status_code == 200
+            assert not store.password_enabled
+            assert (await client.post(path, json={"enabled": True}, headers=headers)).status_code == 409
+        finally:
+            await instance.shutdown()
+
+    asyncio.run(check())
+
+
+def test_oidc_http_binding_origin_and_strict_session_preserved(store, signing_key, monkeypatch):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(Path(store.path).parent))
+    monkeypatch.setenv("HITRADAR_ORIGIN", ORIGIN)
+    monkeypatch.setenv("HITRADAR_SETUP_CODE", SETUP)
+    mock_provider(monkeypatch, store, signing_key)
+
+    async def check():
+        instance = app.create_app()
+        await instance.startup()
+        try:
+            token, _ = enroll(store)
+            fresh(store, token)
+            client = instance.test_client(use_cookies=False)
+            headers = {"Origin": ORIGIN, "Cookie": f"__Host-hitradar={token}"}
+            response = await client.post("/api/auth/oidc/start", headers=headers, json={"phase": "link"})
+            assert response.status_code == 200
+            cookie = SimpleCookie()
+            cookie.load(response.headers["Set-Cookie"])
+            flow_name = next(iter(cookie))
+            assert cookie[flow_name]["samesite"] == "Lax"
+            query = parse_qs(urlsplit((await response.get_json())["url"]).query)
+            store.test_nonce = query["nonce"][0]
+            body = {"state": query["state"][0], "code": "synthetic-provider-code"}
+            callback = await client.get("/api/auth/oidc/callback?code=synthetic-provider-code")
+            assert callback.headers["Cache-Control"] == "no-store"
+            assert callback.headers["Referrer-Policy"] == "no-referrer"
+            assert "synthetic-provider-code" not in await callback.get_data(as_text=True)
+            assert (await client.post("/api/auth/oidc/finish", json=body)).status_code == 403
+            linked = await client.post(
+                "/api/auth/oidc/finish",
+                json=body,
+                headers={**headers, "Cookie": headers["Cookie"] + f"; {flow_name}={cookie[flow_name].value}"},
+            )
+            assert linked.status_code == 200
+            assert (await linked.get_json())["linked"]
+            assert "__Host-hitradar=" not in linked.headers.get("Set-Cookie", "")
+            assert (await client.post("/api/auth/oidc/finish", json=body, headers=headers)).status_code == 401
+        finally:
+            await instance.shutdown()
+
+    asyncio.run(check())

@@ -1,0 +1,144 @@
+# Authentication and account security
+
+Passkeys, password **with mandatory TOTP MFA**, and optional OpenID Connect share
+the existing accounts, owner/member roles and 24-hour local browser sessions.
+There is no password-only authenticated session and no email-based identity linking.
+
+## Setup and recovery
+
+- First owner: enter the existing random `HITRADAR_SETUP_CODE`, then register a
+  passkey **or** a username/password and authenticator. The owner account is created
+  only after successful authenticator confirmation. Remove the setup code afterwards.
+- Members: the owner issues the existing 24-hour invitation. The invited user can
+  enroll either local method. An invitation is consumed atomically at confirmation.
+- **Settings → Passkeys → Account security** manages all methods. Adding a passkey
+  works after existing-passkey verification **or** password + TOTP verification.
+  Password/MFA replacement, removal, OIDC linking/unlinking and login-policy changes
+  require recent local authentication, bound to the existing session.
+- Passwords contain 12–256 characters and are stored as salted Argon2id hashes.
+  Usernames contain 3–64 lowercase ASCII letters/digits/dots/underscores/hyphens,
+  start with a letter/digit, and are unique; they are not profile display names.
+- TOTP uses PyOTP: SHA-1, six digits, 30 seconds, with a ±1-step clock window.
+  Confirm a five-minute enrollment using the displayed secret or `otpauth` link.
+  Failed confirmation consumes enrollment; start again with a new secret.
+  Enrollment, login and reauthentication consume the counter atomically.
+  **Wait for the next code after enrollment or another successful verification.**
+- Keep at least one passkey for recovery. There are no recovery codes, email reset,
+  automated account recovery or provider-based step-up. Removing password + MFA
+  requires a registered passkey; unlinking OIDC requires another currently enabled
+  local login method. Password/MFA replacement rotates all account sessions;
+  method removal invalidates other browser sessions. Pending security-management
+  flows are bound to the credential revision as well as the initiating session.
+
+## Owner-controlled password login
+
+`HITRADAR_PASSWORD_ENABLED=true|false` supplies the **first-run default only**.
+The owner can persistently disable/re-enable password login in Account security.
+Changes require the owner account, recent authentication and the configured Origin.
+
+Disabling checks **every account**, not only the owner: each needs a registered
+passkey or a self-linked identity for the currently enabled OIDC issuer, with valid,
+reachable discovery and signing keys. A provider configuration without a linked
+identity never counts. An unavailable provider cannot justify disabling login.
+Blocked changes leave the setting unchanged and explain the remaining-method guard.
+
+Disabling retains credentials, invalidates all pending method enrollments/OIDC flows,
+and rejects password sign-in (including concurrent/in-flight requests at commit).
+It does not sign out existing browser sessions. Password + TOTP **reauthentication
+inside an existing session** remains available, including re-enabling login.
+Changes persist across restarts and backups; editing the environment default does
+not override them. Keep a passkey: if OIDC subsequently goes offline and there is
+no usable session or passkey, operator intervention in the saved configuration is
+needed. A setup code cannot take over an existing owner.
+
+## OIDC deployment
+
+OIDC is environment-only; there is no provider configuration UI.
+
+| Variable | Meaning |
+|---|---|
+| `HITRADAR_OIDC_ENABLED` | `false` explicitly disables; `true` requires configuration. When omitted, nonempty configuration enables, otherwise disabled. |
+| `HITRADAR_OIDC_ISSUER` | Exact HTTPS discovery issuer, including any trailing slash. |
+| `HITRADAR_OIDC_CLIENT_ID` | Required client ID. |
+| `HITRADAR_OIDC_CLIENT_SECRET` | Optional secret; empty uses a public PKCE client. Confidential clients use `client_secret_basic`. |
+
+Register **`HITRADAR_ORIGIN/api/auth/oidc/callback`** as a GET/code redirect URI.
+Request scope is only `openid`. The provider must advertise authorization-code and
+PKCE S256 support. HTTP is accepted only for `localhost` development. Authorization,
+token and JWKS endpoints must share the configured issuer's exact origin, have no
+credentials/query/fragment, and use HTTPS (or that localhost exception).
+This is a deliberate env-admin trust boundary: internal HTTPS issuers are permitted,
+but discovery cannot introduce another host, scheme or port. No redirects, disabled
+TLS checks, arbitrary callback bases or token-supplied key URLs are supported.
+Backchannel requests use 5-second connect/10-second read timeouts and 1 MiB body limits.
+Metadata and JWKS are fetched on demand; provider outages fail explicitly, not by
+silently disabling authentication. Syntax/incomplete env configuration fails startup.
+Restart after configuration changes; startup invalidates pending flows.
+
+Existing users self-link after fresh local authentication. **No OIDC bootstrap,
+invitation registration, automatic registration, email matching, role mapping or
+owner assignment** is allowed. Identities use the exact `(issuer, subject)` pair.
+Only one identity for the configured issuer can be linked per account. Provider
+tokens are exchange material, never saved or used as local sessions.
+
+Authlib constructs authorization-code requests with PKCE S256, state and nonce.
+Five-minute encrypted SQLite transactions contain the verifier/nonce/mode and the
+initiating session for links; only state/browser-binding hashes are stored in clear.
+Each flow has its own HttpOnly Secure SameSite=Lax binding cookie. The callback
+removes its query and completes through a same-origin, Origin-protected POST,
+so linking still receives the ordinary **SameSite=Strict** session cookie.
+Transactions are consumed atomically before exchange, even on failed responses.
+
+`joserfc.jwt.decode` verifies trusted JWKS signatures with the fixed RS256/ES256
+allowlist. Authlib `CodeIDToken` validates issuer, audience/authorized party, expiry,
+issued-at, optional not-before, nonce and access-token hash. Additional checks require
+a nonempty string subject, constant-time nonce hash equality, finite numeric times and
+no future issued-at beyond the **30-second clock skew**. Unknown identities fail closed.
+The existing consent `next=/oauth/authorize?...` return works for all login methods;
+only that local endpoint is accepted as an OIDC return destination.
+
+## Storage, backups and operations
+
+MFA secrets and pending flow contents are Fernet-encrypted. Set an optional
+`HITRADAR_AUTH_KEY` (Fernet key), or preserve the generated **`DATA_PATH/auth.key`**.
+The generated file has mode 0600 on Linux. Protect the entire data directory and
+deployment environment; on Windows apply equivalent private directory ACLs.
+Never rotate/delete this key without a deliberate credential migration.
+Existing secrets that cannot be decrypted fail startup explicitly.
+
+Application ZIP/pre-update backups retain password hashes, encrypted MFA secrets,
+external identities, credential revisions and saved password-login policy.
+They exclude `auth.key`, environment/provider secrets, browser sessions, pending flows,
+attempt counters and MCP grants/tokens. Back up the key/configuration **separately**.
+Restore validates MFA decryption before replacing data; a wrong/missing key is rejected.
+After restore sign in using a method present in the restored accounts. Old-schema ZIP
+restores remain subject to the application's existing exact-schema compatibility rule.
+
+Password/MFA and OIDC credential changes and password-login policy changes update an
+account security revision in the same transaction. Existing MCP OAuth authorization
+codes/access/refresh grants no longer validate afterwards, even if passkeys are unchanged.
+TOTP counter/sign-count updates and ordinary sign-in do not invalidate grants.
+
+New auth writes enforce the exact configured Origin and bounded JSON bodies.
+Persistent rolling ten-minute budgets allow 20 attempts per source and supplied
+username and 200 globally; pending flows are capped at 100. Password checks run
+off the event loop, with a dummy Argon2 hash for unknown usernames. Failures are
+generic and never expose secrets, provider responses or identity claims.
+Auth responses are no-store and no-referrer. Keep callback query strings and POST
+bodies out of reverse-proxy access logs, telemetry and error reports.
+
+## Verification
+
+Focused automated checks:
+
+```sh
+uv run --locked python -m pytest -q tests/test_auth_methods.py tests/test_auth.py tests/test_oauth.py tests/test_mcp_http.py tests/test_backups.py tests/test_app.py
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+```
+
+Tests cover real Argon2/PyOTP and signed OIDC tokens, registration/admission,
+Origin/cookie enforcement, replay/concurrency/expiry, browser/session binding,
+claims/signatures/algorithms, provider transport restrictions, credential encryption,
+login-policy persistence/lockout guards, passkey step-up and MCP grant invalidation.
+Live interoperability with an operator's real identity provider is a deployment check.

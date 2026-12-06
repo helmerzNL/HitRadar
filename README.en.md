@@ -84,9 +84,11 @@ each track and artist performed over the years. For chart lovers who host the ap
 - **Six languages** – Dutch, English, Italian, French, German and Spanish. Click the active flag beside the
   profile menu for all languages in their native names, preserving the current page and filters.
 - **Installable app** – a PWA for desktop, phone and tablet, with light and dark themes.
-- **Secure passkey sign-in** – no passwords. The owner can invite other users to browse along.
+- **Secure sign-in** – passkeys, password with mandatory authenticator MFA, and optional OpenID Connect.
+  The owner can invite other users and control password login without locking accounts out.
+  [Authentication and recovery](docs/authentication.md).
 - **Connect your AI assistant** – search charts, tracks, artists and statistics through MCP with OAuth and
-  your passkey. Assistants cannot import, change or delete data; you can revoke their access yourself.
+  your account. Assistants cannot import, change or delete data; you can revoke their access yourself.
   See also [MCP setup](docs/operations.md#mcp-and-ai-assistants).
 - **Self-hosted** – a single Docker container for `linux/amd64` and `linux/arm64`; your data stays with you.
 
@@ -139,7 +141,7 @@ interface.
 
 1. Open **Profile → AI apps** at `/profile/ai` (Settings links there) and copy the MCP address.
 2. Add that address as a custom HTTP connector in your assistant, for example `https://hitradar.example.com/mcp`.
-3. Sign in with your HitRadar passkey and explicitly approve access through OAuth.
+3. Sign in to your HitRadar account and explicitly approve access through OAuth.
 
 For Claude Code:
 
@@ -312,7 +314,8 @@ You need a Linux host with Docker (amd64 or arm64) and an HTTPS reverse proxy. P
    ```
 
 5. Point your reverse proxy at port `7272` on the host and open the address from `HITRADAR_ORIGIN`. Enter the setup
-   code and create your passkey. You can then remove `HITRADAR_SETUP_CODE`.
+   code and create a passkey or password with authenticator MFA. You can then remove `HITRADAR_SETUP_CODE`.
+   Configure optional OIDC and preserve the MFA encryption key as described in [authentication](docs/authentication.md).
 6. Install the app with your browser's install option, or on iPhone/iPad via **Share → Add to Home Screen**.
 
 To check that it runs: `GET /healthz` returns `{"status":"ok"}` and `GET /api/version` shows the version.
@@ -338,7 +341,7 @@ uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 ```
 
 Open `http://localhost:7272` and stop with Ctrl+C. Set `HITRADAR_SETUP_CODE` in your shell to create the first
-passkey. Enable the git hooks with `python scripts/setup_hooks.py`. New features go to `beta` through a pull request.
+passkey or password with MFA. Enable the git hooks with `python scripts/setup_hooks.py`. New features go to `beta` through a pull request.
 
 The [database benchmark](docs/performance.md) documents two-million-entry performance,
 measurement methods and the first upgrade's startup, memory and storage implications.

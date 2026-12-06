@@ -126,6 +126,30 @@ def test_pkce_flow_and_hash_only_storage(store):
     assert store.apps("owner")[0]["expires"] == store.clock[0] + REFRESH_TTL
 
 
+def test_authentication_credential_epoch_changes_revoke_mcp_grants(store):
+    tokens, payload = flow(store)
+    params, verifier = request(store)
+    code = store.issue(params, "owner")
+    member_tokens, _ = flow(store, user="member")
+    with closing(store.auth.connect()) as db, db:
+        # All credential mutations call this in the same transaction as the write.
+        store.auth.changed_credentials(db, "owner")
+    assert store.verify(tokens["access_token"]) is None
+    assert store.verify(member_tokens["access_token"])["id"] == "member"
+    fails("invalid_grant", store.exchange, refresh(tokens, payload))
+    fails(
+        "invalid_grant",
+        store.exchange,
+        {
+            "grant_type": "authorization_code",
+            "client_id": params["client_id"],
+            "redirect_uri": params["redirect_uri"],
+            "code": code,
+            "code_verifier": verifier,
+        },
+    )
+
+
 @pytest.mark.parametrize(
     "uri",
     [

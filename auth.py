@@ -25,6 +25,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
+from auth_methods import Methods
 from backups import finish_thread
 
 SESSION_AGE = 86400
@@ -60,7 +61,7 @@ def avatar_bytes(raw):
     return image_bytes(raw)
 
 
-class Auth:
+class Auth(Methods):
     def __init__(self, path, origin, rp_id, setup_code):
         if setup_code and (len(setup_code) < 32 or not setup_code.isascii() or not setup_code.isprintable()):
             raise RuntimeError("Generate a random HITRADAR_SETUP_CODE of at least 32 characters.")
@@ -127,6 +128,7 @@ class Auth:
                         )
                     db.execute("DROP TABLE owner")
                 db.execute("CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id)")
+        self.initialize_methods()
 
     def owner(self):
         with closing(self.connect()) as db:
@@ -370,7 +372,22 @@ class Auth:
                     "SELECT name FROM passkeys WHERE account_id = ? ORDER BY name", (account_id,)
                 )
             ]
-            result = {"keys": keys}
+            password = db.execute(
+                "SELECT username FROM password_credentials WHERE account_id=?", (account_id,)
+            ).fetchone()
+            result = {
+                "owner": account_id == OWNER,
+                "keys": keys,
+                "password": bool(password),
+                "username": password[0] if password else "",
+                "password_enabled": self.password_enabled,
+                "oidc_enabled": bool(self.oidc),
+                "oidc_linked": bool(
+                    db.execute(
+                        "SELECT 1 FROM external_identities WHERE account_id=?", (account_id,)
+                    ).fetchone()
+                ),
+            }
             if account_id == OWNER:
                 result["users"] = [
                     {"id": row[0], "name": row[1]}
@@ -420,6 +437,8 @@ class Auth:
             return db.execute("DELETE FROM invites WHERE code = ?", (invite_id,)).rowcount == 1
 
     def register_routes(self, app):
+        self.register_method_routes(app)
+
         @app.before_request
         async def require_origin():
             if (
@@ -433,6 +452,7 @@ class Auth:
         async def prevent_auth_cache(response):
             if request.path == "/" or request.path.startswith("/api/auth/"):
                 response.headers["Cache-Control"] = "no-store"
+                response.headers["Referrer-Policy"] = "no-referrer"
             return response
 
         @app.post("/api/auth/<any(setup,login,invite,add,authorize):phase>/options")

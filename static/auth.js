@@ -1,4 +1,5 @@
 const { ceremony, supported } = await import(`./passkey.js${new URL(import.meta.url).search}`);
+const { inviteCode } = await import(`./auth-context.js${new URL(import.meta.url).search}`);
 
 const form = document.getElementById("passkey");
 if ("serviceWorker" in navigator) {
@@ -8,8 +9,7 @@ if (form) {
   const { phase, failed, badCode, unavailable, retry } = form.dataset;
   const status = document.getElementById("auth-status");
   const button = form.querySelector("button");
-  const invite = phase === "invite" ? new URLSearchParams(location.hash.slice(1)).get("invite") : null;
-  if (invite) history.replaceState(null, "", location.pathname + location.search);
+  const invite = phase === "invite" ? inviteCode : null;
   const enabled = supported(phase !== "login") && (phase !== "invite" || invite);
   if (!enabled) {
     button.disabled = true;

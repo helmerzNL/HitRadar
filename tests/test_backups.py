@@ -9,7 +9,9 @@ from contextlib import closing
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+import pyotp
 import pytest
+from cryptography.fernet import Fernet
 
 import app
 import backups
@@ -68,6 +70,37 @@ def rewrite(archive, target, *, replacement=None, extra=None, manifest_change=No
             changed.writestr(name, replacement.get(name, content) if replacement else content)
         if extra:
             changed.writestr(*extra)
+
+
+def test_password_mfa_owner_backup_restores_without_passkeys_and_excludes_flows(data, monkeypatch):
+    auth = Auth(data / "auth.sqlite3", "http://localhost:7272", "localhost", None)
+    auth.initialize()
+    with closing(auth.connect()) as db, db:
+        db.execute("UPDATE sessions SET step_up_until=?", (int(time.time()) + 120,))
+    state, browser, secret, _ = auth.password_begin(
+        {"phase": "manage", "username": "backup-owner", "password": "test-only-backup-password"}, TOKEN
+    )
+    token = auth.password_finish(state, browser, pyotp.TOTP(secret).now(), TOKEN)
+    with closing(auth.connect()) as db, db:
+        db.execute("DELETE FROM passkeys")
+    auth.flow({"kind": "password", "secret": "test-only-transient"})
+    store = Backups(data, app.VERSION)
+    snapshot = store.create()
+    with ZipFile(store.path(snapshot["name"])) as zipped:
+        assert "auth.key" not in zipped.namelist()
+        database = data / "password-backup.sqlite3"
+        database.write_bytes(zipped.read("auth.sqlite3"))
+    with closing(sqlite3.connect(database)) as db:
+        assert db.execute("SELECT COUNT(*) FROM method_flows").fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM password_credentials").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0
+        assert secret not in "\n".join(db.iterdump())
+    store.restore(snapshot["name"])
+    assert not auth.session_valid(token)
+    assert auth.settings("owner")["password"] and not auth.settings("owner")["keys"]
+    monkeypatch.setenv("HITRADAR_AUTH_KEY", Fernet.generate_key().decode())
+    with pytest.raises(BackupProblem, match="auth_key"):
+        store.restore(snapshot["name"])
 
 
 def test_zip_snapshot_round_trip_and_safety_backup(data):

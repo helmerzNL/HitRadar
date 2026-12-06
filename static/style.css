@@ -592,6 +592,10 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .dialog-head form { margin: 0; }
 .dialog-body { display: grid; gap: 16px; padding: 20px; }
 .stack, form.stack { display: grid; gap: 12px; }
+.security-dialog { padding: 20px; }
+.security-dialog[open] { display: grid; gap: 12px; }
+#security-methods { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+#security-methods code { min-width: 0; overflow-wrap: anywhere; user-select: all; }
 
 .account-page { display: grid; gap: 16px; max-width: 40rem; }
 .account-page h1 { margin: 0; }

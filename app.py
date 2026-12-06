@@ -218,6 +218,7 @@ def create_app():
         data / "auth.sqlite3", origin, parsed_origin.hostname, os.environ.get("HITRADAR_SETUP_CODE", "")
     )
     auth.register_routes(app)
+    backups.auth = auth
     charts = Charts(data / "charts.sqlite3")
     analyses = Analyses(charts, auth)
     statistics = Statistics(charts, auth)

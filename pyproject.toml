@@ -1,6 +1,6 @@
 [project]
 name = "hitradar"
-version = "1.0.2"
+version = "1.1.0"
 requires-python = ">=3.15.2,<3.16"
 dependencies = [
     "cryptography==51.0.1",
@@ -16,6 +16,10 @@ dependencies = [
     "requests==2.34.2",
     "webauthn==3.0.1",
     "xlrd==2.0.2",
+    "authlib==1.9.11",
+    "pyotp==2.12.4",
+    "argon2-cffi==25.1.0",
+    "joserfc==1.8.0",
 ]
 
 [dependency-groups]
