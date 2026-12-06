@@ -39,6 +39,8 @@
     drop?.setAttribute("aria-disabled", String(disabled));
   }
 
+  const busy = () => Boolean((active && !active.done) || running || starting);
+
   function render(phase, step = 0, steps = 0) {
     progress.hidden = false;
     bar.hidden = false;
@@ -53,7 +55,7 @@
     detail.textContent = steps
       ? bytes ? `${number(step)} / ${number(steps)} MiB` : `${step} / ${steps}`
       : "";
-    disableActions(Boolean(active || starting));
+    disableActions(busy());
   }
 
   function failure(error) {
@@ -204,6 +206,10 @@
       }
       if (state.state === "done") {
         remember({ ...active, done: true });
+        if (document.body.dataset.backupWaiting === "true") {
+          location.reload();
+          return;
+        }
         render(state.kind === "restore" ? "restored" : state.kind === "upload" ? "uploaded" : "created", 1, 1);
         if (state.kind === "restore") {
           status.textContent += ` ${state.result.safety_backup}`;
@@ -241,7 +247,10 @@
       failure(error);
       if (active?.done) retry.hidden = true;
       else if (error.code === "connection" || error instanceof TypeError) setTimeout(run, 3000);
-    } finally { running = false; }
+    } finally {
+      running = false;
+      disableActions(busy());
+    }
   }
 
   async function clear() {
@@ -276,10 +285,11 @@
   }
 
   async function start(payload, file) {
-    if (active || running || starting) return;
+    if (busy()) return;
     starting = true;
-    render("waiting");
     try {
+      if (active?.done) await clear();
+      render("waiting");
       // Persist the chosen file before starting a server upload, so leaving cannot lose it.
       const id = crypto.randomUUID().replaceAll("-", "");
       if (file) await stored((transfers) => transfers.put({ id, file }), "readwrite");
@@ -288,7 +298,7 @@
     } catch (error) { failure(error); }
     finally {
       starting = false;
-      disableActions(Boolean(active));
+      disableActions(busy());
     }
   }
 
@@ -306,6 +316,14 @@
       label.textContent = `${backup.name} (${(backup.size / 1024 / 1024).toLocaleString(
         document.documentElement.lang, { maximumFractionDigits: 2 },
       )} MiB)`;
+      const timestamp = document.createElement("time");
+      const created = backup.created ? new Date(backup.created) : null;
+      if (created && Number.isFinite(created.getTime())) {
+        const pad = (value) => String(value).padStart(2, "0");
+        timestamp.dateTime = backup.created;
+        timestamp.textContent = `${pad(created.getDate())}-${pad(created.getMonth() + 1)}-${created.getFullYear()} - ${pad(created.getHours())}:${pad(created.getMinutes())}`;
+      } else timestamp.textContent = copy.unknown_date;
+      label.append(timestamp);
       const controls = document.createElement("div");
       controls.className = "backup-actions";
       const download = document.createElement("button");
@@ -315,10 +333,11 @@
       download.setAttribute("aria-label", `${copy.download} ${backup.name}`);
       download.prepend(actionIcon("M12 4v12M7 11l5 5 5-5M4 20h16"));
       download.addEventListener("click", async () => {
-        if (active || running || starting) return;
+        if (busy()) return;
         starting = true;
-        render("waiting");
         try {
+          if (active?.done) await clear();
+          render("waiting");
           const data = { ...backup, id: crypto.randomUUID(), kind: "download", offset: 0 };
           await stored((transfers) => transfers.put(data), "readwrite");
           remember({ id: data.id, kind: "download" });
@@ -326,7 +345,7 @@
         } catch (error) { failure(error); }
         finally {
           starting = false;
-          disableActions(Boolean(active));
+          disableActions(busy());
         }
       });
       const restore = document.createElement("button");
@@ -336,15 +355,41 @@
       restore.setAttribute("aria-label", `${copy.restore} ${backup.name}`);
       restore.prepend(actionIcon("M4 10a8 8 0 1 1 1 9M4 4v6h6M12 8v5l3 2"));
       restore.addEventListener("click", () => {
-        if (!active && window.confirm(`${backup.name}\n\n${copy.confirm}\n\n${copy.continues}`)) {
+        if (!busy() && window.confirm(`${backup.name}\n\n${copy.confirm}\n\n${copy.continues}`)) {
           start({ kind: "restore", name: backup.name, confirmed: true });
         }
       });
-      controls.append(download, restore);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = copy.delete;
+      remove.setAttribute("aria-label", `${copy.delete} ${backup.name}`);
+      remove.prepend(actionIcon("M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"));
+      remove.addEventListener("click", async () => {
+        if (busy() || !window.confirm(`${backup.name}\n\n${copy.delete_confirm}`)) return;
+        starting = true;
+        render("working");
+        try {
+          if (active?.done) await clear();
+          await api(`/api/backups/${encodeURIComponent(backup.name)}`, {
+            method: "DELETE", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ confirmed: true }),
+          });
+          await refresh();
+          render("deleted");
+          bar.hidden = true;
+          dismiss.hidden = false;
+        } catch (error) { failure(error); }
+        finally {
+          starting = false;
+          disableActions(busy());
+        }
+      });
+      controls.append(download, restore, remove);
       item.append(label, controls);
       list.append(item);
     }
-    disableActions(Boolean(active));
+    disableActions(busy());
   }
 
   function actionIcon(path) {
@@ -358,7 +403,7 @@
   }
 
   function uploadFiles(files) {
-    if (active || running || starting) return;
+    if (busy()) return;
     if (files.length !== 1) return failure(problem("single"));
     const file = files[0];
     if (!/\.zip$/i.test(file.name)) return failure(problem("invalid"));
@@ -380,7 +425,7 @@
   for (const name of ["dragover", "dragleave", "drop"]) {
     drop?.addEventListener(name, (event) => {
       event.preventDefault();
-      drop.classList.toggle("is-over", name === "dragover" && !active && !running && !starting);
+      drop.classList.toggle("is-over", name === "dragover" && !busy());
       if (name === "drop") uploadFiles(event.dataTransfer.files);
     });
   }

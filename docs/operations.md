@@ -361,8 +361,16 @@ On the backup settings page, progress is integrated below the backup actions and
 not above the page. Retry, dismiss and save controls remain usable while backup actions are disabled.
 The upload area matches chart import: choose one ZIP or drag and drop it onto the area.
 Multiple files, non-ZIP files and oversized files show localized errors without starting an upload.
-Each archive has adjacent Download and Restore buttons with filename-specific accessible labels.
-Progress remains available on other owner pages after navigation. Transfers show actual bytes and MiB; server work shows
+Each archive has adjacent Download, Restore and Delete buttons with filename-specific accessible labels.
+The original creation time from the ZIP manifest is displayed as **DD-MM-YYYY - HH:MM** in browser-local time;
+uploading a backup preserves that original date rather than showing the upload time. A damaged/missing timestamp is
+reported as unknown and logged; the archive remains listed so it can still be deleted.
+Completed operations re-enable backup actions immediately; dismissing their result is optional before the next action.
+Delete permanently removes that archive only, including created, uploaded and safety backups, after confirmation.
+Current chart data and users are unchanged. Deletion requires owner access and the configured Origin, and is
+blocked while a server backup/upload/restore operation is active. Keep an off-host copy before removing your last backup.
+After navigation, other pages keep transfers and polling running without displaying a backup panel.
+Returning to backup settings shows the current progress in its original panel. Transfers show actual bytes and MiB; server work shows
 its phase (waiting, checking, creating the safety backup, replacing) and completed/total files. Unknown totals use
 an indeterminate bar, not an estimated percentage. Uploads and downloads use chunks of at most **4 MiB**.
 The chosen upload file and received download chunks are kept in IndexedDB, while the current operation is kept in

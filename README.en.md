@@ -329,8 +329,10 @@ Web Push, updates and rollback, backups and local development are covered in the
 
 The owner can create, download, upload and restore ZIP backups under **Settings → Backup and restore**.
 Chart data and local images are saved to `DATA_PATH/backup/hitradar-<UTC-timestamp>.zip`.
-Upload using the file picker or drag-and-drop; Download and Restore sit beside each backup.
-Progress appears in the same panel and resumes after navigation. Restore creates a safety backup first.
+Upload using the file picker or drag-and-drop; Download, Restore and Delete sit beside each backup,
+with its original creation time as DD-MM-YYYY - HH:MM. Deletion requires confirmation.
+Progress appears only in this panel; navigating away keeps the operation running invisibly.
+Returning shows the current progress again. Restore creates a safety backup first.
 Accounts, passkeys, passwords, sign-in settings and sessions remain unchanged; no new sign-in is needed.
 Create a fresh data backup after this update: old ZIP backups containing accounts are no longer accepted.
 See [the operations guide](docs/operations.md#browser-zip-backups) for limits and recovery requirements.
