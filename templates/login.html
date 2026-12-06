@@ -8,12 +8,14 @@
   <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
   <title>HitRadar{% if beta %} beta{% endif %}</title>
   <script src="/static/theme.js?v={{ asset_version }}"></script>
+  <script src="/static/navigation.js?v={{ asset_version }}" defer></script>
   <script src="/static/auth.js?v={{ asset_version }}" type="module"></script>
 </head>
 <body>
   <main class="auth-page">
     <div class="auth-stack">
       <section class="auth-card">
+        {% include "language_menu.html" %}
         <div class="brand-link">
           <img class="brand-mark" src="/static/icon-192.png" width="40" height="40" alt="">
           <div class="brand-name">Hit<span>Radar</span>{% if beta %} <span class="badge">beta</span>{% endif %}</div>
@@ -35,11 +37,6 @@
         {% endif %}
         <p class="auth-note">{{ messages.install_help }}</p>
       </section>
-      <nav class="lang-switch" aria-label="{{ messages.language }}">
-        {% for code, name in [('nl','Nederlands'),('en','English'),('it','Italiano'),('fr','Français'),('de','Deutsch'),('es','Español')] %}
-        <a href="/?lang={{ code }}" lang="{{ code }}"{% if code == locale %} aria-current="page"{% endif %}>{{ name }}</a>
-        {% endfor %}
-      </nav>
     </div>
   </main>
 </body>

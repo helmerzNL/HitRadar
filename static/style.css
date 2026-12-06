@@ -670,12 +670,11 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .auth-page { display: grid; min-height: 100vh; place-items: center; padding: 20px; background: radial-gradient(900px 520px at 50% -10%, var(--page-glow), transparent 70%); }
 .auth-stack { display: grid; gap: 16px; width: min(440px, 100%); }
 .auth-card { display: grid; gap: 16px; padding: 28px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); animation: rise-in 0.4s var(--ease) both; }
+.auth-card > .language-menu { justify-self: end; }
 .auth-card .brand-link { justify-content: center; margin-bottom: 4px; }
 .auth-card form { display: grid; gap: 12px; }
 .auth-card button { width: 100%; }
 .auth-note { text-align: center; font-size: var(--text-sm); }
-.auth-stack .lang-switch { justify-content: center; margin: 0; }
-.auth-stack .lang-switch a { min-height: 36px; padding: 0 12px; font-size: var(--text-md); }
 
 @media (max-width: 640px) {
   .page { padding: 16px 12px 40px; }
