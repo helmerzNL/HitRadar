@@ -86,14 +86,15 @@
   <div id="analysis-export" class="analysis-export" hidden>
     <h3>{{ analysis_copy.rep_export }}</h3>
     <div class="analysis-actions">
-      <button type="button" id="analysis-export-png">{{ analysis_copy.rep_png }}</button>
-      <button type="button" id="analysis-export-svg" class="secondary">{{ analysis_copy.rep_svg }}</button>
+      <button type="button" id="analysis-export-pdf">{{ analysis_copy.rep_pdf }}</button>
+      <button type="button" data-report-only id="analysis-export-png" class="secondary">{{ analysis_copy.rep_png }}</button>
+      <button type="button" data-report-only id="analysis-export-svg" class="secondary">{{ analysis_copy.rep_svg }}</button>
       <button type="button" id="analysis-export-print" class="secondary">{{ analysis_copy.rep_print }}</button>
-      <button type="button" id="analysis-export-copy" class="secondary">{{ analysis_copy.rep_copy }}</button>
-      <button type="button" id="analysis-export-link" class="secondary">{{ analysis_copy.rep_link }}</button>
-      <button type="button" id="analysis-export-share" class="secondary" hidden>{{ analysis_copy.rep_share }}</button>
-      <button type="button" id="analysis-export-json" class="secondary">{{ analysis_copy.rep_json }}</button>
-      <button type="button" id="analysis-export-csv" class="secondary">{{ analysis_copy.rep_csv }}</button>
+      <button type="button" data-report-only id="analysis-export-copy" class="secondary">{{ analysis_copy.rep_copy }}</button>
+      <button type="button" data-report-only id="analysis-export-link" class="secondary">{{ analysis_copy.rep_link }}</button>
+      <button type="button" data-report-only id="analysis-export-share" class="secondary" hidden>{{ analysis_copy.rep_share }}</button>
+      <button type="button" data-report-only id="analysis-export-json" class="secondary">{{ analysis_copy.rep_json }}</button>
+      <button type="button" data-report-only id="analysis-export-csv" class="secondary">{{ analysis_copy.rep_csv }}</button>
     </div>
     <p id="analysis-export-status" role="status" aria-live="polite"></p>
   </div>

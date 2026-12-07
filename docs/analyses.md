@@ -89,6 +89,12 @@ PNG/SVG poster, print/PDF (charts redrawn light), summary text, JSON, CSV (text 
 prefixed against spreadsheet formula injection) and a link of the form `/analyze#r=<base64url definition>`. The link
 holds only the definition; opening it requires a normal sign-in and runs on the recipient's own data.
 
+**PDF report:** every analysis (not only the automatic report) can be exported as a coloured A4 PDF
+(`static/analyze_pdf.js`). A neutral document description (title, key figures, findings, charts, tables) is laid out
+as SVG pages in the light theme with the chosen accent colour, rasterised at 2x in the browser and written as a
+minimal PDF (JPEG pages). The text is therefore an image, not selectable; use CSV/JSON for data. Tables are capped
+at 200 rows with a notice. Nothing leaves the browser.
+
 Original release years are not present in the track schema. Decade / release-year analysis is disabled with an
 explanation in every locale; chart edition years are never reused as original release years.
 

@@ -462,6 +462,29 @@
     return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("png"))), "image/png"));
   }
 
+  // Neutral description of the whole report for the PDF writer (charts are drawn in the light theme).
+  function pdfDoc(result, t) {
+    const report = result.report;
+    const blocks = CHARTS.map(([title, note, draw]) => ({
+      type: "chart", title: t(title), note: note ? fmt(t(note), { n: result.definition.threshold }) : "",
+      svg: draw(report, t, LIGHT, result.definition).root,
+    }));
+    blocks.push({ type: "heading", title: t("rep_details") });
+    for (const [key, title, columns] of TABLES) {
+      const rows = tableRows(report, key);
+      if (!rows.length) continue;
+      blocks.push({
+        type: "table", title: t(title), columns: columns.map((column) => t(HEADERS[column])),
+        rows: rows.map((row) => columns.map((column) => (column === "change" ? signed(row[column]) : String(row[column] ?? "")))),
+      });
+    }
+    return {
+      title: `${t("rep_title")} · ${result.chart}`, subtitle: periodLabel(result, t), brand: "HitRadar",
+      kpis: kpis(result, t), findingsTitle: t("rep_headlines"), findings: headlines(result, t), notes: [],
+      blocks, footer: t("rep_footer"), pageLabel: t("rep_pdf_page"), truncated: t("rep_pdf_truncated"),
+    };
+  }
+
   function render(result, t, container, charts = true) {
     renderDashboard(result, t, container, charts, currentTheme());
     return {
@@ -470,6 +493,7 @@
       poster: () => poster(result, t),
       png: () => pngBlob(poster(result, t)),
       svg: () => new Blob([new XMLSerializer().serializeToString(poster(result, t))], { type: "image/svg+xml" }),
+      doc: () => pdfDoc(result, t),
       text: () => summaryText(result, t),
       csv: () => new Blob([csvText(result, t)], { type: "text/csv;charset=utf-8" }),
       json: () => new Blob([JSON.stringify({ definition: result.definition, chart: result.chart, report: result.report }, null, 2)], { type: "application/json" }),
