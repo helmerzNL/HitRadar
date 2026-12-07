@@ -1,6 +1,6 @@
 {% from "music_art.html" import icon, wave %}
 <section class="artist-page spotlight-page" id="track-page" data-id="{{ track.id }}" data-locale="{{ locale }}" aria-labelledby="track-title">
-  <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
+  <p><a class="artist-back" href="/?lang={{ locale }}" data-previous="{{ charts.back_previous }}">&larr; <span>{{ charts.back }}</span></a></p>
   <div class="spotlight-hero track-hero">
     <div class="spotlight-art">
       <div class="record-scene">

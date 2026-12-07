@@ -215,3 +215,34 @@ def test_comparison_page_offers_both_exports_in_every_language(monkeypatch, tmp_
                 assert f'data-compare-export-failed="{copy["compare_export_failed"]}"' in unescape(html)
 
     asyncio.run(check())
+
+
+def test_back_link_keeps_a_fallback_and_a_translated_label_for_returning(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: (
+            {"id": token, "name": token, "avatar": False, "owner": False} if token == "member" else None
+        ),
+    )
+
+    async def check():
+        async with app.create_app().test_app() as instance:
+            store = instance.app.extensions["import_jobs"].charts
+            edition = store.save("Top", 1990, 0, rows("A"))
+            track_id = store.entries(edition, "", 0)["rows"][0]["track_id"]
+            client = instance.app.test_client(use_cookies=False)
+            member = {"Cookie": "hitradar-local=member"}
+            pages = ("/track?id=" + track_id, "/artist?name=Artist%20A")
+            for locale, copy in app.CHART_MESSAGES.items():
+                for page in pages:
+                    html = unescape(
+                        await (await client.get(f"{page}&lang={locale}", headers=member)).get_data(
+                            as_text=True
+                        )
+                    )
+                    assert f'href="/?lang={locale}" data-previous="{copy["back_previous"]}"' in html
+                    assert f"<span>{copy['back']}</span>" in html
+
+    asyncio.run(check())

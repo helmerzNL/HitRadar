@@ -58,6 +58,26 @@
     }
   });
 
+  // "Back" returns to the page the visitor came from (the comparison, a chart, an artist) instead of always
+  // jumping to the track list. Without an earlier page of this site the link keeps going to the track list.
+  const back = document.querySelector(".artist-back[data-previous]");
+  if (back) {
+    let origin = "";
+    try {
+      origin = document.referrer ? new URL(document.referrer).origin : "";
+    } catch {
+      origin = "";
+    }
+    if (origin === window.location.origin && window.history.length > 1) {
+      back.querySelector("span").textContent = back.dataset.previous;
+      back.addEventListener("click", (event) => {
+        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        window.history.back();
+      });
+    }
+  }
+
   const numbers = new Intl.NumberFormat(document.documentElement.lang);
   for (const count of document.querySelectorAll("[data-stat-count]")) {
     count.textContent = numbers.format(Number(count.dataset.statCount));
