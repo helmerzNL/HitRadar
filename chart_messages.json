@@ -98,7 +98,8 @@
     "compare_zoom": "Zoom",
     "compare_zoom_in": "Zoom in",
     "compare_zoom_out": "Zoom out",
-    "compare_zoom_fit": "Fit all editions to the width"
+    "compare_zoom_fit": "Fit all editions to the width",
+    "back_previous": "Back"
   },
   "nl": {
     "chart_view_editions": "Bekijk edities", "chart_top_five": "Top 5",
@@ -199,7 +200,8 @@
     "compare_zoom": "Zoom",
     "compare_zoom_in": "Inzoomen",
     "compare_zoom_out": "Uitzoomen",
-    "compare_zoom_fit": "Alle edities passend maken op de breedte"
+    "compare_zoom_fit": "Alle edities passend maken op de breedte",
+    "back_previous": "Terug"
   },
   "it": {
     "chart_view_editions": "Visualizza edizioni", "chart_top_five": "Top 5",
@@ -300,7 +302,8 @@
     "compare_zoom": "Zoom",
     "compare_zoom_in": "Ingrandisci",
     "compare_zoom_out": "Riduci",
-    "compare_zoom_fit": "Adatta tutte le edizioni alla larghezza"
+    "compare_zoom_fit": "Adatta tutte le edizioni alla larghezza",
+    "back_previous": "Indietro"
   },
   "fr": {
     "chart_view_editions": "Voir les éditions", "chart_top_five": "Top 5",
@@ -401,7 +404,8 @@
     "compare_zoom": "Zoom",
     "compare_zoom_in": "Agrandir",
     "compare_zoom_out": "Réduire",
-    "compare_zoom_fit": "Ajuster toutes les éditions à la largeur"
+    "compare_zoom_fit": "Ajuster toutes les éditions à la largeur",
+    "back_previous": "Retour"
   },
   "de": {
     "chart_view_editions": "Ausgaben ansehen", "chart_top_five": "Top 5",
@@ -502,7 +506,8 @@
     "compare_zoom": "Zoom",
     "compare_zoom_in": "Vergrößern",
     "compare_zoom_out": "Verkleinern",
-    "compare_zoom_fit": "Alle Ausgaben an die Breite anpassen"
+    "compare_zoom_fit": "Alle Ausgaben an die Breite anpassen",
+    "back_previous": "Zurück"
   },
   "es": {
     "chart_view_editions": "Ver ediciones", "chart_top_five": "Top 5",
@@ -603,6 +608,7 @@
     "compare_zoom": "Zoom",
     "compare_zoom_in": "Acercar",
     "compare_zoom_out": "Alejar",
-    "compare_zoom_fit": "Ajustar todas las ediciones al ancho"
+    "compare_zoom_fit": "Ajustar todas las ediciones al ancho",
+    "back_previous": "Volver"
   }
 }

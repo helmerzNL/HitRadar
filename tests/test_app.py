@@ -563,7 +563,7 @@ for (const stored of [null, "true", "false"]) {
       Intl,
       document: {
         documentElement: { lang: "nl" }, getElementById: (id) => ids[id],
-        querySelectorAll: () => [count],
+        querySelectorAll: () => [count], querySelector: () => null,
         addEventListener: (name, handler) => events[name] = handler,
       },
       localStorage: {
@@ -609,7 +609,7 @@ vm.runInNewContext(fs.readFileSync("static/navigation.js", "utf8"), {
   document: {
     documentElement: { lang: "en" },
     getElementById: (id) => id === "language-menu" ? language : null,
-    querySelectorAll: () => [],
+    querySelectorAll: () => [], querySelector: () => null,
     addEventListener: (name, handler) => events[name] = handler,
   },
 });

@@ -1,4 +1,5 @@
 import asyncio
+from html import unescape
 
 import pytest
 
@@ -119,3 +120,35 @@ def test_compare_page_is_localized_in_every_language(monkeypatch, tmp_path):
 @pytest.mark.parametrize("key", ["compare", "compare_help", "compare_slot", "compare_range", "compare_to"])
 def test_compare_texts_exist_in_all_languages(key):
     assert all(key in copy and copy[key] for copy in app.CHART_MESSAGES.values())
+
+
+def test_back_link_keeps_a_fallback_and_a_translated_label_for_returning(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: (
+            {"id": token, "name": token, "avatar": False, "owner": False} if token == "member" else None
+        ),
+    )
+
+    async def check():
+        async with app.create_app().test_app() as instance:
+            track = instance.app.extensions["import_jobs"].charts.save("Top", 1990, 0, rows("A"))
+            track_id = instance.app.extensions["import_jobs"].charts.entries(track, "", 0)["rows"][0][
+                "track_id"
+            ]
+            client = instance.app.test_client(use_cookies=False)
+            member = {"Cookie": "hitradar-local=member"}
+            pages = ("/track?id=" + track_id, "/artist?name=Artist%20A")
+            for locale, copy in app.CHART_MESSAGES.items():
+                for page in pages:
+                    html = unescape(
+                        await (await client.get(f"{page}&lang={locale}", headers=member)).get_data(
+                            as_text=True
+                        )
+                    )
+                    assert f'href="/?lang={locale}" data-previous="{copy["back_previous"]}"' in html
+                    assert f"<span>{copy['back']}</span>" in html
+
+    asyncio.run(check())
