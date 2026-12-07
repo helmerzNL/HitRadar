@@ -698,6 +698,57 @@ class Charts:
                 edition["top"] = top.get(edition["id"], [])
             return result
 
+    def compare(self, edition_ids, start, limit):
+        """Return the positions start..start+limit-1 of two or three editions side by side.
+
+        ``positions`` maps every displayed track to its position in each compared edition,
+        including positions outside the displayed range, so a record can be followed anywhere.
+        """
+        with closing(self.connect()) as db:
+            editions = []
+            for edition_id in edition_ids:
+                row = db.execute(
+                    """SELECT editions.id, charts.id AS chart_id,
+                        COALESCE(chart_details.display_name, charts.name) AS chart,
+                        year, week, chart_date,
+                        (SELECT COUNT(*) FROM entries WHERE edition_id = editions.id) AS entries
+                    FROM editions JOIN charts ON charts.id = editions.chart_id
+                    LEFT JOIN chart_details ON chart_details.chart_id = charts.id
+                    WHERE editions.id = ?""",
+                    (edition_id,),
+                ).fetchone()
+                if not row:
+                    return None
+                editions.append(dict(row))
+            for edition in editions:
+                rows = db.execute(
+                    """SELECT entries.position, tracks.id AS track_id, tracks.title, tracks.artist
+                    FROM entries JOIN tracks ON tracks.id = entries.track_id
+                    WHERE entries.edition_id = ? AND entries.position BETWEEN ? AND ?
+                    ORDER BY entries.position""",
+                    (edition["id"], start, start + limit - 1),
+                ).fetchall()
+                edition["rows"] = [
+                    {
+                        key_: row[key_]
+                        for key_ in ("position", "track_id", "title", "artists")
+                    }
+                    for row in self.with_artists(db, rows)
+                ]
+            positions = {}
+            track_ids = sorted({row["track_id"] for edition in editions for row in edition["rows"]})
+            marks = ",".join("?" for _ in edition_ids)
+            for index in range(0, len(track_ids), 400):
+                chunk = track_ids[index : index + 400]
+                for row in db.execute(
+                    f"""SELECT track_id, edition_id, MIN(position) AS position FROM entries
+                    WHERE edition_id IN ({marks}) AND track_id IN ({",".join("?" for _ in chunk)})
+                    GROUP BY track_id, edition_id""",
+                    [*edition_ids, *chunk],
+                ):
+                    positions.setdefault(row["track_id"], {})[row["edition_id"]] = row["position"]
+            return {"editions": editions, "positions": positions}
+
     def update_chart(self, chart_id, name, description, country, logo=None, *, remove_logo=False):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")

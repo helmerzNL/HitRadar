@@ -1,0 +1,33 @@
+<section class="box compare" id="chart-compare" aria-labelledby="chart-compare-title">
+  <div class="page-head">
+    <div>
+      <h1 id="chart-compare-title">{{ charts.compare }}</h1>
+      <p>{{ charts.compare_help }}</p>
+    </div>
+  </div>
+  <form id="compare-form" class="compare-form" aria-label="{{ charts.compare }}">
+    <div id="compare-slots" class="compare-slots"></div>
+    <div class="compare-options">
+      <button id="compare-add" type="button" class="secondary">{{ charts.compare_add }}</button>
+      <label>{{ charts.compare_start }} <input id="compare-start" type="number" min="1" max="999999" value="1" inputmode="numeric"></label>
+      <label>{{ charts.compare_show }}
+        <select id="compare-limit">
+          {% for amount in (10, 25, 50, 100, 200) %}<option value="{{ amount }}"{% if amount == 50 %} selected{% endif %}>{{ amount }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+  </form>
+  <p id="compare-status" role="status">{{ charts.compare_empty }}</p>
+  <p class="compare-hint">{{ charts.compare_hint }}</p>
+  <div id="compare-board" class="compare-board" hidden tabindex="0" role="region" aria-label="{{ charts.compare_board }}"></div>
+  <nav id="compare-pager" class="compare-pager" aria-label="{{ charts.compare_range }}" hidden>
+    <button id="compare-previous" type="button" class="secondary">{{ charts.compare_previous }}</button>
+    <span id="compare-range"></span>
+    <button id="compare-next" type="button" class="secondary">{{ charts.compare_next }}</button>
+  </nav>
+  <div id="compare-copy" hidden
+    data-locale="{{ locale }}"
+    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'no_results') %}
+    data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
+    {% endfor %}></div>
+</section>
