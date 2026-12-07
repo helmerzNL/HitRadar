@@ -18,7 +18,10 @@ def backup(source, target, exclude=()):
             original.backup(copy)
             copy.execute("PRAGMA secure_delete=ON")
             for table in exclude:
-                copy.execute(f"DELETE FROM {table}")
+                if copy.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+                ).fetchone():
+                    copy.execute(f"DELETE FROM {table}")
             copy.commit()
             if copy.execute("PRAGMA quick_check").fetchone() != ("ok",):
                 raise RuntimeError("The backup failed SQLite's integrity check")
@@ -31,7 +34,21 @@ data = Path(os.environ["HITRADAR_DATA_DIR"])
 stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
 for name, suffix, exclude in (
     ("push.sqlite3", "", ()),
-    ("auth.sqlite3", "-auth", ("sessions", "challenges", "setup_limit", "invites")),
+    (
+        "auth.sqlite3",
+        "-auth",
+        (
+            "sessions",
+            "challenges",
+            "setup_limit",
+            "invites",
+            "method_flows",
+            "method_limits",
+            "oauth_tokens",
+            "oauth_codes",
+            "oauth_families",
+        ),
+    ),
     ("charts.sqlite3", "-charts", ()),
 ):
     source = data / name

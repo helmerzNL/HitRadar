@@ -22,6 +22,7 @@ RUNTIME_FILES = {
     "statistics_messages.json",
     "artists.py",
     "auth.py",
+    "auth_methods.py",
     "backups.py",
     "backup_messages.json",
     "account_messages.json",

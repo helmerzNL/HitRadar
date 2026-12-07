@@ -24,7 +24,7 @@ from quart import Quart, Request, Response, abort, g, jsonify, render_template, 
 from analyses import Analyses, AnalysisProblem, identifier
 from artists import Lookup
 from auth import AVATAR_LIMIT, Auth, image_bytes
-from backups import ZIP_LIMIT, BackupProblem, Backups, Maintenance, finish_thread
+from backups import ZIP_LIMIT, BackupOperations, BackupProblem, Backups, Maintenance, finish_thread
 from chart_statistics import Statistics
 from charts import FILE_LIMIT, Charts, ImportProblem, edition_fields, import_review_reason, parse_file
 from import_jobs import ImportJobs
@@ -189,11 +189,45 @@ def create_app():
     data = Path(os.environ.get("HITRADAR_DATA_DIR", str(ROOT / "data")))
     backups = Backups(data, VERSION)
     maintenance = Maintenance()
+    backup_operations = BackupOperations(backups)
+    backup_operation_lock = asyncio.Lock()
+    app.extensions["backup_operations"] = backup_operations
 
     @app.before_request
     async def guard_data_access():
-        if request.path == "/healthz":
+        if request.path in {"/healthz", "/sw.js", "/manifest.webmanifest"} or request.path.startswith(
+            "/static/"
+        ):
             return
+        if request.method == "GET" and re.fullmatch(r"/api/backups/operations/[a-f0-9]{32}", request.path):
+            return
+        if (
+            maintenance.busy
+            and request.method == "GET"
+            and (
+                request.path
+                in {
+                    "/",
+                    "/artist",
+                    "/track",
+                    "/charts",
+                    "/import",
+                    "/profile",
+                    "/profile/ai",
+                    "/settings",
+                    "/analyze",
+                    "/statistics",
+                }
+                or re.fullmatch(r"/charts/[a-f0-9]{32}(/edit)?", request.path)
+            )
+            and backup_operations.matches(request.cookies.get(auth.cookie))
+        ):
+            locale = request.args.get("lang", "nl")
+            if locale not in BACKUP_MESSAGES:
+                locale = "nl"
+            return await render_template(
+                "backup_wait.html", locale=locale, backup_copy=BACKUP_MESSAGES[locale]
+            )
         await maintenance.enter()
         g.data_access = True
 
@@ -264,6 +298,7 @@ def create_app():
         await finish_thread(jobs.acquire)
         try:
             await finish_thread(backups.initialize)
+            await finish_thread(backup_operations.initialize)
             await finish_thread(auth.initialize)
             await finish_thread(oauth.initialize)
             await finish_thread(charts.initialize)
@@ -279,6 +314,7 @@ def create_app():
 
     @app.after_serving
     async def stop_import_worker():
+        await backup_operations.shutdown()
         await jobs.shutdown()
 
     @app.before_request
@@ -292,6 +328,7 @@ def create_app():
         if request.method == "POST" and (
             request.path.startswith(("/api/auth/", "/api/push/"))
             or request.path in {"/api/backups", "/api/backups/restore"}
+            or request.path.startswith("/api/backups/operations")
         ):
             limit = AVATAR_LIMIT if request.path == "/api/auth/avatar" else 8192
             if (request.content_length or 0) > limit or len(await request.get_data()) > limit:
@@ -576,6 +613,7 @@ def create_app():
                 if auth.setup_hash
                 else "unconfigured",
                 beta=beta,
+                backup_copy=BACKUP_MESSAGES[locale],
             )
         return await render_template(
             "index.html",
@@ -605,16 +643,150 @@ def create_app():
         )
 
     async def backup_owner():
-        if request.method == "POST" and request.headers.get("Origin") != origin:
+        if request.method in {"POST", "DELETE"} and request.headers.get("Origin") != origin:
             abort(403)
         return await auth.require_account(owner=True)
+
+    @app.get("/api/backups/operations")
+    async def backup_latest_operation():
+        await backup_owner()
+        return jsonify(operation=backup_operations.public())
+
+    @app.get("/api/backups/operations/<identifier>")
+    async def backup_operation_status(identifier):
+        # Progress remains available during maintenance without opening the live databases.
+        state = backup_operations.public()
+        if not state or state["id"] != identifier:
+            abort(404)
+        if not backup_operations.matches(request.cookies.get(auth.cookie)):
+            if maintenance.busy:
+                abort(404)
+            async with maintenance.shared():
+                await backup_owner()
+        return jsonify(state)
+
+    @app.post("/api/backups/operations")
+    async def backup_start_operation():
+        await backup_owner()
+        payload = await request.get_json()
+        if not isinstance(payload, dict) or payload.get("kind") not in {"create", "restore", "upload"}:
+            raise BackupProblem("invalid")
+        kind = payload["kind"]
+        identifier = payload.get("id")
+        if identifier is not None and (
+            not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{32}", identifier)
+        ):
+            raise BackupProblem("invalid")
+        if kind == "restore":
+            if payload.get("confirmed") is not True:
+                raise BackupProblem("confirm")
+            await finish_thread(backups.path, payload.get("name"))
+        size = payload.get("size", 0)
+        if kind == "upload" and (type(size) is not int or not 0 < size <= ZIP_LIMIT):
+            raise BackupProblem("size")
+        if kind != "upload" and (type(size) is not int or size != 0):
+            raise BackupProblem("invalid")
+        session = request.cookies.get(auth.cookie)
+        async with backup_operation_lock:
+            state = backup_operations.public()
+            if identifier and state and state["id"] == identifier:
+                if (
+                    not backup_operations.matches(session)
+                    or state["kind"] != kind
+                    or state["name"] != payload.get("name")
+                    or state["size"] != size
+                ):
+                    raise BackupProblem("invalid")
+                return jsonify(state), 202
+            result = await finish_thread(
+                backup_operations.start,
+                kind,
+                session,
+                name=payload.get("name"),
+                size=size,
+                identifier=identifier,
+            )
+            if kind != "upload":
+                backup_operations.task = asyncio.create_task(
+                    backup_operations.run(maintenance, auth, session, app.logger)
+                )
+        return jsonify(result), 202
+
+    @app.put("/api/backups/operations/<identifier>/upload")
+    async def backup_receive_chunk(identifier):
+        await backup_owner()
+        if (
+            request.mimetype != "application/zip"
+            or not backup_operations.matches(request.cookies.get(auth.cookie))
+            or backup_operations.state["id"] != identifier
+            or not re.fullmatch(r"\d{1,10}", request.headers.get("Upload-Offset", ""))
+        ):
+            raise BackupProblem("invalid")
+        if (request.content_length or 0) > 4 * 1024 * 1024:
+            raise BackupProblem("size")
+        chunk = await request.get_data()
+        if len(chunk) > 4 * 1024 * 1024:
+            raise BackupProblem("size")
+        async with backup_operation_lock:
+            result = await finish_thread(
+                backup_operations.receive, int(request.headers["Upload-Offset"]), chunk
+            )
+        return jsonify(result)
+
+    @app.post("/api/backups/operations/<identifier>/finish")
+    async def backup_finish_upload(identifier):
+        await backup_owner()
+        async with backup_operation_lock:
+            state = backup_operations.public()
+            if (
+                not state
+                or state["id"] != identifier
+                or not backup_operations.matches(request.cookies.get(auth.cookie))
+            ):
+                raise BackupProblem("missing")
+            if state["state"] == "receiving":
+                if state["step"] != state["steps"]:
+                    raise BackupProblem("invalid")
+                backup_operations.update(state="running", phase="waiting", step=0, steps=0)
+                backup_operations.task = asyncio.create_task(
+                    backup_operations.run(maintenance, auth, request.cookies.get(auth.cookie), app.logger)
+                )
+        return jsonify(backup_operations.public()), 202
+
+    @app.post("/api/backups/operations/<identifier>/cancel")
+    async def backup_cancel_upload(identifier):
+        await backup_owner()
+        async with backup_operation_lock:
+            state = backup_operations.public()
+            if not state or state["id"] != identifier:
+                raise BackupProblem("missing")
+            if state["state"] != "receiving":
+                raise BackupProblem("busy")
+            backup_operations.update(state="failed", error="interrupted")
+            backup_operations.upload_path.unlink(missing_ok=True)
+        return jsonify(ok=True)
+
+    @app.post("/api/backups/operations/<identifier>/dismiss")
+    async def backup_dismiss_operation(identifier):
+        if request.headers.get("Origin") != origin:
+            abort(403)
+        if not backup_operations.matches(request.cookies.get(auth.cookie)):
+            await backup_owner()
+        async with backup_operation_lock:
+            state = backup_operations.public()
+            if not state or state["id"] != identifier:
+                raise BackupProblem("missing")
+            if state["state"] not in {"done", "failed", "dismissed"}:
+                raise BackupProblem("busy")
+            backup_operations.update(state="dismissed")
+        return jsonify(ok=True)
 
     @asynccontextmanager
     async def backup_maintenance():
         await maintenance.leave()
         g.data_access = False
         async with maintenance.exclusive():
-            # Another restore may have invalidated this session while the request was waiting.
+            # Re-check authorization after draining concurrent data requests.
             await backup_owner()
             yield
 
@@ -626,6 +798,8 @@ def create_app():
     @app.post("/api/backups")
     async def backup_create():
         await backup_owner()
+        if backup_operations.busy:
+            raise BackupProblem("busy")
         async with backup_maintenance():
             result = await finish_thread(backups.create)
         return jsonify(result), 201
@@ -638,9 +812,24 @@ def create_app():
             backups.folder, path.name, mimetype="application/zip", as_attachment=True
         )
 
+    @app.delete("/api/backups/<name>")
+    async def backup_delete(name):
+        await backup_owner()
+        payload = await request.get_json()
+        if not isinstance(payload, dict) or payload.get("confirmed") is not True:
+            raise BackupProblem("confirm")
+        async with backup_operation_lock:
+            if backup_operations.busy:
+                raise BackupProblem("busy")
+            async with backup_maintenance():
+                await finish_thread(backups.delete, name)
+        return jsonify(ok=True)
+
     @app.post("/api/backups/upload")
     async def backup_upload():
         await backup_owner()
+        if backup_operations.busy:
+            raise BackupProblem("busy")
         if request.mimetype != "application/zip":
             raise BackupProblem("invalid")
         with tempfile.TemporaryDirectory(prefix=".upload-", dir=backups.folder) as temporary:
@@ -658,15 +847,15 @@ def create_app():
     @app.post("/api/backups/restore")
     async def backup_restore():
         await backup_owner()
+        if backup_operations.busy:
+            raise BackupProblem("busy")
         payload = await request.get_json()
         if not isinstance(payload, dict) or payload.get("confirmed") is not True:
             raise BackupProblem("confirm")
         name = payload.get("name")
         async with backup_maintenance():
             safety = await finish_thread(backups.restore, name)
-        response = jsonify(ok=True, safety_backup=safety["name"])
-        response.delete_cookie(auth.cookie, path="/", secure=auth.secure, httponly=True, samesite="Strict")
-        return response
+        return jsonify(ok=True, safety_backup=safety["name"])
 
     @app.get("/api/charts")
     async def chart_editions():

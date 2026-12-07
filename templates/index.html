@@ -30,7 +30,7 @@
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
   {% if page in ["chart-catalog", "chart-edit", "chart-editions"] %}<script src="/static/chart_catalog.js?v={{ asset_version }}" defer></script>{% endif %}
-  {% if page == "settings" and settings_tab == "backups" and account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
 <body data-vapid="{{ public_key }}" data-build="{{ build }}" data-owner="{{ 'true' if account.owner else 'false' }}">
   <a class="skip-link" href="#main-content">{{ account_copy.skip_content }}</a>
@@ -111,6 +111,7 @@
     </footer>
   </nav>
   <main class="page" id="main-content" tabindex="-1">
+    {% if account.owner and not (page == "settings" and settings_tab == "backups") %}{% include "backup_progress.html" %}{% endif %}
     {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "statistics" %}{% include "statistics.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
     <p id="navigation-status" role="status" data-failed="{{ account_copy.menu_failed }}" hidden></p>

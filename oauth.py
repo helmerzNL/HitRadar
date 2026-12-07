@@ -191,6 +191,11 @@ class OAuth:
         if not db.execute("SELECT 1 FROM accounts WHERE id=?", (account_id,)).fetchone():
             return None
         digest = hashlib.sha256()
+        revision = db.execute(
+            "SELECT revision FROM security_epochs WHERE account_id=?", (account_id,)
+        ).fetchone()
+        if revision:
+            digest.update(revision[0].encode())
         for row in db.execute(
             "SELECT credential, public_key FROM passkeys WHERE account_id=? ORDER BY credential",
             (account_id,),
