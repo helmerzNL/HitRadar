@@ -341,6 +341,7 @@ def create_app():
             "/artist",
             "/track",
             "/charts",
+            "/compare",
             "/import",
             "/profile",
             "/profile/ai",
@@ -527,6 +528,10 @@ def create_app():
     @app.get("/charts")
     async def charts_page():
         return await home(page="chart-catalog")
+
+    @app.get("/compare")
+    async def compare_page():
+        return await home(page="chart-compare")
 
     @app.get("/charts/<identifier>/edit")
     async def chart_edit_page(identifier):
@@ -947,6 +952,27 @@ def create_app():
         except ImportProblem as error:
             return jsonify(error=str(error)), 409
         return jsonify(ok=True)
+
+    @app.get("/api/charts/compare")
+    async def chart_compare():
+        if not await auth.signed_in():
+            abort(401)
+        editions = request.args.getlist("edition")
+        start, limit = request.args.get("start", "1"), request.args.get("limit", "50")
+        if (
+            not 2 <= len(editions) <= 30
+            or len(set(editions)) != len(editions)
+            or not all(re.fullmatch(r"[a-f0-9]{32}", edition) for edition in editions)
+            or not re.fullmatch(r"[0-9]{1,6}", start)
+            or not re.fullmatch(r"[0-9]{1,3}", limit)
+            or not 1 <= int(start)
+            or not 1 <= int(limit) <= 200
+        ):
+            abort(400)
+        result = await finish_thread(charts.compare, editions, int(start), int(limit))
+        if not result:
+            abort(404)
+        return jsonify(result)
 
     @app.get("/api/charts/<edition>/entries")
     async def chart_entries(edition):

@@ -29,6 +29,7 @@
   {% if page == "analyze" %}<script src="/static/analyze_report.js?v={{ asset_version }}" defer></script><script src="/static/analyze.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
+  {% if page == "chart-compare" %}<script src="/static/compare.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if page in ["chart-catalog", "chart-edit", "chart-editions"] %}<script src="/static/chart_catalog.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
@@ -96,6 +97,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       <span class="sidenav__label">{{ charts.stat_charts }}</span>
     </a>
+    <a class="sidenav__item{% if page == 'chart-compare' %} is-active{% endif %}" href="/compare?lang={{ locale }}" aria-label="{{ charts.compare }}" title="{{ charts.compare }}"{% if page == 'chart-compare' %} aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5v14H4zM15 5h5v14h-5zM9 8c3 0 3 8 6 8M9 14c3 0 3-6 6-6"/></svg>
+      <span class="sidenav__label">{{ charts.compare }}</span>
+    </a>
     <a class="sidenav__item{% if page == 'analyze' %} is-active{% endif %}" href="/analyze?lang={{ locale }}" aria-label="{{ analysis_copy.analyze }}" title="{{ analysis_copy.analyze }}"{% if page == 'analyze' %} aria-current="page"{% endif %}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M7 15l4-6 4 3 5-7"/></svg>
       <span class="sidenav__label">{{ analysis_copy.analyze }}</span>
@@ -112,7 +117,7 @@
   </nav>
   <main class="page" id="main-content" tabindex="-1">
     {% if account.owner and not (page == "settings" and settings_tab == "backups") %}{% include "backup_progress.html" %}{% endif %}
-    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "statistics" %}{% include "statistics.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% else %}{% include "charts.html" %}{% endif %}
+    {% if artist %}{% include "artist.html" %}{% elif track %}{% include "track.html" %}{% elif page == "analyze" %}{% include "analyze.html" %}{% elif page == "statistics" %}{% include "statistics.html" %}{% elif page == "import" %}{% include "import.html" %}{% elif page in ["profile", "profile-ai"] %}{% include "profile.html" %}{% elif page == "settings" %}{% include "settings.html" %}{% elif page == "chart-catalog" %}{% include "chart_catalog.html" %}{% elif page == "chart-edit" %}{% include "chart_edit.html" %}{% elif page == "chart-editions" %}{% include "chart_editions.html" %}{% elif page == "chart-compare" %}{% include "chart_compare.html" %}{% else %}{% include "charts.html" %}{% endif %}
     <p id="update-error" role="status" hidden>{{ messages.update_error }}</p>
     <p id="navigation-status" role="status" data-failed="{{ account_copy.menu_failed }}" hidden></p>
   </main>

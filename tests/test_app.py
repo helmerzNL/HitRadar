@@ -473,7 +473,7 @@ def test_language_menu_preserves_page_filters_and_build_details(monkeypatch, tmp
                 assert re.search(
                     r'href="/statistics\?lang=nl"(?: aria-current="page")? aria-label=', navigation
                 )
-                assert navigation.count('class="sidenav__label"') == 4
+                assert navigation.count('class="sidenav__label"') == 5
                 footer = html.split('<footer class="sidenav__footer">', 1)[1].split("</footer>", 1)[0]
                 assert f"v{app.VERSION}" in footer and build in footer
             about = await (await client.get("/settings?tab=about&lang=nl")).get_data(as_text=True)
