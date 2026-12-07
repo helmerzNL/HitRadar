@@ -86,7 +86,15 @@
     "compare_lines": "Lines between the editions show where each record went.",
     "compare_board": "Chart comparison",
     "compare_new_label": "New: not in the previous edition",
-    "compare_range": "Positions {from}–{to}"
+    "compare_range": "Positions {from}–{to}",
+    "compare_colours": "Line colours",
+    "compare_big_up": "Big risers",
+    "compare_small_up": "Small risers",
+    "compare_big_down": "Big fallers",
+    "compare_small_down": "Small fallers",
+    "compare_threshold": "A move of at least this many positions is big",
+    "compare_reset": "Reset colours",
+    "compare_unchanged": "Unchanged"
   },
   "nl": {
     "chart_view_editions": "Bekijk edities", "chart_top_five": "Top 5",
@@ -175,7 +183,15 @@
     "compare_lines": "Lijnen tussen de edities laten zien waar elke plaat naartoe is gegaan.",
     "compare_board": "Vergelijking van hitlijsten",
     "compare_new_label": "Nieuw: niet in de vorige editie",
-    "compare_range": "Posities {from}–{to}"
+    "compare_range": "Posities {from}–{to}",
+    "compare_colours": "Kleuren van de lijnen",
+    "compare_big_up": "Grote stijgers",
+    "compare_small_up": "Kleine stijgers",
+    "compare_big_down": "Grote dalers",
+    "compare_small_down": "Kleine dalers",
+    "compare_threshold": "Vanaf zoveel posities telt een verschuiving als groot",
+    "compare_reset": "Kleuren herstellen",
+    "compare_unchanged": "Ongewijzigd"
   },
   "it": {
     "chart_view_editions": "Visualizza edizioni", "chart_top_five": "Top 5",
@@ -264,7 +280,15 @@
     "compare_lines": "Le linee tra le edizioni mostrano dove è andato ogni disco.",
     "compare_board": "Confronto tra classifiche",
     "compare_new_label": "Nuovo: non nell'edizione precedente",
-    "compare_range": "Posizioni {from}–{to}"
+    "compare_range": "Posizioni {from}–{to}",
+    "compare_colours": "Colori delle linee",
+    "compare_big_up": "Grandi salite",
+    "compare_small_up": "Piccole salite",
+    "compare_big_down": "Grandi discese",
+    "compare_small_down": "Piccole discese",
+    "compare_threshold": "Da questo numero di posizioni in su lo spostamento è grande",
+    "compare_reset": "Ripristina i colori",
+    "compare_unchanged": "Invariato"
   },
   "fr": {
     "chart_view_editions": "Voir les éditions", "chart_top_five": "Top 5",
@@ -353,7 +377,15 @@
     "compare_lines": "Les lignes entre les éditions montrent où chaque disque est allé.",
     "compare_board": "Comparaison de classements",
     "compare_new_label": "Nouveau : absent de l'édition précédente",
-    "compare_range": "Positions {from}–{to}"
+    "compare_range": "Positions {from}–{to}",
+    "compare_colours": "Couleurs des lignes",
+    "compare_big_up": "Fortes hausses",
+    "compare_small_up": "Petites hausses",
+    "compare_big_down": "Fortes baisses",
+    "compare_small_down": "Petites baisses",
+    "compare_threshold": "Un mouvement d'au moins ce nombre de places est grand",
+    "compare_reset": "Rétablir les couleurs",
+    "compare_unchanged": "Inchangé"
   },
   "de": {
     "chart_view_editions": "Ausgaben ansehen", "chart_top_five": "Top 5",
@@ -442,7 +474,15 @@
     "compare_lines": "Linien zwischen den Ausgaben zeigen, wohin jede Platte gewandert ist.",
     "compare_board": "Vergleich von Hitlisten",
     "compare_new_label": "Neu: nicht in der vorherigen Ausgabe",
-    "compare_range": "Positionen {from}–{to}"
+    "compare_range": "Positionen {from}–{to}",
+    "compare_colours": "Farben der Linien",
+    "compare_big_up": "Große Aufsteiger",
+    "compare_small_up": "Kleine Aufsteiger",
+    "compare_big_down": "Große Absteiger",
+    "compare_small_down": "Kleine Absteiger",
+    "compare_threshold": "Ab so vielen Positionen gilt eine Bewegung als groß",
+    "compare_reset": "Farben zurücksetzen",
+    "compare_unchanged": "Unverändert"
   },
   "es": {
     "chart_view_editions": "Ver ediciones", "chart_top_five": "Top 5",
@@ -531,6 +571,14 @@
     "compare_lines": "Las líneas entre las ediciones muestran adónde fue cada disco.",
     "compare_board": "Comparación de listas",
     "compare_new_label": "Nuevo: no estaba en la edición anterior",
-    "compare_range": "Posiciones {from}–{to}"
+    "compare_range": "Posiciones {from}–{to}",
+    "compare_colours": "Colores de las líneas",
+    "compare_big_up": "Grandes subidas",
+    "compare_small_up": "Pequeñas subidas",
+    "compare_big_down": "Grandes bajadas",
+    "compare_small_down": "Pequeñas bajadas",
+    "compare_threshold": "Un movimiento de al menos este número de posiciones es grande",
+    "compare_reset": "Restablecer colores",
+    "compare_unchanged": "Sin cambios"
   }
 }

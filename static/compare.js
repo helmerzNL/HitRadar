@@ -15,6 +15,35 @@
   let current = null;
   let pinned = null;
   let request = 0;
+  const DEFAULTS = { big_up: "#1a7f37", small_up: "#7bc47f", big_down: "#c62828", small_down: "#f0a35e", threshold: 10 };
+  const STORAGE = "hitradar.compareColours";
+  let settings = { ...DEFAULTS };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE) || "{}");
+    for (const name of Object.keys(DEFAULTS)) {
+      const ok = name === "threshold" ? Number.isInteger(saved[name]) && saved[name] >= 1 && saved[name] <= 200
+        : /^#[0-9a-f]{6}$/i.test(saved[name]);
+      if (ok) settings[name] = saved[name];
+    }
+  } catch (error) {
+    console.warn("Could not read line colours", error);
+  }
+
+  function applySettings() {
+    for (const name of ["big_up", "small_up", "big_down", "small_down"]) {
+      board.style.setProperty(`--compare-${name.replace("_", "-")}`, settings[name]);
+      document.querySelector(`[data-colour="${name}"]`).value = settings[name];
+    }
+    el("compare-threshold").value = settings.threshold;
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify(settings));
+    } catch (error) {
+      console.warn("Could not store line colours", error);
+    }
+  }
 
   const text = (template, values) => template.replace(/\{(\w+)\}/g, (_, name) => values[name]);
   const make = (tag, className, content) => {
@@ -149,6 +178,7 @@
         item.value = row.position;
         item.dataset.track = row.track_id;
         item.dataset.column = index;
+        item.dataset.position = row.position;
         item.tabIndex = 0;
         const where = positions[row.track_id] || {};
         const next = columns[index + 1] && where[columns[index + 1].id];
@@ -242,7 +272,9 @@
         if (target) {
           const to = anchor(target, "left");
           const bend = (to.x - from.x) / 2;
-          const direction = from.y === to.y ? "same" : to.y < from.y ? "up" : "down";
+          const moved = Number(row.dataset.position) - Number(target.dataset.position);
+          const size = Math.abs(moved) >= settings.threshold ? "big" : "small";
+          const direction = moved === 0 ? "same" : `${moved > 0 ? "up" : "down"}-${size}`;
           path(track, `M${from.x} ${from.y}C${from.x + bend} ${from.y} ${to.x - bend} ${to.y} ${to.x} ${to.y}`,
             `compare-line compare-line--${direction}`);
         } else if (positions[track]?.[right.id]) {
@@ -295,6 +327,30 @@
     load(false);
   }
 
+  applySettings();
+  for (const input of document.querySelectorAll("[data-colour]")) {
+    input.addEventListener("input", () => {
+      settings[input.dataset.colour] = input.value;
+      applySettings();
+      saveSettings();
+    });
+  }
+  el("compare-threshold").addEventListener("change", (event) => {
+    const value = Number.parseInt(event.target.value, 10);
+    settings.threshold = value >= 1 && value <= 200 ? value : DEFAULTS.threshold;
+    applySettings();
+    saveSettings();
+    draw();
+  });
+  el("compare-colours-reset").addEventListener("click", () => {
+    settings = { ...DEFAULTS };
+    applySettings();
+    try {
+      localStorage.removeItem(STORAGE);
+    } catch (error) {
+      console.warn("Could not reset line colours", error);
+    }
+  });
   el("compare-add").addEventListener("click", () => {
     if (slots.length >= MAX) return;
     slots.push({ chart: "", edition: "" });

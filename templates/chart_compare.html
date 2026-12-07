@@ -17,6 +17,16 @@
       </label>
     </div>
   </form>
+  <details class="compare-colours">
+    <summary>{{ charts.compare_colours }}</summary>
+    <div class="compare-colour-grid">
+      {% for name in ('big_up', 'small_up', 'big_down', 'small_down') %}
+      <label><input type="color" data-colour="{{ name }}"> {{ charts['compare_' ~ name] }}</label>
+      {% endfor %}
+      <label>{{ charts.compare_threshold }} <input id="compare-threshold" type="number" min="1" max="200" inputmode="numeric"></label>
+      <button id="compare-colours-reset" type="button" class="secondary">{{ charts.compare_reset }}</button>
+    </div>
+  </details>
   <p id="compare-status" role="status">{{ charts.compare_empty }}</p>
   <p class="compare-hint">{{ charts.compare_hint }}</p>
   <div id="compare-board" class="compare-board" hidden tabindex="0" role="region" aria-label="{{ charts.compare_board }}"></div>
@@ -27,7 +37,7 @@
   </nav>
   <div id="compare-copy" hidden
     data-locale="{{ locale }}"
-    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'no_results') %}
+    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'compare_unchanged', 'compare_big_up', 'compare_small_up', 'compare_big_down', 'compare_small_down', 'no_results') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
     {% endfor %}></div>
 </section>

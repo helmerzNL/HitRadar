@@ -935,11 +935,19 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .compare-empty { padding: 12px; color: var(--muted); }
 .compare-lines { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible; }
 .compare-line { fill: none; stroke: var(--control-border); stroke-width: 1.5; opacity: 0.55; }
-.compare-line--up { stroke: var(--primary); }
-.compare-line--down { stroke-dasharray: 5 3; }
+.compare-line--up-big { stroke: var(--compare-big-up, #1a7f37); stroke-width: 3; opacity: 0.9; }
+.compare-line--up-small { stroke: var(--compare-small-up, #7bc47f); opacity: 0.9; }
+.compare-line--down-big { stroke: var(--compare-big-down, #c62828); stroke-width: 3; stroke-dasharray: 6 3; opacity: 0.9; }
+.compare-line--down-small { stroke: var(--compare-small-down, #f0a35e); stroke-dasharray: 6 3; opacity: 0.9; }
+.compare-colours { margin-top: 12px; }
+.compare-colours summary { cursor: pointer; font-weight: 600; min-height: var(--control-height); display: flex; align-items: center; }
+.compare-colour-grid { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 24px; padding: 8px 0; }
+.compare-colour-grid label { display: flex; align-items: center; gap: 8px; font-size: var(--text-sm); font-weight: 600; }
+.compare-colour-grid input[type="color"] { width: 44px; height: 44px; padding: 2px; }
+.compare-colour-grid input[type="number"] { width: 6rem; }
 .compare-line--stub { stroke-dasharray: 2 3; opacity: 0.8; }
 .has-highlight .compare-line { opacity: 0.12; }
-.has-highlight .compare-line.is-active { stroke: var(--primary); stroke-width: 3.5; opacity: 1; }
+.has-highlight .compare-line.is-active { stroke-width: 4; opacity: 1; }
 .has-highlight .compare-row:not(.is-active) { opacity: 0.55; }
 .compare-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 @media (prefers-reduced-motion: no-preference) { .compare-row, .compare-line { transition: opacity 0.15s var(--ease), background-color 0.15s var(--ease); } }
