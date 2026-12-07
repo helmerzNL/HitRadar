@@ -25,7 +25,7 @@ Every field below is required; unknown fields, arbitrary SQL, release-year calcu
 ```
 
 `chart_id` must be an actual 32-character lowercase hex chart ID. `calculation` is `stability`, `evolution`,
-`movement` or `artists`. `presentation` is `both` (graph and table) or `table`. Graphs are browser-rendered
+`movement`, `artists` or `report`. `presentation` is `both` (graph and table) or `table`. Graphs are browser-rendered
 from bounded results, not full chart dumps.
 
 - Inclusive `(year, week)` boundaries, ordered chronologically. Years 1900–9999.
@@ -70,6 +70,24 @@ by descending absolute size with deterministic artist/title/ID tie-breaks. Posit
 **Artists:** count distinct top-N tracks grouped by normalized imported artist credit. Collaborations stay together
 as recorded. Share denominator is the whole observed top-N cohort, not just the displayed groups. Sort by count
 descending then artist.
+
+**Report (automatic analysis):** one call that summarises the range; `track_ids` is empty. Only ranks within `top_n`
+(default 100 = whole chart) are used and adjacent editions are compared exactly as above. The result carries
+`report` instead of `rows` (`empty` is only true when the range has no editions): `overview`, `distribution`
+(moves between adjacent editions bucketed into `big_rise`/`small_rise`/`steady`/`small_fall`/`big_fall`, plus
+`unchanged`; steady = within `threshold` places, large = at least `max(10, threshold + 1)` places), `risers` and
+`fallers` (best single jump per track), `net_risers`/`net_fallers` (first vs last edition), `steadiness` (per
+adjacent pair share of retained tracks within the threshold), `steady_tracks` (tracks that never moved more than
+the threshold, at least two comparisons), `artists` (editions present, share and per-edition track counts),
+`artists_always`, `artist_peak`, `longevity` (tracks per number of editions), `longest_runs`, `churn` (new / left /
+retained per edition), `debuts`, `number_ones` and `volatile`. Lists hold at most `limit` rows.
+`GET /api/analyze/latest?chart_id=…&cadence=annual|weekly&count=1–60` returns the `start`/`end` bounds of the most
+recent imported editions for the quick-range control.
+
+The browser draws the report as local SVG (`static/analyze_report.js`) and exports it without a server round trip:
+PNG/SVG poster, print/PDF (charts redrawn light), summary text, JSON, CSV (text cells starting with `=+-@` are
+prefixed against spreadsheet formula injection) and a link of the form `/analyze#r=<base64url definition>`. The link
+holds only the definition; opening it requires a normal sign-in and runs on the recipient's own data.
 
 Original release years are not present in the track schema. Decade / release-year analysis is disabled with an
 explanation in every locale; chart edition years are never reused as original release years.

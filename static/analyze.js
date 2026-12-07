@@ -9,7 +9,7 @@
     return text(code) === code ? text("failed") : text(code);
   };
   let sources = [], saved = [], step = 0, loadedId = "", busy = false, ready = false;
-  let chosen = new Map(), searchRevision = 0;
+  let chosen = new Map(), searchRevision = 0, report = null;
   const stages = [...document.querySelectorAll("[data-step]")];
   const panels = [...document.querySelectorAll("[data-panel]")];
   const status = (name) => { el("status").textContent = name ? text(name) : ""; };
@@ -61,11 +61,12 @@
   }
   function calculationChanged() {
     const calculation = el("calculation").value;
-    el("calculation-help").textContent = text(`${calculation}_help`);
+    el("calculation-help").textContent = text(`${calculation}_help`) +
+      (calculation === "report" ? ` ${text("rep_report_help")}` : "");
     el("track-controls").hidden = calculation !== "evolution";
     el("top-control").hidden = calculation === "evolution";
-    el("threshold-control").hidden = calculation !== "stability";
-    el("limit-control").hidden = !["movement", "artists"].includes(calculation);
+    el("threshold-control").hidden = !["stability", "report"].includes(calculation);
+    el("limit-control").hidden = !["movement", "artists", "report"].includes(calculation);
     for (const [name, defaultValue] of [["top", 25], ["threshold", 2], ["limit", 10]]) {
       const control = el(name), inactive = el(`${name}-control`).hidden;
       // An invalid value from a previously visible setting must not trap focus in a hidden field.
@@ -86,6 +87,7 @@
   }
   function validPanel(index) {
     for (const control of panels[index].querySelectorAll("input, select")) {
+      if (control.closest(".analysis-quick")) continue;
       if (!control.checkValidity()) { showStep(index); control.reportValidity(); return false; }
     }
     if (index === 2 && el("calculation").value === "evolution" && !chosen.size) {
@@ -97,7 +99,7 @@
     for (let index = 0; index < 4; index++) if (!validPanel(index)) return false;
     return true;
   }
-  function changed() { el("result").hidden = true; status(""); }
+  function changed() { el("result").hidden = true; report = null; status(""); }
   function locking(value) {
     busy = value;
     el("form").setAttribute("aria-busy", String(value));
@@ -127,7 +129,7 @@
   function preset(calculation) {
     if (busy || !ready) return;
     el("calculation").value = calculation;
-    el("top").value = 25; el("threshold").value = 2; el("limit").value = 10;
+    el("top").value = calculation === "report" ? 100 : 25; el("threshold").value = 2; el("limit").value = 10;
     loadedId = ""; el("name").value = text(calculation); el("update").disabled = true;
     calculationChanged(); changed(); showStep(0);
     status("preset_ready");
@@ -146,7 +148,7 @@
   el("drop").addEventListener("drop", (event) => {
     event.preventDefault();
     const calculation = event.dataTransfer.getData("text/plain");
-    if (["stability", "evolution", "movement", "artists"].includes(calculation)) preset(calculation);
+    if (["report", "stability", "evolution", "movement", "artists"].includes(calculation)) preset(calculation);
   });
   function renderChosen() {
     el("selected").replaceChildren();
@@ -203,7 +205,15 @@
     for (const gap of result.boundary_gaps) node("li", `${text(gap.side)}: ${gap.missing} ${text("missing")}`, el("gaps"));
     el("empty").hidden = !result.empty;
     el("table").replaceChildren(); el("graph").replaceChildren(); el("graph-note").hidden = true;
-    if (!result.empty) {
+    const isReport = result.definition.calculation === "report";
+    el("export").hidden = !isReport || result.empty;
+    el("report").hidden = true; el("export-status").textContent = "";
+    el("graph").hidden = el("table").hidden = isReport;
+    report = null;
+    if (isReport && !result.empty) {
+      report = window.AnalysisReport.render(result, reportText, el("report"), result.definition.presentation === "both");
+      report.result = result;
+    } else if (!result.empty) {
       const table = node("table", undefined, el("table"));
       node("caption", `${text("results")} · ${text(result.definition.calculation)}`, table);
       const head = node("tr", undefined, node("thead", undefined, table));
@@ -219,6 +229,8 @@
     el("result").scrollIntoView({ behavior: "auto", block: "start" });
     el("result-title").focus({ preventScroll: true });
   }
+  // Report copy with {placeholders}: the report module fills them itself.
+  const reportText = (key) => text(key);
   function svgNode(tag, attributes, parent, content) {
     const child = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [name, value] of Object.entries(attributes)) child.setAttribute(name, value);
@@ -315,23 +327,28 @@
     el("saved-list").value = selected; savedSelection();
   }
   el("saved-list").addEventListener("change", savedSelection);
-  el("load").addEventListener("click", () => {
-    const item = saved.find((s) => s.id === el("saved-list").value);
-    if (!item) return;
-    const d = item.definition;
-    if (!sources.some((s) => s.id === d.chart_id && s.cadence === d.cadence)) {
-      el("save-status").textContent = text("source_error"); return;
-    }
-    loadedId = item.id; el("name").value = item.name;
+  // Fills the builder from a definition; false when its chart source is not (or no longer) available.
+  function applyDefinition(d, tracks = []) {
+    if (!sources.some((s) => s.id === d.chart_id && s.cadence === d.cadence)) return false;
     el("source").value = `${d.chart_id}:${d.cadence}`; sourceChanged(false);
     for (const side of ["start", "end"]) {
       el(`${side}-year`).value = d[side].year; el(`${side}-week`).value = d[side].week || 1;
     }
     el("calculation").value = d.calculation; el("top").value = d.top_n;
     el("threshold").value = d.threshold; el("limit").value = d.limit; el("presentation").value = d.presentation;
-    const metadata = new Map(item.tracks.map((track) => [track.id, track]));
+    const metadata = new Map(tracks.map((track) => [track.id, track]));
     chosen = new Map(d.track_ids.map((id) => [id, metadata.get(id) || { artist: text("not_observed"), title: id.slice(0, 8) }]));
-    renderChosen(); calculationChanged(); changed(); showStep(0); el("update").disabled = false;
+    renderChosen(); calculationChanged(); changed();
+    return true;
+  }
+  el("load").addEventListener("click", () => {
+    const item = saved.find((s) => s.id === el("saved-list").value);
+    if (!item) return;
+    if (!applyDefinition(item.definition, item.tracks)) {
+      el("save-status").textContent = text("source_error"); return;
+    }
+    loadedId = item.id; el("name").value = item.name;
+    showStep(0); el("update").disabled = false;
     el("save-status").textContent = text("loaded");
   });
   async function save(update) {
@@ -357,6 +374,79 @@
     } catch (error) { el("save-status").textContent = errorText(error); }
     finally { locking(false); }
   });
+  el("last-apply").addEventListener("click", async () => {
+    const item = source();
+    if (busy || !ready || !item || !el("last-count").reportValidity()) return;
+    locking(true); status("loading");
+    try {
+      const bounds = await api(`latest?chart_id=${item.id}&cadence=${item.cadence}&count=${el("last-count").value}`);
+      for (const side of ["start", "end"]) {
+        el(`${side}-year`).value = bounds[side].year; el(`${side}-week`).value = bounds[side].week || 1;
+      }
+      changed();
+      el("status").textContent = reportMessage("rep_last_done", { n: bounds.editions });
+    } catch (error) { el("status").textContent = errorText(error); }
+    finally { locking(false); }
+  });
+  el("last-count").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); el("last-apply").click(); }
+  });
+  const reportMessage = (key, values) => window.AnalysisReport.fmt(text(key), values);
+
+  // Export and share. Everything is produced in the browser from the result that is on screen.
+  const exportStatus = (key) => { el("export-status").textContent = key ? text(key) : ""; };
+  function download(blob, filename) {
+    const url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+  function baseName() {
+    const labels = report.result.report.labels;
+    const slug = report.result.chart.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "chart";
+    return `hitradar-${slug}-${labels[0]}-${labels.at(-1)}`;
+  }
+  async function exporting(action, done) {
+    if (!report) return;
+    exportStatus("");
+    try { await action(); exportStatus(done); }
+    catch (error) { if (error?.name !== "AbortError") exportStatus("rep_export_failed"); }
+  }
+  function shareLink() {
+    const url = new URL(location.href);
+    url.hash = `r=${btoa(JSON.stringify(report.result.definition)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+    return url.toString();
+  }
+  el("export-png").addEventListener("click", () => exporting(async () => download(await report.png(), `${baseName()}.png`)));
+  el("export-svg").addEventListener("click", () => exporting(() => download(report.svg(), `${baseName()}.svg`)));
+  el("export-json").addEventListener("click", () => exporting(() => download(report.json(), `${baseName()}.json`)));
+  el("export-csv").addEventListener("click", () => exporting(() => download(report.csv(), `${baseName()}.csv`)));
+  el("export-print").addEventListener("click", () => exporting(() => window.print()));
+  el("export-copy").addEventListener("click", () => exporting(() => navigator.clipboard.writeText(report.text()), "rep_copy_ok"));
+  el("export-link").addEventListener("click", () => exporting(() => navigator.clipboard.writeText(shareLink()), "rep_link_ok"));
+  el("export-share").hidden = typeof navigator.share !== "function";
+  el("export-share").addEventListener("click", () => exporting(async () => {
+    const data = { title: report.result.chart, text: report.text(), url: shareLink() };
+    const file = new File([await report.png()], `${baseName()}.png`, { type: "image/png" });
+    if (navigator.canShare?.({ files: [file] })) data.files = [file];
+    await navigator.share(data);
+  }, "rep_share_ok"));
+  window.addEventListener("beforeprint", () => report?.redraw(true));
+  window.addEventListener("afterprint", () => report?.redraw(false));
+  new MutationObserver(() => report?.redraw(false))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-accent"] });
+  // A shared link carries only the definition; opening it signs in as usual and runs it on local data.
+  function openSharedLink() {
+    const match = /^#r=([A-Za-z0-9_-]+)$/.exec(location.hash);
+    if (!match || !ready) return;
+    try {
+      const raw = atob(match[1].replace(/-/g, "+").replace(/_/g, "/"));
+      const definition = JSON.parse(raw);
+      if (!definition || typeof definition !== "object" || !definition.start || !definition.end
+        || !Array.isArray(definition.track_ids) || !applyDefinition(definition)) throw new Error("link");
+      showStep(3, false); el("form").requestSubmit();
+    } catch (error) { el("status").textContent = text("rep_link_failed"); }
+  }
+
   calculationChanged(); showStep(0, false);
   Promise.all([api("sources"), refreshSaved()]).then(([items]) => {
     sources = items; ready = sources.length > 0;
@@ -365,5 +455,6 @@
       node("option", `${item.name} · ${cadence} · ${item.editions} ${text("editions")}`, el("source")).value = `${item.id}:${item.cadence}`;
     }
     sourceChanged(); locking(false); status(ready ? "" : "no_sources");
+    openSharedLink();
   }).catch((error) => { locking(false); el("status").textContent = errorText(error); });
 })();
