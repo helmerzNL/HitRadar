@@ -430,6 +430,17 @@ def create_app():
             return jsonify(error="definition"), 400
         return await analysis_action(analyses.search_tracks, chart_id, query)
 
+    @app.get("/api/analyze/latest")
+    async def analysis_latest():
+        await auth.require_account()
+        count = request.args.get("count", "")
+        return await analysis_action(
+            analyses.latest,
+            request.args.get("chart_id"),
+            request.args.get("cadence"),
+            int(count) if count.isdecimal() and len(count) <= 3 else None,
+        )
+
     @app.post("/api/analyze/run")
     async def analysis_run():
         await analysis_write()

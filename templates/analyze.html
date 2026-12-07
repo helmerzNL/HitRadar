@@ -5,8 +5,8 @@
   </div>
   <h2>{{ analysis_copy.presets }}</h2>
   <div class="analysis-presets">
-    {% for calculation in ("stability", "evolution", "movement", "artists") %}
-    <button type="button" class="analysis-preset" draggable="true" data-calculation="{{ calculation }}">
+    {% for calculation in ("report", "stability", "evolution", "movement", "artists") %}
+    <button type="button" class="analysis-preset{% if calculation == 'report' %} analysis-preset--report{% endif %}" draggable="true" data-calculation="{{ calculation }}">
       <strong>{{ analysis_copy[calculation] }}</strong><span>{{ analysis_copy[calculation ~ "_help"] }}</span>
     </button>
     {% endfor %}
@@ -31,6 +31,11 @@
       </fieldset>
       <fieldset data-panel="1" hidden>
         <legend>{{ analysis_copy.filters }}</legend>
+        <div class="analysis-quick">
+          <label>{{ analysis_copy.rep_last_count }}<input id="analysis-last-count" type="number" min="1" max="60" value="10" aria-describedby="analysis-last-help"></label>
+          <button type="button" id="analysis-last-apply" class="secondary">{{ analysis_copy.rep_last_apply }}</button>
+          <p id="analysis-last-help">{{ analysis_copy.rep_last_label }}. {{ analysis_copy.rep_last_help }}</p>
+        </div>
         <p id="range-help">{{ analysis_copy.range_help }}</p>
         <div class="analysis-controls">
           <label>{{ analysis_copy.start_year }}<input id="analysis-start-year" type="number" min="1900" max="9999" required aria-describedby="range-help"></label>
@@ -43,7 +48,7 @@
         <legend>{{ analysis_copy.calculation }}</legend>
         <label>{{ analysis_copy.calculation }}
           <select id="analysis-calculation">
-            {% for calculation in ("stability", "evolution", "movement", "artists") %}<option value="{{ calculation }}">{{ analysis_copy[calculation] }}</option>{% endfor %}
+            {% for calculation in ("report", "stability", "evolution", "movement", "artists") %}<option value="{{ calculation }}">{{ analysis_copy[calculation] }}</option>{% endfor %}
           </select>
         </label>
         <p id="analysis-calculation-help"></p>
@@ -78,6 +83,21 @@
 <section class="box analysis" id="analysis-result" aria-labelledby="analysis-result-title" hidden>
   <h2 id="analysis-result-title" tabindex="-1">{{ analysis_copy.results }}</h2>
   <p id="analysis-result-summary"></p>
+  <div id="analysis-export" class="analysis-export" hidden>
+    <h3>{{ analysis_copy.rep_export }}</h3>
+    <div class="analysis-actions">
+      <button type="button" id="analysis-export-png">{{ analysis_copy.rep_png }}</button>
+      <button type="button" id="analysis-export-svg" class="secondary">{{ analysis_copy.rep_svg }}</button>
+      <button type="button" id="analysis-export-print" class="secondary">{{ analysis_copy.rep_print }}</button>
+      <button type="button" id="analysis-export-copy" class="secondary">{{ analysis_copy.rep_copy }}</button>
+      <button type="button" id="analysis-export-link" class="secondary">{{ analysis_copy.rep_link }}</button>
+      <button type="button" id="analysis-export-share" class="secondary" hidden>{{ analysis_copy.rep_share }}</button>
+      <button type="button" id="analysis-export-json" class="secondary">{{ analysis_copy.rep_json }}</button>
+      <button type="button" id="analysis-export-csv" class="secondary">{{ analysis_copy.rep_csv }}</button>
+    </div>
+    <p id="analysis-export-status" role="status" aria-live="polite"></p>
+  </div>
+  <div id="analysis-report" class="analysis-report" hidden></div>
   <p>{{ analysis_copy.observed }}</p>
   <ul id="analysis-gaps"></ul>
   <p id="analysis-empty" hidden>{{ analysis_copy.empty }}</p>

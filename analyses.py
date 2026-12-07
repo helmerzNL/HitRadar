@@ -12,7 +12,8 @@ from charts import key
 MAX_EDITIONS = 60
 MAX_ENTRIES = 100_000
 MAX_SAVED = 50
-CALCULATIONS = {"stability", "evolution", "movement", "artists"}
+CALCULATIONS = {"stability", "evolution", "movement", "artists", "report"}
+BIG_MOVE = 10  # Rank change from which a move counts as "large" in the automatic report.
 
 
 class AnalysisProblem(ValueError):
@@ -102,6 +103,253 @@ def gap(previous, current, cadence, publisher_years=None):
     return (last - first).days // 7 - 1
 
 
+def report_summary(editions, positions, metadata, d):
+    """Automatic overview of one range: movements, steadiness, artists, longevity and churn.
+
+    Only observed ranks inside the top N are used. Adjacent means successive available editions,
+    exactly as for the other calculations, so a reported gap still counts as one comparison.
+    """
+    top, threshold, limit = d["top_n"], d["threshold"], d["limit"]
+    labels = [edition["label"] for edition in editions]
+    count = len(editions)
+    seen = [
+        {track: rank for track, rank in positions[edition["id"]].items() if rank <= top}
+        for edition in editions
+    ]
+
+    def order(track):
+        info = metadata[track]
+        return (info["artist_key"], info["title"], track)
+
+    def named(track, **values):
+        return {
+            "track_id": track,
+            "artist": metadata[track]["artist"],
+            "title": metadata[track]["title"],
+            **values,
+        }
+
+    appearances = {}
+    for index, ranks in enumerate(seen):
+        for track, rank in ranks.items():
+            appearances.setdefault(track, []).append((index, rank))
+    artist_keys = {metadata[track]["artist_key"] for track in appearances}
+    sizes = [len(ranks) for ranks in seen]
+
+    moves, steadiness, churn = [], [], []
+    for index in range(1, count):
+        before, after = seen[index - 1], seen[index]
+        common = before.keys() & after.keys()
+        deltas = {track: before[track] - after[track] for track in common}
+        same = sum(delta == 0 for delta in deltas.values())
+        near = sum(0 < abs(delta) <= threshold for delta in deltas.values())
+        steadiness.append(
+            {
+                "from": labels[index - 1],
+                "to": labels[index],
+                "retained": len(common),
+                "same": same,
+                "near_same": near,
+                "steady_pct": round(100 * (same + near) / len(common), 2) if common else None,
+            }
+        )
+        churn.append(
+            {
+                "edition": labels[index],
+                "size": len(after),
+                "new": len(after.keys() - before.keys()),
+                "left": len(before.keys() - after.keys()),
+                "retained": len(common),
+            }
+        )
+        moves.extend((delta, track, index) for track, delta in deltas.items())
+
+    buckets = {"big_rise": 0, "small_rise": 0, "steady": 0, "small_fall": 0, "big_fall": 0}
+    for delta, _, _ in moves:
+        if abs(delta) <= threshold:
+            buckets["steady"] += 1
+        elif abs(delta) >= max(BIG_MOVE, threshold + 1):
+            buckets["big_rise" if delta > 0 else "big_fall"] += 1
+        else:
+            buckets["small_rise" if delta > 0 else "small_fall"] += 1
+    unchanged = sum(delta == 0 for delta, _, _ in moves)
+
+    def jumps(rising):
+        best = {}
+        for delta, track, index in moves:
+            if delta and (delta > 0) == rising and abs(delta) > abs(best.get(track, (0,))[0]):
+                best[track] = (delta, index)
+        ranked = sorted(best.items(), key=lambda item: (-abs(item[1][0]), *order(item[0])))
+        return [
+            named(
+                track,
+                change=delta,
+                before=seen[index - 1][track],
+                after=seen[index][track],
+                **{"from": labels[index - 1], "to": labels[index]},
+            )
+            for track, (delta, index) in ranked[:limit]
+        ]
+
+    def net(rising):
+        if count < 2:
+            return []
+        both = [t for t in seen[0] if t in seen[-1] and (seen[0][t] - seen[-1][t] > 0) == rising]
+        both = [t for t in both if seen[0][t] != seen[-1][t]]
+        both.sort(key=lambda t: (-abs(seen[0][t] - seen[-1][t]), *order(t)))
+        return [
+            named(t, change=seen[0][t] - seen[-1][t], before=seen[0][t], after=seen[-1][t])
+            for t in both[:limit]
+        ]
+
+    artists = {}
+    for index, ranks in enumerate(seen):
+        for track in ranks:
+            info = metadata[track]
+            group = artists.setdefault(
+                info["artist_key"], {"artist": info["artist"], "presence": [0] * count, "tracks": set()}
+            )
+            group["presence"][index] += 1
+            group["tracks"].add(track)
+    persistent = sorted(
+        artists.items(),
+        key=lambda item: (-sum(map(bool, item[1]["presence"])), -len(item[1]["tracks"]), item[0]),
+    )
+    always = [item for item in persistent if all(item[1]["presence"])] if count > 1 else []
+    peak = max(
+        (
+            (group["presence"][index], key_, index)
+            for key_, group in artists.items()
+            for index in range(count)
+        ),
+        key=lambda item: (item[0], -item[2], item[1]),
+        default=None,
+    )
+    pair_moves = {}
+    for delta, track, _ in moves:
+        pair_moves.setdefault(track, []).append(delta)
+    steady_tracks = sorted(
+        (
+            t
+            for t, deltas in pair_moves.items()
+            if len(deltas) >= 2 and all(abs(x) <= threshold for x in deltas)
+        ),
+        key=lambda t: (
+            -len(pair_moves[t]),
+            sum(rank for _, rank in appearances[t]) / len(appearances[t]),
+            *order(t),
+        ),
+    )
+
+    def run_length(track):
+        longest = current = 0
+        previous = -2
+        for index, _ in appearances[track]:
+            current = current + 1 if index == previous + 1 else 1
+            longest, previous = max(longest, current), index
+        return longest
+
+    def average(track):
+        return sum(rank for _, rank in appearances[track]) / len(appearances[track])
+
+    runs = {track: run_length(track) for track in appearances}
+    longest = sorted(appearances, key=lambda t: (-runs[t], average(t), *order(t)))[:limit]
+    debuts = {}
+    for index in range(1, count):
+        for track, rank in seen[index].items():
+            if track not in seen[index - 1] and rank < debuts.get(track, (top + 1,))[0]:
+                debuts[track] = (rank, index)
+    number_ones = {}
+    for ranks in seen:
+        for track, rank in ranks.items():
+            if rank == 1:
+                number_ones[track] = number_ones.get(track, 0) + 1
+    roller = [
+        t for t, deltas in pair_moves.items() if len(deltas) >= 2 and any(abs(x) > threshold for x in deltas)
+    ]
+    roller.sort(key=lambda t: (-sum(map(abs, pair_moves[t])) / len(pair_moves[t]), *order(t)))
+    longevity = {}
+    for seen_in in appearances.values():
+        longevity[len(seen_in)] = longevity.get(len(seen_in), 0) + 1
+
+    def artist_row(item):
+        _, group = item
+        present = sum(map(bool, group["presence"]))
+        return {
+            "artist": group["artist"],
+            "editions": present,
+            "share_pct": round(100 * present / count, 2),
+            "tracks": len(group["tracks"]),
+            "presence": group["presence"],
+        }
+
+    return {
+        "labels": labels,
+        "overview": {
+            "editions": count,
+            "tracks": len(appearances),
+            "artists": len(artist_keys),
+            "average_size": round(sum(sizes) / count, 1),
+            "comparisons": len(moves),
+            "ever_present": sum(len(ranks) == count for ranks in appearances.values()) if count > 1 else 0,
+            "top_n": top,
+        },
+        "distribution": {
+            **buckets,
+            "unchanged": unchanged,
+            "total": len(moves),
+            "big": max(BIG_MOVE, threshold + 1),
+        },
+        "risers": jumps(True),
+        "fallers": jumps(False),
+        "net_risers": net(True),
+        "net_fallers": net(False),
+        "steadiness": steadiness,
+        "steady_tracks": {
+            "total": len(steady_tracks),
+            "rows": [
+                named(t, pairs=len(pair_moves[t]), average_rank=round(average(t), 1))
+                for t in steady_tracks[:limit]
+            ],
+        },
+        "artists": [artist_row(item) for item in persistent[:limit]],
+        "artists_always": {"total": len(always), "names": [item[1]["artist"] for item in always[:limit]]},
+        "artist_peak": {
+            "artist": artists[peak[1]]["artist"],
+            "count": peak[0],
+            "edition": labels[peak[2]],
+        }
+        if peak
+        else None,
+        "longevity": [{"editions": k, "tracks": longevity.get(k, 0)} for k in range(1, count + 1)],
+        "longest_runs": [
+            named(t, run=runs[t], editions=len(appearances[t]), average_rank=round(average(t), 1))
+            for t in longest
+        ],
+        "churn": churn,
+        "debuts": [
+            named(t, position=rank, edition=labels[index])
+            for t, (rank, index) in sorted(
+                debuts.items(), key=lambda item: (item[1][0], item[1][1], *order(item[0]))
+            )[:limit]
+        ],
+        "number_ones": [
+            named(t, editions=n)
+            for t, n in sorted(number_ones.items(), key=lambda item: (-item[1], *order(item[0])))[:limit]
+        ],
+        "volatile": [
+            named(
+                t,
+                pairs=len(pair_moves[t]),
+                average_change=round(sum(map(abs, pair_moves[t])) / len(pair_moves[t]), 1),
+                best=min(rank for _, rank in appearances[t]),
+                worst=max(rank for _, rank in appearances[t]),
+            )
+            for t in roller[:limit]
+        ],
+    }
+
+
 def references(db, definition):
     chart = db.execute(
         """SELECT COALESCE(display_name, name) AS name, name_key FROM charts
@@ -169,6 +417,29 @@ class Analyses:
         if len(rows) > 400:
             raise AnalysisProblem("too_large")
         return [dict(row) for row in rows]
+
+    def latest(self, chart_id, cadence, count):
+        """Bounds of the most recent `count` imported editions of one source (annual or weekly)."""
+        if (
+            not identifier(chart_id)
+            or cadence not in ("annual", "weekly")
+            or not integer(count, 1, MAX_EDITIONS)
+        ):
+            raise AnalysisProblem("definition")
+        with closing(self.charts.connect()) as db:
+            rows = db.execute(
+                """SELECT year, week FROM editions WHERE chart_id = ?
+                   AND ((? = 'annual' AND week = 0) OR (? = 'weekly' AND week > 0))
+                   ORDER BY year DESC, week DESC LIMIT ?""",
+                (chart_id, cadence, cadence, count),
+            ).fetchall()
+        if not rows:
+            raise AnalysisProblem("source")
+        return {
+            "start": {"year": rows[-1]["year"], "week": rows[-1]["week"]},
+            "end": {"year": rows[0]["year"], "week": rows[0]["week"]},
+            "editions": len(rows),
+        }
 
     def search_tracks(self, chart_id, query):
         with closing(self.charts.connect()) as db:
@@ -329,6 +600,8 @@ class Analyses:
                                 "change": before[t] - after[t],
                             }
                         )
+        elif d["calculation"] == "report":
+            result["report"] = report_summary(editions, positions, metadata, d)
         elif d["calculation"] == "evolution":
             for track in result["series"]:
                 for edition in editions:
@@ -361,7 +634,7 @@ class Analyses:
                             "missing": edition["missing_before"],
                         }
                     )
-        result["empty"] = not result["rows"]
+        result["empty"] = not result["rows"] and "report" not in result
         return result
 
     def saved(self, account_id):
