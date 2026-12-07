@@ -729,10 +729,7 @@ class Charts:
                     (edition["id"], start, start + limit - 1),
                 ).fetchall()
                 edition["rows"] = [
-                    {
-                        key_: row[key_]
-                        for key_ in ("position", "track_id", "title", "artists")
-                    }
+                    {key_: row[key_] for key_ in ("position", "track_id", "title", "artists")}
                     for row in self.with_artists(db, rows)
                 ]
             positions = {}

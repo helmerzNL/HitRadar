@@ -8,7 +8,10 @@ from charts import Charts
 
 
 def rows(*titles):
-    return [{"position": index, "artist": "Artist " + title, "title": title} for index, title in enumerate(titles, 1)]
+    return [
+        {"position": index, "artist": "Artist " + title, "title": title}
+        for index, title in enumerate(titles, 1)
+    ]
 
 
 def test_compare_follows_records_across_editions_including_outside_the_range(tmp_path):
@@ -40,9 +43,9 @@ def test_compare_api_validates_input_and_requires_an_account(monkeypatch, tmp_pa
     monkeypatch.setattr(
         Auth,
         "account_for_token",
-        lambda _, token: {"id": token, "name": token, "avatar": False, "owner": False}
-        if token == "member"
-        else None,
+        lambda _, token: (
+            {"id": token, "name": token, "avatar": False, "owner": False} if token == "member" else None
+        ),
     )
 
     async def check():
@@ -56,7 +59,9 @@ def test_compare_api_validates_input_and_requires_an_account(monkeypatch, tmp_pa
             member = {"Cookie": "hitradar-local=member"}
 
             def query(*ids, **extra):
-                return "/api/charts/compare?" + "&".join([f"edition={i}" for i in ids] + [f"{k}={v}" for k, v in extra.items()])
+                return "/api/charts/compare?" + "&".join(
+                    [f"edition={i}" for i in ids] + [f"{k}={v}" for k, v in extra.items()]
+                )
 
             assert (await client.get(query(one, two))).status_code == 401
             response = await client.get(query(one, two, three, limit=1), headers=member)
@@ -86,9 +91,9 @@ def test_compare_page_is_localized_in_every_language(monkeypatch, tmp_path):
     monkeypatch.setattr(
         Auth,
         "account_for_token",
-        lambda _, token: {"id": token, "name": token, "avatar": False, "owner": False}
-        if token == "member"
-        else None,
+        lambda _, token: (
+            {"id": token, "name": token, "avatar": False, "owner": False} if token == "member" else None
+        ),
     )
 
     async def check():
