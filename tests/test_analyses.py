@@ -384,9 +384,15 @@ def test_ui_literal_elements_and_script_syntax():
             "overflow-x: auto;",
         )
     )
+    report_script = (app.ROOT / "static/analyze_report.js").read_text()
+    assert "innerHTML" not in report_script and "outerHTML" not in report_script
+    assert "style:" not in report_script  # inline styles are blocked by the Content Security Policy
+    for identifier in ("report", "export-png", "export-csv", "export-link", "last-apply", "last-count"):
+        assert f'id="analysis-{identifier}"' in template
     node = shutil.which("node")
     if node:
-        subprocess.run([node, "--check", str(Path(app.__file__).parent / "static/analyze.js")], check=True)
+        for name in ("analyze.js", "analyze_report.js", "analyze_pdf.js"):
+            subprocess.run([node, "--check", str(Path(app.__file__).parent / "static" / name)], check=True)
 
 
 def test_routes_auth_origin_crud_payload_cache_and_locales(monkeypatch, tmp_path):
@@ -488,3 +494,95 @@ def test_import_only_in_charts_header_and_owner_enforced(monkeypatch, tmp_path):
         await instance.shutdown()
 
     asyncio.run(check())
+
+
+def report_chart(engine):
+    editions = [
+        rows((1, "A", "One"), (2, "B", "Two"), (3, "C", "Three"), (4, "D", "Four")),
+        rows((1, "A", "One"), (3, "B", "Two"), (14, "C", "Three"), (2, "E", "Five")),
+        rows((2, "A", "One"), (1, "E", "Five"), (4, "B", "Two"), (30, "C", "Three")),
+    ]
+    for year, entries in zip((2020, 2021, 2022), editions, strict=True):
+        engine.charts.save("Report Chart", year, 0, entries)
+    definition = sample(engine)
+    definition.update(
+        chart_id=next(s["id"] for s in engine.sources() if s["name"] == "Report Chart"),
+        start={"year": 2020, "week": 0},
+        end={"year": 2022, "week": 0},
+        calculation="report",
+        top_n=100,
+        threshold=2,
+        limit=5,
+    )
+    return definition
+
+
+def test_report_movements_steadiness_artists_and_churn(engine):
+    result = engine.run(report_chart(engine))
+    report = result["report"]
+    assert result["rows"] == [] and result["empty"] is False
+    assert report["labels"] == ["2020", "2021", "2022"]
+    assert report["overview"] == {
+        "editions": 3,
+        "tracks": 5,
+        "artists": 5,
+        "average_size": 4.0,
+        "comparisons": 7,
+        "ever_present": 3,
+        "top_n": 100,
+    }
+    # C falls 3→14 (-11) and 14→30 (-16); the other moves stay within the two-position threshold.
+    assert report["distribution"] == {
+        "big_rise": 0,
+        "small_rise": 0,
+        "steady": 5,
+        "small_fall": 0,
+        "big_fall": 2,
+        "unchanged": 1,
+        "total": 7,
+        "big": 10,
+    }
+    assert [row["title"] for row in report["fallers"]][:1] == ["Three"]
+    assert report["fallers"][0]["change"] == -16 and report["fallers"][0]["after"] == 30
+    assert report["net_fallers"][0]["change"] == -27
+    assert [row["steady_pct"] for row in report["steadiness"]] == [66.67, 75.0]
+    assert report["churn"][0] == {"edition": "2021", "size": 4, "new": 1, "left": 1, "retained": 3}
+    assert report["debuts"][0]["title"] == "Five" and report["debuts"][0]["position"] == 2
+    assert report["artists"][0]["editions"] == 3 and len(report["artists"][0]["presence"]) == 3
+    assert report["artists_always"]["total"] == 3
+    assert report["longevity"] == [
+        {"editions": 1, "tracks": 1},
+        {"editions": 2, "tracks": 1},
+        {"editions": 3, "tracks": 3},
+    ]
+    assert {row["title"] for row in report["number_ones"]} == {"One", "Five"}
+    assert report["steady_tracks"]["total"] == 2  # One and Two never move more than the threshold.
+
+
+def test_report_respects_top_n_and_single_edition_and_empty_range(engine):
+    definition = report_chart(engine)
+    definition["top_n"] = 3
+    report = engine.run(definition)["report"]
+    # Only ranks 1–3 are observed, so Four (rank 4) and the lower ranks never appear.
+    assert report["overview"]["tracks"] == 4 and "Four" not in str(report["longest_runs"])
+    definition["end"] = definition["start"]
+    single = engine.run(definition)["report"]
+    assert single["distribution"]["total"] == 0 and single["churn"] == [] and single["risers"] == []
+    assert single["artists_always"]["total"] == 0
+    definition.update(start={"year": 1950, "week": 0}, end={"year": 1951, "week": 0})
+    assert engine.run(definition)["empty"] is True
+
+
+def test_report_definition_validation_and_latest_editions(engine):
+    definition = report_chart(engine)
+    assert validate({**definition, "track_ids": []}, calendar="publisher")["calculation"] == "report"
+    with pytest.raises(AnalysisProblem):
+        validate({**definition, "track_ids": ["a" * 32]}, calendar="publisher")
+    bounds = engine.latest(definition["chart_id"], "annual", 2)
+    assert bounds == {"start": {"year": 2021, "week": 0}, "end": {"year": 2022, "week": 0}, "editions": 2}
+    assert engine.latest(definition["chart_id"], "annual", 60)["editions"] == 3
+    for bad in (0, 61, True, "2"):
+        with pytest.raises(AnalysisProblem):
+            engine.latest(definition["chart_id"], "annual", bad)
+    with pytest.raises(AnalysisProblem):
+        engine.latest(definition["chart_id"], "weekly", 3)

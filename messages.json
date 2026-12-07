@@ -1,6 +1,6 @@
 {
   "en": {
-    "auth_setup": "Create owner passkey", "auth_login": "Sign in with a passkey", "auth_code": "Setup code",
+    "auth_setup": "Set up your owner account", "auth_login": "Sign in with a passkey", "auth_code": "Setup code",
     "auth_logout": "Sign out", "auth_unconfigured": "Ask the administrator to configure the setup code.",
     "auth_failed": "The passkey action did not complete. Try again.", "auth_bad_code": "The setup code is incorrect.",
     "auth_unavailable": "Use a recent browser and the configured HTTPS address for passkeys.",
@@ -24,7 +24,7 @@
     "update_error": "The GitHub release check failed. The running app is unaffected."
   },
   "nl": {
-    "auth_setup": "Passkey voor eigenaar maken", "auth_login": "Inloggen met een passkey", "auth_code": "Setupcode",
+    "auth_setup": "Eigenaarsaccount instellen", "auth_login": "Inloggen met een passkey", "auth_code": "Setupcode",
     "auth_logout": "Uitloggen", "auth_unconfigured": "Vraag de beheerder om de setupcode in te stellen.",
     "auth_failed": "De passkey-actie is niet voltooid. Probeer het opnieuw.", "auth_bad_code": "De setupcode is onjuist.",
     "auth_unavailable": "Gebruik een recente browser en het ingestelde HTTPS-adres voor passkeys.",
@@ -48,7 +48,7 @@
     "update_error": "De GitHub-releasecontrole is mislukt. De app blijft gewoon werken."
   },
   "it": {
-    "auth_setup": "Crea la passkey del proprietario", "auth_login": "Accedi con una passkey", "auth_code": "Codice di configurazione",
+    "auth_setup": "Configura l’account proprietario", "auth_login": "Accedi con una passkey", "auth_code": "Codice di configurazione",
     "auth_logout": "Esci", "auth_unconfigured": "Chiedi all’amministratore di impostare il codice di configurazione.",
     "auth_failed": "Operazione con passkey non completata. Riprova.", "auth_bad_code": "Il codice di configurazione non è corretto.",
     "auth_unavailable": "Per le passkey usa un browser recente e l’indirizzo HTTPS configurato.",
@@ -72,7 +72,7 @@
     "update_error": "Il controllo delle versioni su GitHub non è riuscito. L’app continua a funzionare."
   },
   "fr": {
-    "auth_setup": "Créer la clé d’accès du propriétaire", "auth_login": "Se connecter avec une clé d’accès", "auth_code": "Code de configuration",
+    "auth_setup": "Configurer le compte propriétaire", "auth_login": "Se connecter avec une clé d’accès", "auth_code": "Code de configuration",
     "auth_logout": "Se déconnecter", "auth_unconfigured": "Demandez à l’administrateur de définir le code de configuration.",
     "auth_failed": "L’opération avec la clé d’accès n’a pas abouti. Réessayez.", "auth_bad_code": "Le code de configuration est incorrect.",
     "auth_unavailable": "Pour les clés d’accès, utilisez un navigateur récent et l’adresse HTTPS configurée.",
@@ -96,7 +96,7 @@
     "update_error": "La recherche de versions sur GitHub a échoué. L’application continue de fonctionner."
   },
   "de": {
-    "auth_setup": "Passkey für den Betreiber erstellen", "auth_login": "Mit Passkey anmelden", "auth_code": "Einrichtungscode",
+    "auth_setup": "Eigentümerkonto einrichten", "auth_login": "Mit Passkey anmelden", "auth_code": "Einrichtungscode",
     "auth_logout": "Abmelden", "auth_unconfigured": "Bitte die Administration, den Einrichtungscode festzulegen.",
     "auth_failed": "Die Passkey-Aktion wurde nicht abgeschlossen. Versuche es erneut.", "auth_bad_code": "Der Einrichtungscode ist falsch.",
     "auth_unavailable": "Verwende einen aktuellen Browser und die konfigurierte HTTPS-Adresse für Passkeys.",
@@ -120,7 +120,7 @@
     "update_error": "Die Versionsprüfung auf GitHub ist fehlgeschlagen. Die App läuft weiter."
   },
   "es": {
-    "auth_setup": "Crear clave de acceso del propietario", "auth_login": "Iniciar sesión con una clave de acceso", "auth_code": "Código de configuración",
+    "auth_setup": "Configurar cuenta propietaria", "auth_login": "Iniciar sesión con una clave de acceso", "auth_code": "Código de configuración",
     "auth_logout": "Cerrar sesión", "auth_unconfigured": "Pide al administrador que configure el código.",
     "auth_failed": "La operación con la clave de acceso no se completó. Inténtalo de nuevo.", "auth_bad_code": "El código de configuración no es correcto.",
     "auth_unavailable": "Para usar claves de acceso, abre la dirección HTTPS configurada con un navegador reciente.",

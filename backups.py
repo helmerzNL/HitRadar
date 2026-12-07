@@ -1,12 +1,14 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
 import sqlite3
 import stat
 import tempfile
+import threading
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,19 +18,10 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 ZIP_LIMIT = 1024 * 1024 * 1024
 EXPANDED_LIMIT = 2 * ZIP_LIMIT
 ENTRY_LIMIT = 10_000
-DATABASES = {"auth.sqlite3", "charts.sqlite3", "push.sqlite3"}
-REQUIRED_DATABASES = {"auth.sqlite3", "charts.sqlite3"}
+DATABASES = {"charts.sqlite3"}
+REQUIRED_DATABASES = DATABASES
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}
 NAME = re.compile(r"hitradar-\d{8}T\d{12}Z\.zip")
-TRANSIENT_AUTH = (
-    "sessions",
-    "challenges",
-    "setup_limit",
-    "invites",
-    "oauth_tokens",
-    "oauth_codes",
-    "oauth_families",
-)
 
 
 class BackupProblem(Exception):
@@ -125,15 +118,6 @@ def schema(db):
     }
 
 
-def scrub(db):
-    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    db.execute("PRAGMA secure_delete=ON")
-    for table in TRANSIENT_AUTH:
-        if table in tables:
-            db.execute(f"DELETE FROM {table}")
-    db.commit()
-
-
 class Backups:
     def __init__(self, data, version):
         self.data = data
@@ -158,10 +142,28 @@ class Backups:
 
     def list(self):
         return [
-            {"name": path.name, "size": path.stat().st_size}
+            {"name": path.name, "size": path.stat().st_size, "created": self.created_at(path)}
             for path in sorted(self.folder.glob("hitradar-*.zip"), reverse=True)
             if NAME.fullmatch(path.name) and path.is_file() and not path.is_symlink()
         ]
+
+    @staticmethod
+    def created_at(path):
+        try:
+            with ZipFile(path) as zipped:
+                if zipped.getinfo("manifest.json").file_size > 1024 * 1024:
+                    raise ValueError("Oversized backup manifest")
+                manifest = json.loads(zipped.read("manifest.json"))
+            created = datetime.fromisoformat(manifest["created"])
+            if created.tzinfo is None:
+                raise ValueError("Backup creation time has no timezone")
+            return created.isoformat()
+        except (BadZipFile, KeyError, ValueError, TypeError, AttributeError) as error:
+            logging.getLogger(__name__).warning("Invalid creation time in backup %s: %s", path.name, error)
+            return None
+
+    def delete(self, name):
+        self.path(name).unlink()
 
     def files(self):
         found = []
@@ -199,20 +201,21 @@ class Backups:
         os.link(source, target)
         return {"name": target.name, "size": target.stat().st_size}
 
-    def create(self):
+    def create(self, progress=None):
         with tempfile.TemporaryDirectory(prefix=".backup-", dir=self.folder) as temporary:
             staging = Path(temporary)
             metadata = {}
             total = 0
             archive = staging / "archive.zip"
             with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as zipped:
-                for name, source in self.files():
+                files = self.files()
+                for index, (name, source) in enumerate(files):
+                    if progress:
+                        progress("creating", index, len(files))
                     if name in DATABASES:
                         copy = staging / name
                         with closing(readonly(source)) as original, closing(sqlite3.connect(copy)) as db:
                             original.backup(db)
-                            if name == "auth.sqlite3":
-                                scrub(db)
                             if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                                 raise BackupProblem("database")
                         source = copy
@@ -222,12 +225,14 @@ class Backups:
                         raise BackupProblem("size")
                     metadata[name] = {"size": size, "sha256": self.digest(source)}
                     zipped.write(source, name)
+                    if progress:
+                        progress("creating", index + 1, len(files))
                 zipped.writestr(
                     "manifest.json",
                     json.dumps(
                         {
                             "application": "HitRadar",
-                            "format": 1,
+                            "format": 2,
                             "version": self.version,
                             "created": datetime.now(UTC).isoformat(),
                             "files": metadata,
@@ -238,7 +243,7 @@ class Backups:
                 raise BackupProblem("size")
             return self.publish(archive)
 
-    def validate(self, archive, destination):
+    def validate(self, archive, destination, progress=None):
         try:
             with ZipFile(archive) as zipped:
                 entries = zipped.infolist()
@@ -270,7 +275,7 @@ class Backups:
                     raise BackupProblem("invalid")
                 version = manifest.get("version", "")
                 if (
-                    manifest.get("format") != 1
+                    manifest.get("format") != 2
                     or not isinstance(version, str)
                     or not re.fullmatch(r"\d+\.\d+\.\d+", version)
                     or tuple(map(int, version.split("."))) > tuple(map(int, self.version.split(".")))
@@ -283,7 +288,9 @@ class Backups:
                     or not REQUIRED_DATABASES <= set(files)
                 ):
                     raise BackupProblem("invalid")
-                for name, metadata in files.items():
+                for index, (name, metadata) in enumerate(files.items()):
+                    if progress:
+                        progress("checking", index, len(files))
                     if not data_name(name) or not isinstance(metadata, dict):
                         raise BackupProblem("invalid")
                     item = zipped.getinfo(name)
@@ -297,6 +304,8 @@ class Backups:
                         raise BackupProblem("invalid")
                     if name in DATABASES:
                         self.validate_database(name, target)
+                    if progress:
+                        progress("checking", index + 1, len(files))
                 return files
         except (BadZipFile, ValueError, TypeError, KeyError, NotImplementedError, EOFError) as error:
             raise BackupProblem("invalid") from error
@@ -313,30 +322,20 @@ class Backups:
                     with closing(readonly(live)) as current:
                         if schema(db) != schema(current):
                             raise BackupProblem("incompatible")
-                elif name != "push.sqlite3" or schema(db) != {
-                    ("table", "push_tests"): "CREATE TABLE push_tests (sent_at INTEGER NOT NULL)"
-                }:
+                else:
                     raise BackupProblem("incompatible")
-                if (
-                    name == "auth.sqlite3"
-                    and not db.execute(
-                        "SELECT 1 FROM accounts JOIN passkeys ON accounts.id = passkeys.account_id "
-                        "WHERE accounts.id = 'owner'"
-                    ).fetchone()
-                ):
-                    raise BackupProblem("owner")
         except sqlite3.DatabaseError as error:
             raise BackupProblem("database") from error
 
-    def upload(self, source):
+    def upload(self, source, progress=None):
         if source.stat().st_size > ZIP_LIMIT:
             raise BackupProblem("size")
         with tempfile.TemporaryDirectory(prefix=".validate-", dir=self.folder) as temporary:
-            self.validate(source, Path(temporary))
+            self.validate(source, Path(temporary), progress)
         return self.publish(source)
 
-    def safe_target(self, name):
-        if not data_name(name):
+    def safe_target(self, name, *, recovery=False):
+        if not data_name(name) and not (recovery and name in {"auth.sqlite3", "push.sqlite3"}):
             raise BackupProblem("unsafe_path")
         target = self.data.joinpath(*name.split("/"))
         if target.is_symlink() or any(
@@ -352,7 +351,8 @@ class Backups:
         if journal.is_file() and not (folder / "committed").exists():
             entries = json.loads(journal.read_text(encoding="utf-8"))
             for name, existed in entries.items():
-                target = self.safe_target(name)
+                # Roll back unfinished journals written by the older full-backup implementation too.
+                target = self.safe_target(name, recovery=True)
                 original = folder / "original" / name
                 if original.is_file():
                     target.unlink(missing_ok=True)
@@ -362,21 +362,23 @@ class Backups:
                     target.unlink(missing_ok=True)
         shutil.rmtree(folder)
 
-    def restore(self, backup_name):
+    def restore(self, backup_name, progress=None):
         archive = self.path(backup_name)
         folder = Path(tempfile.mkdtemp(prefix=".restore-", dir=self.data))
         try:
             incoming = folder / "incoming"
             incoming.mkdir()
-            files = self.validate(archive, incoming)
-            with closing(sqlite3.connect(incoming / "auth.sqlite3")) as db:
-                scrub(db)
+            files = self.validate(archive, incoming, progress)
             with closing(sqlite3.connect(incoming / "charts.sqlite3")) as db, db:
                 db.execute("UPDATE import_items SET state = 'pending' WHERE state = 'running'")
                 db.execute("UPDATE import_jobs SET state = 'paused' WHERE state != 'completed'")
                 # A restored revision must never collide with a cached post-backup import.
                 db.execute("UPDATE library_state SET token = ?", (uuid4().hex,))
-            safety = self.create()
+            if progress:
+                progress("safety", 0, 0)
+            safety = self.create(
+                (lambda _phase, step, steps: progress("safety", step, steps)) if progress else None
+            )
             existing = dict(self.files())
             names = sorted(set(existing) | set(files))
             targets = {name: self.safe_target(name) for name in names}
@@ -390,7 +392,9 @@ class Backups:
             (folder / "journal.json").write_text(
                 json.dumps({name: name in existing for name in names}), encoding="utf-8"
             )
-            for name, target in targets.items():
+            for index, (name, target) in enumerate(targets.items()):
+                if progress:
+                    progress("replacing", index, len(targets))
                 if name in existing:
                     original = folder / "original" / name
                     original.parent.mkdir(parents=True, exist_ok=True)
@@ -398,9 +402,129 @@ class Backups:
                 if name in files:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     os.replace(incoming / name, target)
+                if progress:
+                    progress("replacing", index + 1, len(targets))
             (folder / "committed").touch()
         except BaseException:
             self.recover(folder)
             raise
         self.recover(folder)
         return safety
+
+
+class BackupOperations:
+    """One durable operation outside the databases that a restore replaces."""
+
+    def __init__(self, store):
+        self.store = store
+        self.path = store.folder / ".operation.json"
+        self.upload_path = store.folder / ".transfer.zip"
+        self.lock = threading.Lock()
+        self.state = None
+        self.task = None
+
+    def initialize(self):
+        if self.path.exists():
+            self.state = json.loads(self.path.read_text(encoding="utf-8"))
+            if self.busy:
+                self.update(state="failed", error="interrupted")
+        self.upload_path.unlink(missing_ok=True)
+
+    @property
+    def busy(self):
+        return self.state is not None and self.state["state"] in {"receiving", "running"}
+
+    def update(self, **values):
+        with self.lock:
+            self.state = {**self.state, **values}
+            temporary = self.path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(self.state), encoding="utf-8")
+            os.replace(temporary, self.path)
+
+    def start(self, kind, session, *, name=None, size=0, identifier=None):
+        if self.busy:
+            raise BackupProblem("busy")
+        self.state = {
+            "id": identifier or uuid4().hex,
+            "kind": kind,
+            "session": hashlib.sha256(session.encode()).hexdigest(),
+            "state": "receiving" if kind == "upload" else "running",
+            "phase": "uploading" if kind == "upload" else "waiting",
+            "step": 0,
+            "steps": size,
+            "name": name,
+            "size": size,
+            "error": None,
+            "result": None,
+        }
+        self.update()
+        if kind == "upload":
+            self.upload_path.write_bytes(b"")
+        return self.public()
+
+    def matches(self, session):
+        return bool(
+            self.state and session and self.state["session"] == hashlib.sha256(session.encode()).hexdigest()
+        )
+
+    def public(self):
+        with self.lock:
+            return (
+                {key: value for key, value in self.state.items() if key != "session"} if self.state else None
+            )
+
+    def progress(self, phase, step, steps):
+        self.update(phase=phase, step=step, steps=steps)
+
+    def receive(self, offset, chunk):
+        if not self.state or self.state["state"] != "receiving":
+            raise BackupProblem("busy")
+        current, total = self.state["step"], self.state["steps"]
+        if offset < 0 or not chunk or offset + len(chunk) > total:
+            raise BackupProblem("invalid")
+        with self.upload_path.open("r+b") as output:
+            if offset < current:
+                output.seek(offset)
+                if offset + len(chunk) > current or output.read(len(chunk)) != chunk:
+                    raise BackupProblem("invalid")
+                return self.public()
+            if offset != current:
+                raise BackupProblem("invalid")
+            output.seek(offset)
+            output.write(chunk)
+            output.flush()
+            os.fsync(output.fileno())
+        self.progress("uploading", offset + len(chunk), total)
+        return self.public()
+
+    async def run(self, maintenance, auth, session, logger):
+        try:
+            async with maintenance.exclusive():
+                account = await finish_thread(auth.account_for_token, session)
+                if not account or not account["owner"]:
+                    raise BackupProblem("owner")
+                kind = self.state["kind"]
+                if kind == "create":
+                    result = await finish_thread(self.store.create, self.progress)
+                elif kind == "restore":
+                    safety = await finish_thread(self.store.restore, self.state["name"], self.progress)
+                    result = {"safety_backup": safety["name"]}
+                else:
+                    result = await finish_thread(self.store.upload, self.upload_path, self.progress)
+                self.update(state="done", phase="done", result=result)
+        except BackupProblem as error:
+            logger.warning("HitRadar background backup rejected: %s", error)
+            self.update(state="failed", error=str(error))
+        except asyncio.CancelledError:
+            self.update(state="failed", error="interrupted")
+            raise
+        except Exception:
+            logger.exception("HitRadar background backup failed")
+            self.update(state="failed", error="failed")
+        finally:
+            self.upload_path.unlink(missing_ok=True)
+
+    async def shutdown(self):
+        if self.task:
+            # Complete disk work and retain its real outcome during graceful shutdown.
+            await self.task

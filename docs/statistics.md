@@ -76,6 +76,7 @@ existing chart/account/analysis data. The committed additive schema is
 `schema/v0.1.49-saved-statistics.sql`; an upgrade test starts with the pre-statistics database and checks parity
 and preserved data. Account deletion cascades to saved statistics.
 
-Create a fresh backup after updating: the existing exact-schema restore guard rejects older ZIP backups
-without `saved_statistics`. New backups include definitions and filter order. The pre-update database remains
-suitable for rollback. Use the synthetic isolated acceptance setup in `analyses.md`, opening `/statistics`.
+Saved definitions and filter order remain in `auth.sqlite3`: data-only ZIP restores preserve current
+statistics without exporting or replacing them. Separate host pre-update database backups include them
+and remain suitable for deployment rollback. Use the synthetic isolated acceptance setup in
+`analyses.md`, opening `/statistics`.

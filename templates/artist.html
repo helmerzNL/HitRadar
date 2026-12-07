@@ -1,6 +1,6 @@
 {% from "music_art.html" import icon, wave, stage %}
 <section class="artist-page spotlight-page" id="artist-page" data-name="{{ artist }}" data-locale="{{ locale }}" aria-labelledby="artist-title">
-  <p><a class="artist-back" href="/?lang={{ locale }}">&larr; {{ charts.back }}</a></p>
+  <p><a class="artist-back" href="/?lang={{ locale }}" data-previous="{{ charts.back_previous }}">&larr; <span>{{ charts.back }}</span></a></p>
   <div class="spotlight-hero artist-hero">
     <div class="artist-hero__body">
       <p class="spotlight-eyebrow">{{ icon("mic") }} {{ charts.spotlight_artist }}</p>

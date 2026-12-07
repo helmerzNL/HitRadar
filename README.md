@@ -68,6 +68,8 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   met een stapsgewijze sleep-/toetsenbordbouwer, grafieken, detailtabellen en privé bewaarde definities.
   Ontbrekende edities blijven zichtbaar; releasejaar-/decenniumanalyses wachten op oorspronkelijke releasemetadata.
   [Betekenis en limieten (EN)](docs/analyses.md). De eigenaar vindt **Charts importeren** in de kop van Charts.
+- **Vergelijken** – zet twee tot dertig edities van hitlijsten naast elkaar; lijnen tussen de edities laten zien waar elke plaat
+  naartoe is gegaan. Beweeg over een plaat om hem door alle edities te volgen; zoom met + en −, knijpen of Ctrl + scrollen. Exporteer de vergelijking als SVG of als PDF op A3/A2.
 - **Statistieken** – artiestvermeldingen, artiesten in meerdere hitlijsten en genreverhoudingen.
   Bouw, orden en bewaar filters met drag-and-drop of het toetsenbord; bekijk filters, grafieken en detailtabellen.
   Genreverhoudingen gebruiken opgeslagen artiestmetadata met zichtbare onbekende waarden.
@@ -84,9 +86,11 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
 - **Zes talen** – Nederlands, Engels, Italiaans, Frans, Duits en Spaans. Klik naast je profielmenu op de actieve
   vlag voor alle talen met hun eigen naam; de huidige pagina en filters blijven behouden.
 - **Installeerbaar als app** – een PWA voor computer, telefoon en tablet, met een lichte en donkere weergave.
-- **Veilig inloggen met passkeys** – geen wachtwoorden. De eigenaar nodigt andere gebruikers uit om mee te kijken.
+- **Veilig inloggen** – passkeys, wachtwoord met verplichte authenticator-MFA en optioneel OpenID Connect.
+  De eigenaar nodigt gebruikers uit en kan inloggen met wachtwoord uitschakelen zonder accounts buiten te sluiten.
+  [Authenticatie en herstel](docs/authentication.md).
 - **Je AI-assistent aansluiten** – doorzoek hitlijsten, tracks, artiesten en statistieken via MCP met OAuth en
-  je passkey. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
+  je account. Een assistent kan niets importeren, wijzigen of verwijderen; je kunt de toegang zelf intrekken.
   Zie ook [MCP instellen](docs/operations.md#mcp-and-ai-assistants).
 - **Zelf hosten** – één Docker-container voor `linux/amd64` en `linux/arm64`; je gegevens blijven bij jou.
 
@@ -141,7 +145,7 @@ beheerinterface.
 
 1. Open **Profiel → AI-apps** op `/profile/ai` (Instellingen verwijst daarheen) en kopieer het MCP-adres.
 2. Voeg dat adres als eigen HTTP-connector toe aan je assistent, bijvoorbeeld `https://hitradar.example.com/mcp`.
-3. Log in met je HitRadar-passkey en geef expliciet toestemming via OAuth.
+3. Log in op je HitRadar-account en geef expliciet toestemming via OAuth.
 
 Voor Claude Code:
 
@@ -176,24 +180,113 @@ tegelijk bestaan, ook voor dezelfde assistent, en afzonderlijk worden ingetrokke
 
 ## Screenshots
 
+Bekijk HitRadar **v1.0.2** in licht en donker: de galerij volgt het thema van je browser.
+De volledige catalogus hieronder bevat **38 schermen**, elk in beide thema's en in
+[het Nederlands](docs/screenshots/nl) en [het Engels](docs/screenshots/en).
+
+De opnamen gebruiken een geïsoleerde demonstratiebibliotheek met 3 hitlijsten, 40 edities, 36 tracks en
+960 noteringen. Posities en metadata zijn illustratieve voorbeelddata, geen officiële historische ranglijsten.
+Waar foto's, hoezen of audiofragmenten ontbreken, zie je de eigen illustraties van HitRadar.
+De desktopviewport is 1440 × 1000 pixels; lange instellingen en bouwers zijn volledig vastgelegd.
+De tabletopnamen zijn 768 × 1024 pixels.
+
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/nl/track.png" alt="Trackpagina van Hey Jude met hoes, fragment, statistieken per hitlijst en alle noteringen"></td>
-    <td width="50%"><img src="docs/screenshots/nl/artist.png" alt="Artiestenpagina van The Beatles met foto, genres, links en de tracks uit je bibliotheek"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/charts-dark.png"><img src="docs/screenshots/nl/charts.png" alt="Hitlijstenoverzicht met landenfilter, geïmporteerde periodes en links naar edities" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/track-dark.png"><img src="docs/screenshots/nl/track.png" alt="Bohemian Rhapsody met vinylillustratie, luisterlinks, aantallen en positieverloop" width="450"></picture></td>
   </tr>
   <tr>
-    <td align="center"><b>Per nummer</b>: noteringen, hoogste en gemiddelde positie</td>
-    <td align="center"><b>Per artiest</b>: info, fragmenten en noteringen</td>
+    <td align="center"><b>Je hitlijsten</b> — landen, periodes en edities</td>
+    <td align="center"><b>Het verhaal van een hit</b> — trackspotlight en chartgeschiedenis</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/nl/import.png" alt="Importpagina met een sleepvlak en twee CSV-bestanden met hitlijstnaam, jaar en week"></td>
-    <td width="50%"><img src="docs/screenshots/nl/home-dark.png" alt="Het trackoverzicht in de donkere weergave"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/artist-dark.png"><img src="docs/screenshots/nl/artist.png" alt="Queen in de spotlight met podiumillustratie, bibliotheekstatistieken en artiestinformatie" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/analyze-evolution-dark.png"><img src="docs/screenshots/nl/analyze-evolution.png" alt="Positieverloop van drie Queen-tracks met lijngrafiek, legenda en detailtabel" width="450"></picture></td>
   </tr>
   <tr>
-    <td align="center"><b>Importeren</b>: meerdere bestanden tegelijk</td>
-    <td align="center"><b>Donkere weergave</b></td>
+    <td align="center"><b>Artiesten in de spotlight</b> — informatie, tracks en mijlpalen</td>
+    <td align="center"><b>Chartgeschiedenis analyseren</b> — van definitie naar grafiek</td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/statistics-dark.png"><img src="docs/screenshots/nl/statistics.png" alt="Artiestvermeldingen in de top 10 van 2024–2025 met filters, staafdiagram en detailtabel" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/import-files-dark.png"><img src="docs/screenshots/nl/import-files.png" alt="Uploadvlak met twee CSV-bestanden en automatisch herkende hitlijstnaam, jaar en week" width="450"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Statistieken</b> — artiesten, hitlijsten en genres vergelijken</td>
+    <td align="center"><b>Bulkimport</b> — slepen, controleren en samen verwerken</td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/settings-dark.png"><img src="docs/screenshots/nl/settings.png" alt="Instellingen voor licht of donker, accentkleur, contrast, minder beweging en taal" width="450"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/nl/backups-dark.png"><img src="docs/screenshots/nl/backups.png" alt="Back-upbeheer met ZIP-back-up, download, upload en herstelbediening" width="450"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Jouw weergave</b> — thema, kleur en toegankelijkheid</td>
+    <td align="center"><b>Je gegevens blijven van jou</b> — back-up en herstel</td>
   </tr>
 </table>
+
+<details>
+<summary><b>Alle screenshots — open ieder scherm in licht of donker</b></summary>
+
+### Bibliotheek, hitlijsten en muziek
+
+| Scherm | Licht | Donker |
+|---|---|---|
+| Trackbibliotheek en tellers | [Licht](docs/screenshots/nl/home.png) | [Donker](docs/screenshots/nl/home-dark.png) |
+| Zoeken en filteren op hitlijst en jaren | [Licht](docs/screenshots/nl/library-filters.png) | [Donker](docs/screenshots/nl/library-filters-dark.png) |
+| Hitlijsten en landenfilter | [Licht](docs/screenshots/nl/charts.png) | [Donker](docs/screenshots/nl/charts-dark.png) |
+| Weekedities, jaarfilter en top 5 | [Licht](docs/screenshots/nl/editions.png) | [Donker](docs/screenshots/nl/editions-dark.png) |
+| Hitlijstnaam, omschrijving, land en logo beheren | [Licht](docs/screenshots/nl/chart-edit.png) | [Donker](docs/screenshots/nl/chart-edit-dark.png) |
+| Trackspotlight en luisterlinks | [Licht](docs/screenshots/nl/track.png) | [Donker](docs/screenshots/nl/track-dark.png) |
+| Trackstatistieken en afzonderlijke noteringen | [Licht](docs/screenshots/nl/track-entries.png) | [Donker](docs/screenshots/nl/track-entries-dark.png) |
+| Artiestenspotlight en achtergrondinformatie | [Licht](docs/screenshots/nl/artist.png) | [Donker](docs/screenshots/nl/artist-dark.png) |
+| Artiesttracks, chartgrafieken en mijlpalen | [Licht](docs/screenshots/nl/artist-tracks.png) | [Donker](docs/screenshots/nl/artist-tracks-dark.png) |
+
+### Importeren
+
+| Scherm | Licht | Donker |
+|---|---|---|
+| Officiële bronnen, volledige jaargangen en previewoptie | [Licht](docs/screenshots/nl/import.png) | [Donker](docs/screenshots/nl/import-dark.png) |
+| Billboard Hot 100 via UTData en chartdatums | [Licht](docs/screenshots/nl/import-billboard.png) | [Donker](docs/screenshots/nl/import-billboard-dark.png) |
+| Meerdere bestanden en herkende editievelden | [Licht](docs/screenshots/nl/import-files.png) | [Donker](docs/screenshots/nl/import-files-dark.png) |
+| Preview en controle vóór importeren | [Licht](docs/screenshots/nl/import-preview.png) | [Donker](docs/screenshots/nl/import-preview-dark.png) |
+| Serverbatch, voortgang en edities ter controle | [Licht](docs/screenshots/nl/import-batch.png) | [Donker](docs/screenshots/nl/import-batch-dark.png) |
+
+### Analyses en statistieken
+
+| Scherm | Licht | Donker |
+|---|---|---|
+| Analysepresets en stapsgewijze bouwer | [Licht](docs/screenshots/nl/analyze.png) | [Donker](docs/screenshots/nl/analyze-dark.png) |
+| Tracks kiezen voor positieverloop | [Licht](docs/screenshots/nl/analyze-evolution-builder.png) | [Donker](docs/screenshots/nl/analyze-evolution-builder-dark.png) |
+| Top-N-stabiliteit | [Licht](docs/screenshots/nl/analyze-stability.png) | [Donker](docs/screenshots/nl/analyze-stability-dark.png) |
+| Positieverloop | [Licht](docs/screenshots/nl/analyze-evolution.png) | [Donker](docs/screenshots/nl/analyze-evolution-dark.png) |
+| Stijgers en dalers | [Licht](docs/screenshots/nl/analyze-movement.png) | [Donker](docs/screenshots/nl/analyze-movement-dark.png) |
+| Artiestenverdeling per editie | [Licht](docs/screenshots/nl/analyze-artists.png) | [Donker](docs/screenshots/nl/analyze-artists-dark.png) |
+| Privé bewaarde analyses | [Licht](docs/screenshots/nl/analyze-saved.png) | [Donker](docs/screenshots/nl/analyze-saved-dark.png) |
+| Statistiekfilters bouwen en ordenen | [Licht](docs/screenshots/nl/statistics-builder.png) | [Donker](docs/screenshots/nl/statistics-builder-dark.png) |
+| Artiestvermeldingen | [Licht](docs/screenshots/nl/statistics.png) | [Donker](docs/screenshots/nl/statistics-dark.png) |
+| Artiesten in meerdere hitlijsten | [Licht](docs/screenshots/nl/statistics-cross-charts.png) | [Donker](docs/screenshots/nl/statistics-cross-charts-dark.png) |
+| Genreverhoudingen en metadatadekking | [Licht](docs/screenshots/nl/statistics-genres.png) | [Donker](docs/screenshots/nl/statistics-genres-dark.png) |
+| Privé bewaarde statistieken | [Licht](docs/screenshots/nl/statistics-saved.png) | [Donker](docs/screenshots/nl/statistics-saved-dark.png) |
+
+### Account, instellingen en app
+
+| Scherm | Licht | Donker |
+|---|---|---|
+| Inloggen met een passkey | [Licht](docs/screenshots/nl/login.png) | [Donker](docs/screenshots/nl/login-dark.png) |
+| Profiel en profielfoto | [Licht](docs/screenshots/nl/profile.png) | [Donker](docs/screenshots/nl/profile-dark.png) |
+| Passkeys beheren | [Licht](docs/screenshots/nl/passkeys.png) | [Donker](docs/screenshots/nl/passkeys-dark.png) |
+| Gebruikers en uitnodigingen | [Licht](docs/screenshots/nl/users.png) | [Donker](docs/screenshots/nl/users-dark.png) |
+| AI-apps, MCP-handleidingen en alleen-lezen-tools | [Licht](docs/screenshots/nl/ai.png) | [Donker](docs/screenshots/nl/ai-dark.png) |
+| Weergave, toegankelijkheid en talen | [Licht](docs/screenshots/nl/settings.png) | [Donker](docs/screenshots/nl/settings-dark.png) |
+| Back-up en herstel | [Licht](docs/screenshots/nl/backups.png) | [Donker](docs/screenshots/nl/backups-dark.png) |
+| PWA-installatie en meldingen | [Licht](docs/screenshots/nl/device.png) | [Donker](docs/screenshots/nl/device-dark.png) |
+| Versie, databasegrootte en bibliotheekaantallen | [Licht](docs/screenshots/nl/about.png) | [Donker](docs/screenshots/nl/about-dark.png) |
+| Taalmenu met alle zes talen | [Licht](docs/screenshots/nl/languages.png) | [Donker](docs/screenshots/nl/languages-dark.png) |
+| Ingeklapt navigatiemenu | [Licht](docs/screenshots/nl/navigation.png) | [Donker](docs/screenshots/nl/navigation-dark.png) |
+| Bibliotheek op tablet | [Licht](docs/screenshots/nl/tablet.png) | [Donker](docs/screenshots/nl/tablet-dark.png) |
+
+</details>
 
 ## Installatie (zelf hosten)
 
@@ -225,7 +318,9 @@ via HTTPS (of `localhost`).
    ```
 
 5. Laat je reverse proxy naar poort `7272` van de host wijzen en open het adres uit `HITRADAR_ORIGIN`. Vul de
-   setupcode in en maak je passkey aan. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
+   setupcode in en kies een passkey, wachtwoord met authenticator-MFA of OpenID Connect. De OIDC-provider kun je
+   in dezelfde wizard instellen. Daarna kun je `HITRADAR_SETUP_CODE` weer weghalen.
+   Zie [authenticatie](docs/authentication.md) voor providerinstellingen en het apart bewaren van de versleutelingssleutel.
 6. Installeer de app via de installatieoptie van je browser, of op iPhone/iPad via **Deel → Zet op beginscherm**.
 
 Controleren of alles draait: `GET /healthz` geeft `{"status":"ok"}` en `GET /api/version` toont de versie.
@@ -237,8 +332,13 @@ Web Push, updates en terugdraaien, back-ups en lokale ontwikkeling staan in de
 ## Back-up en herstel
 
 De eigenaar kan via **Instellingen → Back-up en herstel** ZIP-back-ups maken, downloaden, uploaden en herstellen.
-Databases, profielfoto's en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
-Herstellen vraagt bevestiging, maakt eerst een veiligheidsback-up en vereist daarna opnieuw aanmelden.
+Hitlijstgegevens en lokale afbeeldingen staan in `DATA_PATH/backup/hitradar-<UTC-datum>.zip`.
+Upload via de bestandskiezer of drag-and-drop; Download, Herstel en Verwijderen staan naast elke back-up,
+met de oorspronkelijke aanmaakdatum als DD-MM-YYYY - HH:MM. Verwijderen vraagt bevestiging.
+De voortgang staat alleen in dit blok; na navigeren loopt de actie onzichtbaar door.
+Bij terugkeer verschijnt de actuele voortgang weer. Herstel maakt eerst een veiligheidsback-up.
+Accounts, passkeys, wachtwoorden, aanmeldinstellingen en sessies blijven ongewijzigd; opnieuw aanmelden is niet nodig.
+Maak na deze update een nieuwe databack-up: oude ZIP-back-ups met accounts worden niet meer geaccepteerd.
 Zie [de operationele handleiding](docs/operations.md#browser-zip-backups) voor limieten en herstelvoorwaarden.
 
 ## Lokaal ontwikkelen
@@ -250,8 +350,9 @@ uv sync --locked
 uv run --locked hypercorn --bind 127.0.0.1:7272 --workers 0 app:app
 ```
 
-Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om de eerste passkey aan te
-maken. Activeer de git-hooks met `python scripts/setup_hooks.py`. Nieuwe functies gaan via een pull request naar `beta`.
+Open `http://localhost:7272` en stop met Ctrl+C. Zet `HITRADAR_SETUP_CODE` in je shell om de eerste eigenaar met
+een passkey, wachtwoord met MFA of OpenID Connect aan te maken. Activeer de git-hooks met `python scripts/setup_hooks.py`.
+Nieuwe functies gaan via een pull request naar `beta`.
 
 De [databasebenchmark](docs/performance.md) beschrijft de prestaties bij twee miljoen noteringen,
 de meetmethode en de gevolgen van de eerste upgrade voor opstarttijd, geheugen en schijfruimte.

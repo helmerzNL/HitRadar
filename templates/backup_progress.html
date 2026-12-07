@@ -1,0 +1,14 @@
+<div {% if not backup_inline %}data-background-backup hidden{% endif %}>
+<section class="stack backup-progress {{ 'backup-progress--inline' if backup_inline else 'box' }}" id="backup-progress" aria-labelledby="backup-status" hidden>
+  <p id="backup-status" role="status" aria-live="polite"></p>
+  <progress id="backup-progress-bar" aria-labelledby="backup-status"></progress>
+  <p id="backup-detail"></p>
+  <p>{{ backup_copy.continues }}</p>
+  <div class="backup-actions">
+    <button id="backup-retry" class="secondary" type="button" hidden>{{ backup_copy.retry }}</button>
+    <button id="backup-dismiss" class="secondary" type="button" hidden>{{ backup_copy.dismiss }}</button>
+    <a id="backup-save" hidden>{{ backup_copy.download }}</a>
+  </div>
+</section>
+</div>
+<div id="backup-copy" hidden {% for key, value in backup_copy.items() %}data-{{ key }}="{{ value }}" {% endfor %}></div>
