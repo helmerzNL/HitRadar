@@ -34,7 +34,12 @@
     <output id="compare-zoom-level" aria-live="polite">100%</output>
     <button id="compare-zoom-in" type="button" class="secondary" aria-label="{{ charts.compare_zoom_in }}" title="{{ charts.compare_zoom_in }}">+</button>
     <button id="compare-zoom-fit" type="button" class="secondary" aria-label="{{ charts.compare_zoom_fit }}" title="{{ charts.compare_zoom_fit }}">⇔</button>
+    <span class="compare-export">
+      <button id="compare-export-svg" type="button" class="secondary">{{ charts.compare_export_svg }}</button>
+      <button id="compare-export-pdf" type="button" class="secondary">{{ charts.compare_export_pdf }}</button>
+    </span>
   </div>
+  <p id="compare-export-status" class="compare-hint" role="status" hidden>{{ charts.compare_export_help }}</p>
   <div id="compare-board" class="compare-board" hidden tabindex="0" role="region" aria-label="{{ charts.compare_board }}"></div>
   <nav id="compare-pager" class="compare-pager" aria-label="{{ charts.compare_range }}" hidden>
     <button id="compare-previous" type="button" class="secondary">{{ charts.compare_previous }}</button>
@@ -43,7 +48,7 @@
   </nav>
   <div id="compare-copy" hidden
     data-locale="{{ locale }}"
-    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'compare_unchanged', 'compare_big_up', 'compare_small_up', 'compare_big_down', 'compare_small_down', 'no_results') %}
+    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'compare_board', 'compare_export_busy', 'compare_export_done', 'compare_export_failed', 'compare_export_help', 'compare_unchanged', 'compare_big_up', 'compare_small_up', 'compare_big_down', 'compare_small_down', 'no_results') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
     {% endfor %}></div>
 </section>

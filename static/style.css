@@ -992,3 +992,5 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .has-highlight .compare-row:not(.is-active) { opacity: 0.55; }
 .compare-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 @media (prefers-reduced-motion: no-preference) { .compare-row, .compare-line { transition: opacity 0.15s var(--ease), background-color 0.15s var(--ease); } }
+.compare-export { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.compare-zoom { flex-wrap: wrap; }
