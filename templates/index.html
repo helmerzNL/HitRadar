@@ -29,7 +29,8 @@
   {% if page == "analyze" %}<script src="/static/analyze_pdf.js?v={{ asset_version }}" defer></script><script src="/static/analyze_report.js?v={{ asset_version }}" defer></script><script src="/static/analyze.js?v={{ asset_version }}" defer></script>{% endif %}
   <script src="/static/account.js?v={{ asset_version }}" type="module"></script>
   {% if page == "profile-ai" %}<script src="/static/mcp.js?v={{ asset_version }}" type="module"></script>{% endif %}
-  {% if page == "chart-compare" %}<script src="/static/compare.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if page == "chart-compare" %}<script src="/static/compare_export.js?v={{ asset_version }}" defer></script>
+  <script src="/static/compare.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if page in ["chart-catalog", "chart-edit", "chart-editions"] %}<script src="/static/chart_catalog.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if account.owner %}<script src="/static/backups.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
