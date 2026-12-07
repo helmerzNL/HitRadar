@@ -54,7 +54,7 @@ def test_compare_api_validates_input_and_requires_an_account(monkeypatch, tmp_pa
             one = store.save("Top", 1990, 0, rows("A", "B"))
             two = store.save("Top", 1991, 0, rows("B", "A"))
             three = store.save("Top", 1992, 0, rows("B"))
-            four = store.save("Top", 1993, 0, rows("A"))
+            many = [store.save("Many", 1950 + number, 0, rows("A")) for number in range(31)]
             client = instance.app.test_client(use_cookies=False)
             member = {"Cookie": "hitradar-local=member"}
 
@@ -71,7 +71,7 @@ def test_compare_api_validates_input_and_requires_an_account(monkeypatch, tmp_pa
             assert [len(edition["rows"]) for edition in data["editions"]] == [1, 1, 1]
             for bad in (
                 query(one),
-                query(one, two, three, four),
+                query(*many),
                 query(one, one),
                 query(one, "nothex"),
                 query(one, two, start=0),
@@ -80,6 +80,9 @@ def test_compare_api_validates_input_and_requires_an_account(monkeypatch, tmp_pa
                 query(one, two, start="x"),
             ):
                 assert (await client.get(bad, headers=member)).status_code == 400, bad
+            thirty = await client.get(query(*many[:30], limit=1), headers=member)
+            assert thirty.status_code == 200
+            assert len((await thirty.get_json())["editions"]) == 30
             assert (await client.get(query(one, "0" * 32), headers=member)).status_code == 404
             assert (await client.get(query(one, two), headers={})).status_code == 401
 

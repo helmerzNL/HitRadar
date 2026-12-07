@@ -29,6 +29,12 @@
   </details>
   <p id="compare-status" role="status">{{ charts.compare_empty }}</p>
   <p class="compare-hint">{{ charts.compare_hint }}</p>
+  <div id="compare-zoom" class="compare-zoom" role="group" aria-label="{{ charts.compare_zoom }}" hidden>
+    <button id="compare-zoom-out" type="button" class="secondary" aria-label="{{ charts.compare_zoom_out }}" title="{{ charts.compare_zoom_out }}">−</button>
+    <output id="compare-zoom-level" aria-live="polite">100%</output>
+    <button id="compare-zoom-in" type="button" class="secondary" aria-label="{{ charts.compare_zoom_in }}" title="{{ charts.compare_zoom_in }}">+</button>
+    <button id="compare-zoom-fit" type="button" class="secondary" aria-label="{{ charts.compare_zoom_fit }}" title="{{ charts.compare_zoom_fit }}">⇔</button>
+  </div>
   <div id="compare-board" class="compare-board" hidden tabindex="0" role="region" aria-label="{{ charts.compare_board }}"></div>
   <nav id="compare-pager" class="compare-pager" aria-label="{{ charts.compare_range }}" hidden>
     <button id="compare-previous" type="button" class="secondary">{{ charts.compare_previous }}</button>

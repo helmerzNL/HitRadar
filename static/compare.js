@@ -9,12 +9,16 @@
   const status = el("compare-status");
   const startInput = el("compare-start");
   const limitSelect = el("compare-limit");
-  const MAX = 3;
+  const MAX = 30;
+  const ZOOM_MIN = 0.1;
+  const ZOOM_MAX = 2.5;
+  let zoom = 1;
   let editions = [];
   let slots = [{ chart: "", edition: "" }, { chart: "", edition: "" }];
   let current = null;
   let pinned = null;
   let request = 0;
+  let fitted = false;
   const DEFAULTS = { big_up: "#1a7f37", small_up: "#7bc47f", big_down: "#c62828", small_down: "#f0a35e", threshold: 10 };
   const STORAGE = "hitradar.compareColours";
   let settings = { ...DEFAULTS };
@@ -127,6 +131,7 @@
 
   function hideBoard(message) {
     board.hidden = true;
+    el("compare-zoom").hidden = true;
     el("compare-pager").hidden = true;
     current = null;
     setStatus(message);
@@ -150,6 +155,10 @@
       if (ticket !== request) return;
       current = { ...data, start, limit };
       render();
+      if (data.editions.length > 3 && !fitted) {
+        fitted = true;
+        fit();
+      }
       setStatus("");
     } catch (error) {
       if (ticket !== request) return;
@@ -162,6 +171,7 @@
     const { editions: columns, positions, start, limit } = current;
     const end = start + limit - 1;
     board.hidden = false;
+    el("compare-zoom").hidden = false;
     const stage = make("div", "compare-stage");
     const grid = make("div", "compare-columns");
     grid.style.setProperty("--columns", columns.length);
@@ -180,6 +190,7 @@
         item.dataset.column = index;
         item.dataset.position = row.position;
         item.tabIndex = 0;
+        item.title = `#${row.position} ${row.title} \u2013 ${row.artists.join(", ")}`;
         const where = positions[row.track_id] || {};
         const next = columns[index + 1] && where[columns[index + 1].id];
         const before = columns[index - 1] && where[columns[index - 1].id];
@@ -249,6 +260,8 @@
     lines.setAttribute("height", box.height);
     lines.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
     const { editions: columns, positions, start } = current;
+    const gap = Number.parseFloat(getComputedStyle(stage.querySelector(".compare-columns")).columnGap) || 72;
+    const k = Math.min(1, gap / 72);
     const rows = columns.map((_, index) => new Map([...stage.querySelectorAll(`.compare-row[data-column="${index}"]`)]
       .map((row) => [row.dataset.track, row])));
     const anchor = (row, side) => {
@@ -279,8 +292,8 @@
             `compare-line compare-line--${direction}`);
         } else if (positions[track]?.[right.id]) {
           const sign = positions[track][right.id] < start ? -1 : 1;
-          const stub = from.x + 28;
-          path(track, `M${from.x} ${from.y}C${stub} ${from.y} ${stub} ${from.y + sign * 34} ${stub + 8} ${from.y + sign * 44}`,
+          const stub = from.x + 28 * k;
+          path(track, `M${from.x} ${from.y}C${stub} ${from.y} ${stub} ${from.y + sign * 34 * k} ${stub + 8 * k} ${from.y + sign * 44 * k}`,
             "compare-line compare-line--stub");
         }
       }
@@ -288,12 +301,37 @@
         if (rows[index].has(track) || !positions[track]?.[left.id]) continue;
         const sign = positions[track][left.id] < start ? -1 : 1;
         const to = anchor(row, "left");
-        const stub = to.x - 28;
-        path(track, `M${stub - 8} ${to.y + sign * 44}C${stub} ${to.y + sign * 34} ${stub} ${to.y} ${to.x} ${to.y}`,
+        const stub = to.x - 28 * k;
+        path(track, `M${stub - 8 * k} ${to.y + sign * 44 * k}C${stub} ${to.y + sign * 34 * k} ${stub} ${to.y} ${to.x} ${to.y}`,
           "compare-line compare-line--stub");
       }
     }
     highlight(pinned);
+  }
+
+  function setZoom(value, anchorX) {
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value));
+    if (Math.abs(next - zoom) < 0.001) return;
+    const ratio = next / zoom;
+    const x = anchorX ?? board.clientWidth / 2;
+    const left = board.scrollLeft;
+    zoom = next;
+    board.style.setProperty("--zoom", String(zoom));
+    board.classList.toggle("is-compact", zoom < 0.7);
+    board.classList.toggle("is-dense", zoom < 0.45);
+    el("compare-zoom-level").textContent = `${Math.round(zoom * 100)}%`;
+    el("compare-zoom-out").disabled = zoom <= ZOOM_MIN + 0.001;
+    el("compare-zoom-in").disabled = zoom >= ZOOM_MAX - 0.001;
+    board.scrollLeft = (left + x) * ratio - x;
+    draw();
+  }
+
+  function fit() {
+    if (!current) return;
+    const count = current.editions.length;
+    const natural = (count * 15 + (count - 1) * 4) * 16;
+    setZoom(Math.min(1, board.clientWidth / natural));
+    board.scrollLeft = 0;
   }
 
   function highlight(track) {
@@ -353,8 +391,12 @@
   });
   el("compare-add").addEventListener("click", () => {
     if (slots.length >= MAX) return;
-    slots.push({ chart: "", edition: "" });
+    const last = slots[slots.length - 1];
+    const used = slots.map((slot) => slot.edition);
+    const next = last.chart && byChart(last.chart).find((row) => !used.includes(row.id));
+    slots.push(next ? { chart: last.chart, edition: next.id } : { chart: "", edition: "" });
     renderSlots();
+    if (next) load(true);
   });
   el("compare-form").addEventListener("submit", (event) => event.preventDefault());
   startInput.addEventListener("change", () => load(false));
@@ -367,6 +409,47 @@
     startInput.value = String(current.start + current.limit);
     load(false);
   });
+  el("compare-zoom-in").addEventListener("click", () => setZoom(zoom * 1.25));
+  el("compare-zoom-out").addEventListener("click", () => setZoom(zoom / 1.25));
+  el("compare-zoom-fit").addEventListener("click", fit);
+  board.addEventListener("keydown", (event) => {
+    if (event.target !== board || event.ctrlKey || event.metaKey) return;
+    if (event.key === "+" || event.key === "=") setZoom(zoom * 1.25);
+    else if (event.key === "-") setZoom(zoom / 1.25);
+    else if (event.key === "0") setZoom(1);
+    else return;
+    event.preventDefault();
+  });
+  board.addEventListener("wheel", (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    setZoom(zoom * Math.exp(-Math.max(-50, Math.min(50, event.deltaY)) * 0.01), event.clientX - board.getBoundingClientRect().left);
+  }, { passive: false });
+  const touches = new Map();
+  let pinch = null;
+  const spread = () => {
+    const [a, b] = [...touches.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
+  board.addEventListener("pointerdown", (event) => {
+    if (event.pointerType !== "touch") return;
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.size === 2) pinch = { distance: spread(), zoom };
+  });
+  board.addEventListener("pointermove", (event) => {
+    if (!touches.has(event.pointerId)) return;
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (touches.size === 2 && pinch?.distance) {
+      const [a, b] = [...touches.values()];
+      setZoom(pinch.zoom * spread() / pinch.distance, (a.x + b.x) / 2 - board.getBoundingClientRect().left);
+    }
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    board.addEventListener(type, (event) => {
+      touches.delete(event.pointerId);
+      if (touches.size < 2) pinch = null;
+    });
+  }
   let frame = 0;
   new ResizeObserver(() => {
     cancelAnimationFrame(frame);

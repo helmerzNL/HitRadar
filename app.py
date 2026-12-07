@@ -949,7 +949,7 @@ def create_app():
         editions = request.args.getlist("edition")
         start, limit = request.args.get("start", "1"), request.args.get("limit", "50")
         if (
-            not 2 <= len(editions) <= 3
+            not 2 <= len(editions) <= 30
             or len(set(editions)) != len(editions)
             or not all(re.fullmatch(r"[a-f0-9]{32}", edition) for edition in editions)
             or not re.fullmatch(r"[0-9]{1,6}", start)
