@@ -9,7 +9,7 @@
     return text(code) === code ? text("failed") : text(code);
   };
   let sources = [], saved = [], step = 0, loadedId = "", busy = false, ready = false;
-  let chosen = new Map(), searchRevision = 0, report = null;
+  let chosen = new Map(), searchRevision = 0, report = null, view = null;
   const stages = [...document.querySelectorAll("[data-step]")];
   const panels = [...document.querySelectorAll("[data-panel]")];
   const status = (name) => { el("status").textContent = name ? text(name) : ""; };
@@ -99,7 +99,7 @@
     for (let index = 0; index < 4; index++) if (!validPanel(index)) return false;
     return true;
   }
-  function changed() { el("result").hidden = true; report = null; status(""); }
+  function changed() { el("result").hidden = true; report = null; view = null; status(""); }
   function locking(value) {
     busy = value;
     el("form").setAttribute("aria-busy", String(value));
@@ -206,13 +206,15 @@
     el("empty").hidden = !result.empty;
     el("table").replaceChildren(); el("graph").replaceChildren(); el("graph-note").hidden = true;
     const isReport = result.definition.calculation === "report";
-    el("export").hidden = !isReport || result.empty;
+    el("export").hidden = result.empty;
+    document.querySelectorAll("[data-report-only]").forEach((button) => { button.hidden = !isReport; });
+    el("export-share").hidden = !isReport || typeof navigator.share !== "function";
     el("report").hidden = true; el("export-status").textContent = "";
     el("graph").hidden = el("table").hidden = isReport;
-    report = null;
+    report = null; view = result.empty ? null : { result, doc: () => plainDocument(result) };
     if (isReport && !result.empty) {
       report = window.AnalysisReport.render(result, reportText, el("report"), result.definition.presentation === "both");
-      report.result = result;
+      report.result = result; view.doc = report.doc;
     } else if (!result.empty) {
       const table = node("table", undefined, el("table"));
       node("caption", `${text("results")} · ${text(result.definition.calculation)}`, table);
@@ -228,6 +230,42 @@
     }
     el("result").scrollIntoView({ behavior: "auto", block: "start" });
     el("result-title").focus({ preventScroll: true });
+  }
+  const accents = { rose: "#b11f4b", blue: "#075985", amber: "#855000" };
+  // PDF pages are always white paper, so they use the light variant of the chosen accent colour.
+  const accentColor = () => accents[document.documentElement.dataset.accent] || accents.rose;
+  // A copy of the on-screen graph with explicit light-theme colours (the page styles do not travel with it).
+  function standaloneGraph(source) {
+    const clone = source.cloneNode(true);
+    for (const [name, value] of Object.entries({ xmlns: "http://www.w3.org/2000/svg", width: 800, height: 360,
+      "font-family": "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif", "font-size": 12 })) {
+      clone.setAttribute(name, String(value));
+    }
+    clone.querySelectorAll("text").forEach((item) => item.setAttribute("fill", "#261a1e"));
+    clone.querySelectorAll(".analysis-grid").forEach((item) => item.setAttribute("stroke", "#e3dbdd"));
+    clone.querySelectorAll("line.analysis-line").forEach((item) => { item.setAttribute("stroke", accentColor()); item.setAttribute("stroke-width", "2"); });
+    clone.querySelectorAll(".analysis-dot").forEach((item) => item.setAttribute("fill", accentColor()));
+    return clone;
+  }
+  // Document description for the PDF writer for the classic analyses (stability, evolution, movement, artists).
+  function plainDocument(result) {
+    const type = result.definition.calculation, columns = columnSets[type];
+    const blocks = [];
+    const drawn = el("graph").querySelector("svg");
+    if (drawn && result.definition.presentation === "both") {
+      blocks.push({ type: "chart", title: text(type), note: text("graph_details"), svg: standaloneGraph(drawn) });
+    }
+    blocks.push({
+      type: "table", title: `${text("results")} · ${text(type)}`, columns: columns.map((column) => text(column)),
+      rows: result.rows.map((row) => columns.map((column) => (row[column] === null ? text("not_observed") : String(row[column])))),
+    });
+    const gaps = [...result.gaps.map((gap) => `${gap.from} → ${gap.to}: ${gap.missing} ${text("missing")}`),
+      ...result.boundary_gaps.map((gap) => `${text(gap.side)}: ${gap.missing} ${text("missing")}`)];
+    return {
+      title: `${result.chart} · ${text(type)}`, subtitle: el("result-summary").textContent, brand: "HitRadar",
+      kpis: [], findings: [], notes: [text("observed"), ...gaps], blocks, footer: text("rep_footer"),
+      pageLabel: text("rep_pdf_page"), truncated: text("rep_pdf_truncated"),
+    };
   }
   // Report copy with {placeholders}: the report module fills them itself.
   const reportText = (key) => text(key);
@@ -401,12 +439,12 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
   function baseName() {
-    const labels = report.result.report.labels;
-    const slug = report.result.chart.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "chart";
+    const labels = view.result.editions.map((edition) => edition.label);
+    const slug = view.result.chart.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "chart";
     return `hitradar-${slug}-${labels[0]}-${labels.at(-1)}`;
   }
   async function exporting(action, done) {
-    if (!report) return;
+    if (!view) return;
     exportStatus("");
     try { await action(); exportStatus(done); }
     catch (error) { if (error?.name !== "AbortError") exportStatus("rep_export_failed"); }
@@ -416,6 +454,10 @@
     url.hash = `r=${btoa(JSON.stringify(report.result.definition)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
     return url.toString();
   }
+  el("export-pdf").addEventListener("click", () => exporting(async () => {
+    exportStatus("rep_pdf_busy");
+    download(await window.AnalysisPdf.build(view.doc(), accentColor()), `${baseName()}.pdf`);
+  }, "rep_pdf_ok"));
   el("export-png").addEventListener("click", () => exporting(async () => download(await report.png(), `${baseName()}.png`)));
   el("export-svg").addEventListener("click", () => exporting(() => download(report.svg(), `${baseName()}.svg`)));
   el("export-json").addEventListener("click", () => exporting(() => download(report.json(), `${baseName()}.json`)));
@@ -423,7 +465,6 @@
   el("export-print").addEventListener("click", () => exporting(() => window.print()));
   el("export-copy").addEventListener("click", () => exporting(() => navigator.clipboard.writeText(report.text()), "rep_copy_ok"));
   el("export-link").addEventListener("click", () => exporting(() => navigator.clipboard.writeText(shareLink()), "rep_link_ok"));
-  el("export-share").hidden = typeof navigator.share !== "function";
   el("export-share").addEventListener("click", () => exporting(async () => {
     const data = { title: report.result.chart, text: report.text(), url: shareLink() };
     const file = new File([await report.png()], `${baseName()}.png`, { type: "image/png" });

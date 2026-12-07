@@ -391,7 +391,7 @@ def test_ui_literal_elements_and_script_syntax():
         assert f'id="analysis-{identifier}"' in template
     node = shutil.which("node")
     if node:
-        for name in ("analyze.js", "analyze_report.js"):
+        for name in ("analyze.js", "analyze_report.js", "analyze_pdf.js"):
             subprocess.run([node, "--check", str(Path(app.__file__).parent / "static" / name)], check=True)
 
 

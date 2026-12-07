@@ -188,7 +188,12 @@
     "rep_export_failed": "This export is not supported by your browser.",
     "rep_link_failed": "The shared link could not be used with the available charts.",
     "report": "Automatic report",
-    "report_help": "One click, no tuning needed: biggest risers and fallers, how many tracks moved a lot or a little, artists that keep returning, tracks that hold their position, longevity and churn — as a graphical report you can export and share."
+    "report_help": "One click, no tuning needed: biggest risers and fallers, how many tracks moved a lot or a little, artists that keep returning, tracks that hold their position, longevity and churn — as a graphical report you can export and share.",
+    "rep_pdf": "Download PDF report",
+    "rep_pdf_busy": "Creating PDF…",
+    "rep_pdf_ok": "PDF created.",
+    "rep_pdf_page": "Page {n} of {total}",
+    "rep_pdf_truncated": "Only the first {n} of {total} rows are shown."
   },
   "nl": {
     "analyze": "Analyseren",
@@ -379,7 +384,12 @@
     "rep_export_failed": "Deze export wordt door je browser niet ondersteund.",
     "rep_link_failed": "De gedeelde link past niet bij de beschikbare hitlijsten.",
     "report": "Automatisch rapport",
-    "report_help": "Eén klik, niets in te stellen: grootste stijgers en dalers, hoeveel platen veel of weinig stegen, artiesten die steeds terugkomen, tracks die hun positie houden, levensduur en doorstroming — als grafisch rapport dat je kunt exporteren en delen."
+    "report_help": "Eén klik, niets in te stellen: grootste stijgers en dalers, hoeveel platen veel of weinig stegen, artiesten die steeds terugkomen, tracks die hun positie houden, levensduur en doorstroming — als grafisch rapport dat je kunt exporteren en delen.",
+    "rep_pdf": "PDF-rapport downloaden",
+    "rep_pdf_busy": "PDF wordt gemaakt…",
+    "rep_pdf_ok": "PDF gemaakt.",
+    "rep_pdf_page": "Pagina {n} van {total}",
+    "rep_pdf_truncated": "Alleen de eerste {n} van {total} rijen worden getoond."
   },
   "it": {
     "analyze": "Analisi", "intro": "Confronta la storia delle classifiche importate e salva le analisi.",
@@ -509,7 +519,12 @@
     "rep_export_failed": "Il tuo browser non supporta questa esportazione.",
     "rep_link_failed": "Il link condiviso non corrisponde alle classifiche disponibili.",
     "report": "Rapporto automatico",
-    "report_help": "Un clic, nessuna impostazione: maggiori salite e discese, quanti brani si sono mossi molto o poco, artisti che ritornano sempre, brani che mantengono la posizione, longevità e ricambio — come rapporto grafico da esportare e condividere."
+    "report_help": "Un clic, nessuna impostazione: maggiori salite e discese, quanti brani si sono mossi molto o poco, artisti che ritornano sempre, brani che mantengono la posizione, longevità e ricambio — come rapporto grafico da esportare e condividere.",
+    "rep_pdf": "Scarica il rapporto PDF",
+    "rep_pdf_busy": "Creazione del PDF…",
+    "rep_pdf_ok": "PDF creato.",
+    "rep_pdf_page": "Pagina {n} di {total}",
+    "rep_pdf_truncated": "Sono mostrate solo le prime {n} righe su {total}."
   },
   "fr": {
     "analyze": "Analyser", "intro": "Comparez l'historique des classements importés et conservez vos analyses.",
@@ -636,7 +651,12 @@
     "rep_export_failed": "Votre navigateur ne prend pas en charge cet export.",
     "rep_link_failed": "Le lien partagé ne correspond pas aux classements disponibles.",
     "report": "Rapport automatique",
-    "report_help": "Un clic, aucun réglage : plus fortes hausses et baisses, combien de titres ont beaucoup ou peu bougé, artistes qui reviennent sans cesse, titres qui gardent leur place, longévité et renouvellement — sous forme de rapport graphique à exporter et partager."
+    "report_help": "Un clic, aucun réglage : plus fortes hausses et baisses, combien de titres ont beaucoup ou peu bougé, artistes qui reviennent sans cesse, titres qui gardent leur place, longévité et renouvellement — sous forme de rapport graphique à exporter et partager.",
+    "rep_pdf": "Télécharger le rapport PDF",
+    "rep_pdf_busy": "Création du PDF…",
+    "rep_pdf_ok": "PDF créé.",
+    "rep_pdf_page": "Page {n} sur {total}",
+    "rep_pdf_truncated": "Seules les {n} premières lignes sur {total} sont affichées."
   },
   "de": {
     "analyze": "Analysieren", "intro": "Vergleiche importierte Chartverläufe und speichere deine Analysen.",
@@ -763,7 +783,12 @@
     "rep_export_failed": "Dieser Export wird von deinem Browser nicht unterstützt.",
     "rep_link_failed": "Der geteilte Link passt nicht zu den verfügbaren Hitlisten.",
     "report": "Automatischer Bericht",
-    "report_help": "Ein Klick, nichts einzustellen: größte Aufsteiger und Absteiger, wie viele Titel stark oder kaum bewegt wurden, Künstler, die immer wiederkehren, Titel mit stabiler Position, Verweildauer und Fluktuation — als grafischer Bericht zum Exportieren und Teilen."
+    "report_help": "Ein Klick, nichts einzustellen: größte Aufsteiger und Absteiger, wie viele Titel stark oder kaum bewegt wurden, Künstler, die immer wiederkehren, Titel mit stabiler Position, Verweildauer und Fluktuation — als grafischer Bericht zum Exportieren und Teilen.",
+    "rep_pdf": "PDF-Bericht herunterladen",
+    "rep_pdf_busy": "PDF wird erstellt…",
+    "rep_pdf_ok": "PDF erstellt.",
+    "rep_pdf_page": "Seite {n} von {total}",
+    "rep_pdf_truncated": "Nur die ersten {n} von {total} Zeilen werden angezeigt."
   },
   "es": {
     "analyze": "Analizar", "intro": "Compara la historia de las listas importadas y guarda tus análisis.",
@@ -890,6 +915,11 @@
     "rep_export_failed": "Tu navegador no admite esta exportación.",
     "rep_link_failed": "El enlace compartido no coincide con las listas disponibles.",
     "report": "Informe automático",
-    "report_help": "Un clic, sin ajustes: mayores subidas y bajadas, cuántos temas se movieron mucho o poco, artistas que siempre vuelven, temas que mantienen su posición, permanencia y rotación — como informe gráfico que puedes exportar y compartir."
+    "report_help": "Un clic, sin ajustes: mayores subidas y bajadas, cuántos temas se movieron mucho o poco, artistas que siempre vuelven, temas que mantienen su posición, permanencia y rotación — como informe gráfico que puedes exportar y compartir.",
+    "rep_pdf": "Descargar informe en PDF",
+    "rep_pdf_busy": "Creando PDF…",
+    "rep_pdf_ok": "PDF creado.",
+    "rep_pdf_page": "Página {n} de {total}",
+    "rep_pdf_truncated": "Solo se muestran las primeras {n} de {total} filas."
   }
 }
