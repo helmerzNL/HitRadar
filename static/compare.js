@@ -132,6 +132,7 @@
   function hideBoard(message) {
     board.hidden = true;
     el("compare-zoom").hidden = true;
+    el("compare-export-status").hidden = true;
     el("compare-pager").hidden = true;
     current = null;
     setStatus(message);
@@ -172,6 +173,7 @@
     const end = start + limit - 1;
     board.hidden = false;
     el("compare-zoom").hidden = false;
+    el("compare-export-status").hidden = false;
     const stage = make("div", "compare-stage");
     const grid = make("div", "compare-columns");
     grid.style.setProperty("--columns", columns.length);
@@ -409,6 +411,79 @@
     startInput.value = String(current.start + current.limit);
     load(false);
   });
+  function slug(value) {
+    return value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "chart";
+  }
+
+  function exportModel() {
+    const { editions: columns, positions, start, limit } = current;
+    return {
+      title: copy.compareBoard,
+      subtitle: columns.map((column) => `${column.chart} \u00b7 ${label(column)}`).join("  |  "),
+      brand: "HitRadar",
+      columns: columns.map((column) => ({
+        id: column.id,
+        chart: column.chart,
+        label: label(column),
+        rows: column.rows.map((row) => ({ ...row, artist: row.artists.join(", ") })),
+      })),
+      positions,
+      start,
+      limit,
+      colours: settings,
+      threshold: settings.threshold,
+      legend: [["up-big", copy.compareBigUp], ["up-small", copy.compareSmallUp], ["same", copy.compareUnchanged],
+        ["down-small", copy.compareSmallDown], ["down-big", copy.compareBigDown]],
+      range: text(copy.compareRange, { from: start, to: start + limit - 1 }),
+    };
+  }
+
+  function save(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  async function exporting(kind) {
+    if (!current) return;
+    const report = el("compare-export-status");
+    const buttons = [el("compare-export-svg"), el("compare-export-pdf")];
+    report.textContent = copy.compareExportBusy;
+    for (const button of buttons) button.disabled = true;
+    try {
+      const model = exportModel();
+      const { sheet, text: markup } = window.CompareExport.svg(model, measure);
+      const base = `hitradar-${slug(current.editions[0].chart)}-${current.editions.length}-${current.start}`;
+      let name;
+      if (kind === "svg") {
+        name = `${base}.svg`;
+        save(new Blob([markup], { type: "image/svg+xml" }), name);
+      } else {
+        name = `${base}.pdf`;
+        const image = await window.CompareExport.jpeg(markup, sheet);
+        save(window.CompareExport.pdf(image, sheet, model.title), name);
+      }
+      report.textContent = text(copy.compareExportDone, { name, paper: sheet.name });
+    } catch (error) {
+      console.warn("Could not export the comparison", error);
+      report.textContent = copy.compareExportFailed;
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
+  }
+
+  const measurer = document.createElement("canvas").getContext("2d");
+  const measure = (value, size, weight) => {
+    measurer.font = `${weight} ${size}px system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif`;
+    return measurer.measureText(value).width;
+  };
+  el("compare-export-svg").addEventListener("click", () => exporting("svg"));
+  el("compare-export-pdf").addEventListener("click", () => exporting("pdf"));
   el("compare-zoom-in").addEventListener("click", () => setZoom(zoom * 1.25));
   el("compare-zoom-out").addEventListener("click", () => setZoom(zoom / 1.25));
   el("compare-zoom-fit").addEventListener("click", fit);

@@ -69,7 +69,7 @@ en zie per nummer en artiest hoe ze het door de jaren heen deden. Voor wie van h
   Ontbrekende edities blijven zichtbaar; releasejaar-/decenniumanalyses wachten op oorspronkelijke releasemetadata.
   [Betekenis en limieten (EN)](docs/analyses.md). De eigenaar vindt **Charts importeren** in de kop van Charts.
 - **Vergelijken** – zet twee tot dertig edities van hitlijsten naast elkaar; lijnen tussen de edities laten zien waar elke plaat
-  naartoe is gegaan. Beweeg over een plaat om hem door alle edities te volgen; zoom met + en −, knijpen of Ctrl + scrollen.
+  naartoe is gegaan. Beweeg over een plaat om hem door alle edities te volgen; zoom met + en −, knijpen of Ctrl + scrollen. Exporteer de vergelijking als SVG of als PDF op A3/A2.
 - **Statistieken** – artiestvermeldingen, artiesten in meerdere hitlijsten en genreverhoudingen.
   Bouw, orden en bewaar filters met drag-and-drop of het toetsenbord; bekijk filters, grafieken en detailtabellen.
   Genreverhoudingen gebruiken opgeslagen artiestmetadata met zichtbare onbekende waarden.

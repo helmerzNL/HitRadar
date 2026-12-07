@@ -64,7 +64,7 @@ each track and artist performed over the years. For chart lovers who host the ap
   The owner can edit display names, descriptions, countries and logos, or delete a chart with all its editions
   after an extra confirmation.
 - **Compare charts** – place two to thirty chart editions side by side; lines between them show where each record went.
-  Hover over a record to follow it across all editions; zoom with + and −, pinch or Ctrl + scroll.
+  Hover over a record to follow it across all editions; zoom with + and −, pinch or Ctrl + scroll. Export the comparison as SVG or as an A3/A2 PDF.
 - **Analyze per track** – number of editions, highest position, average position and every entry at a glance.
 - **Analyze chart histories** – top-N stability, position evolution, risers/fallers and artist representation,
   with a guided drag-or-keyboard builder, graphs, details tables and private saved definitions.
