@@ -149,7 +149,9 @@
     const ticket = ++request;
     if (ids.length < 2) return hideBoard(copy.compareEmpty);
     if (new Set(ids).size !== ids.length) return hideBoard(copy.compareDuplicate);
-    setStatus(copy.loading, true);
+    if (!pendingFocus) setStatus(copy.loading, true);
+    // Keep the board's height while a new window loads so the page below does not jump up and down.
+    if (!board.hidden) board.style.minHeight = `${board.offsetHeight}px`;
     try {
       const query = new URLSearchParams([...ids.map((id) => ["edition", id]), ["start", start], ["limit", limit]]);
       const response = await fetch(`/api/charts/compare?${query}`, { cache: "no-store" });
@@ -167,9 +169,11 @@
         fitted = true;
         fit();
       }
+      board.style.minHeight = "";
       setStatus("");
     } catch (error) {
       if (ticket !== request) return;
+      board.style.minHeight = "";
       console.warn("Could not compare chart editions", error);
       hideBoard(copy.failure);
     }
@@ -308,8 +312,15 @@
     if (!row) return;
     pinned = row.dataset.track;
     highlight(pinned);
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    row.scrollIntoView({ block: "center", inline: "nearest", behavior: calm ? "auto" : "smooth" });
+    // Move only the board, instantly: a smooth page scroll lagged behind quick taps on the arrows and made
+    // the whole page sweep up and down.
+    const box = board.getBoundingClientRect();
+    const spot = row.getBoundingClientRect();
+    board.scrollTop += spot.top - box.top - (board.clientHeight - spot.height) / 2;
+    const view = row.getBoundingClientRect();
+    if (view.top < 0 || view.bottom > window.innerHeight) {
+      window.scrollBy(0, view.top - (window.innerHeight - view.height) / 2);
+    }
   }
 
   function render() {
