@@ -189,13 +189,27 @@
 
   const message = (template, n) => template.replace("{n}", String(n));
   async function json(url, options) {
-    const response = await fetch(url, { cache: "no-store", ...options });
+    let response;
+    try {
+      response = await fetch(url, { cache: "no-store", ...options });
+    } catch (error) {
+      if (error.name === "AbortError" || options?.method) throw error;
+      response = null;
+    }
+    // Returning from a track or artist page can reach the server while the connection is still waking up:
+    // a plain read request is tried once more before it is reported as failed.
+    if ((!response || response.status >= 500) && !options?.method) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      response = await fetch(url, { cache: "no-store", ...options });
+    }
     if (response.status === 401) location.reload();
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const code = response.status === 413 ? "size" : data.error === "edition" ? "edition_error" : data.error;
       const label = code?.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
-      throw new Error(copy[label] ? message(copy[label], data.row) : copy.failure);
+      const failure = new Error(copy[label] ? message(copy[label], data.row) : copy.failure);
+      failure.status = response.status;
+      throw failure;
     }
     return data;
   }
@@ -285,24 +299,16 @@
           return;
         }
       }
-      let data;
-      try {
-        data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
-      } catch (error) {
-        // Returning from a track or artist page can hit the list while the connection is still waking up;
-        // one quiet retry keeps the list from staying empty with a failure message.
-        if (error.name === "AbortError" || error.message !== copy.failure) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 700));
-        if (current !== revision) return;
-        data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
-      }
+      const data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
       if (current !== revision) return;
       cursor = data.next;
       showRows(entries, data.rows, append);
       if (!append && !data.rows.length) status.textContent = copy.noResults;
       more.hidden = cursor === null;
     } catch (error) {
-      if (current === revision && error.name !== "AbortError") status.textContent = error.message;
+      if (current === revision && error.name !== "AbortError") {
+        status.textContent = error.status && error.message === copy.failure ? `${error.message} (${error.status})` : error.message;
+      }
     } finally {
       if (current === revision) entries.setAttribute("aria-busy", "false");
     }
@@ -940,7 +946,7 @@
     loadRows();
   });
   more?.addEventListener("click", () => loadRows(true));
-  loadEditions().catch((error) => { if (status) status.textContent = error.message; });
+  loadEditions().catch((error) => { if (status) status.textContent = error.status ? `${error.message} (${error.status})` : error.message; });
   Promise.all([loadSource(), recoverJobs()]).then(() => {
     if (remoteJob) sourceForm?.querySelectorAll("input, select, button").forEach((input) => { input.disabled = true; });
   });
