@@ -105,7 +105,12 @@
     "compare_export_done": "Saved {name} for paper size {paper}.",
     "compare_export_failed": "The export failed. Try again.",
     "compare_export_help": "SVG scales without losing sharpness and can be shared online. PDF is a one-page A3 or A2 sheet, whichever fits the comparison.",
-    "back_previous": "Back"
+    "back_previous": "Back",
+    "compare_match_previous": "Previous match",
+    "compare_match_next": "Next match",
+    "compare_match_count": "{n} of {total}",
+    "compare_match_more": "{n} of {total}+",
+    "compare_match_none": "No match"
   },
   "nl": {
     "chart_view_editions": "Bekijk edities", "chart_top_five": "Top 5",
@@ -213,7 +218,12 @@
     "compare_export_done": "{name} opgeslagen voor papierformaat {paper}.",
     "compare_export_failed": "De export is mislukt. Probeer het opnieuw.",
     "compare_export_help": "SVG schaalt zonder scherpte te verliezen en is online te delen. PDF is een pagina op A3 of A2, afhankelijk van wat bij de vergelijking past.",
-    "back_previous": "Terug"
+    "back_previous": "Terug",
+    "compare_match_previous": "Vorige treffer",
+    "compare_match_next": "Volgende treffer",
+    "compare_match_count": "{n} van {total}",
+    "compare_match_more": "{n} van {total}+",
+    "compare_match_none": "Geen treffer"
   },
   "it": {
     "chart_view_editions": "Visualizza edizioni", "chart_top_five": "Top 5",
@@ -321,7 +331,12 @@
     "compare_export_done": "{name} salvato per il formato carta {paper}.",
     "compare_export_failed": "Esportazione non riuscita. Riprova.",
     "compare_export_help": "L'SVG si ingrandisce senza perdere nitidezza e si può condividere online. Il PDF è un foglio A3 o A2, a seconda di ciò che serve al confronto.",
-    "back_previous": "Indietro"
+    "back_previous": "Indietro",
+    "compare_match_previous": "Risultato precedente",
+    "compare_match_next": "Risultato successivo",
+    "compare_match_count": "{n} di {total}",
+    "compare_match_more": "{n} di {total}+",
+    "compare_match_none": "Nessun risultato"
   },
   "fr": {
     "chart_view_editions": "Voir les éditions", "chart_top_five": "Top 5",
@@ -429,7 +444,12 @@
     "compare_export_done": "{name} enregistré pour le format de papier {paper}.",
     "compare_export_failed": "L'export a échoué. Réessayez.",
     "compare_export_help": "Le SVG s'agrandit sans perdre en netteté et peut être partagé en ligne. Le PDF est une feuille A3 ou A2, selon la taille de la comparaison.",
-    "back_previous": "Retour"
+    "back_previous": "Retour",
+    "compare_match_previous": "Résultat précédent",
+    "compare_match_next": "Résultat suivant",
+    "compare_match_count": "{n} sur {total}",
+    "compare_match_more": "{n} sur {total}+",
+    "compare_match_none": "Aucun résultat"
   },
   "de": {
     "chart_view_editions": "Ausgaben ansehen", "chart_top_five": "Top 5",
@@ -537,7 +557,12 @@
     "compare_export_done": "{name} für das Papierformat {paper} gespeichert.",
     "compare_export_failed": "Der Export ist fehlgeschlagen. Versuche es erneut.",
     "compare_export_help": "SVG lässt sich ohne Schärfeverlust vergrößern und online teilen. PDF ist ein Blatt in A3 oder A2, je nach Größe des Vergleichs.",
-    "back_previous": "Zurück"
+    "back_previous": "Zurück",
+    "compare_match_previous": "Vorheriger Treffer",
+    "compare_match_next": "Nächster Treffer",
+    "compare_match_count": "{n} von {total}",
+    "compare_match_more": "{n} von {total}+",
+    "compare_match_none": "Kein Treffer"
   },
   "es": {
     "chart_view_editions": "Ver ediciones", "chart_top_five": "Top 5",
@@ -645,6 +670,11 @@
     "compare_export_done": "{name} guardado para el tamaño de papel {paper}.",
     "compare_export_failed": "La exportación ha fallado. Inténtalo de nuevo.",
     "compare_export_help": "El SVG se amplía sin perder nitidez y se puede compartir en línea. El PDF es una hoja A3 o A2, según lo grande que sea la comparación.",
-    "back_previous": "Volver"
+    "back_previous": "Volver",
+    "compare_match_previous": "Resultado anterior",
+    "compare_match_next": "Resultado siguiente",
+    "compare_match_count": "{n} de {total}",
+    "compare_match_more": "{n} de {total}+",
+    "compare_match_none": "Sin resultados"
   }
 }

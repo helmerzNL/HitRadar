@@ -246,3 +246,55 @@ def test_back_link_keeps_a_fallback_and_a_translated_label_for_returning(monkeyp
                     assert f"<span>{copy['back']}</span>" in html
 
     asyncio.run(check())
+
+
+def test_compare_search_finds_artist_or_title_positions(tmp_path):
+    store = Charts(tmp_path / "charts.sqlite3")
+    store.initialize()
+    edition = store.save(
+        "Top",
+        1990,
+        0,
+        [
+            {"position": 1, "artist": "Abba", "title": "Waterloo"},
+            {"position": 2, "artist": "Queen", "title": "Bohemian Rhapsody"},
+            {"position": 3, "artist": "Abba", "title": "Fernando"},
+        ],
+    )
+    assert store.compare_search(edition, "abba") == {"positions": [1, 3], "more": False}
+    assert store.compare_search(edition, "Rhapsody")["positions"] == [2]
+    assert store.compare_search(edition, "abba", limit=1) == {"positions": [1], "more": True}
+    assert store.compare_search(edition, "nobody")["positions"] == []
+    assert store.compare_search(edition, "   ")["positions"] == []
+
+
+def test_compare_search_api_validates_input(monkeypatch, tmp_path):
+    monkeypatch.setenv("HITRADAR_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        Auth,
+        "account_for_token",
+        lambda _, token: (
+            {"id": token, "name": token, "avatar": False, "owner": False} if token == "member" else None
+        ),
+    )
+
+    async def check():
+        async with app.create_app().test_app() as instance:
+            store = instance.app.extensions["import_jobs"].charts
+            one = store.save("Top", 1990, 0, rows("A", "B"))
+            client = instance.app.test_client(use_cookies=False)
+            member = {"Cookie": "hitradar-local=member"}
+            url = f"/api/charts/compare/search?edition={one}&q="
+            assert (await client.get(url + "A")).status_code == 401
+            response = await client.get(url + "Artist%20B", headers=member)
+            assert response.status_code == 200
+            assert (await response.get_json())["positions"] == [2]
+            for bad in (
+                url,
+                url + "x" * 101,
+                "/api/charts/compare/search?q=a",
+                "/api/charts/compare/search?edition=zz&q=a",
+            ):
+                assert (await client.get(bad, headers=member)).status_code == 400, bad
+
+    asyncio.run(check())

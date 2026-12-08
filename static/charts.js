@@ -285,7 +285,17 @@
           return;
         }
       }
-      const data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
+      let data;
+      try {
+        data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
+      } catch (error) {
+        // Returning from a track or artist page can hit the list while the connection is still waking up;
+        // one quiet retry keeps the list from staying empty with a failure message.
+        if (error.name === "AbortError" || error.message !== copy.failure) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        if (current !== revision) return;
+        data = await json(`/api/charts/library?${params}`, { signal: controller.signal });
+      }
       if (current !== revision) return;
       cursor = data.next;
       showRows(entries, data.rows, append);
