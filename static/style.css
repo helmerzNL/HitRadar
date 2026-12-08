@@ -959,7 +959,7 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .compare-search { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0.3em; margin-top: 0.3em; }
 .compare-search input { min-width: 0; height: 2.4em; padding: 0 0.5em; font-size: 0.8em; }
 .compare-step { min-width: 2.4em; height: 2.4em; padding: 0; font-size: 0.7em; }
-.compare-count { grid-column: 1 / -1; min-height: 1.2em; color: var(--muted); font-size: 0.75em; font-variant-numeric: tabular-nums; }
+.compare-head .compare-count[role="status"] { margin-top: 0; grid-column: 1 / -1; height: 1.5em; line-height: 1.5em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 0.75em; font-variant-numeric: tabular-nums; }
 .is-dense .compare-search { display: none; }
 .compare-row.is-match { border-color: var(--selection-border); background: var(--selection); }
 .compare-row.is-current { border-color: var(--primary); box-shadow: 0 0 0 2px var(--ring); }
