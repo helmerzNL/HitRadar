@@ -262,6 +262,26 @@
     }
   }
 
+  // The list keeps its search and filters in the address (and in this tab's session), so "Back" from a track or
+  // artist page brings you to the same list instead of an empty one.
+  function rememberList(params) {
+    const state = new URLSearchParams();
+    for (const name of ["q", "chart", "year_from", "year_to", "week_from", "week_to"]) {
+      if (params.get(name)) state.set(name, params.get(name));
+    }
+    if (params.get("sort") && params.get("sort") !== "year") state.set("sort", params.get("sort"));
+    if (params.get("direction") === "asc") state.set("direction", "asc");
+    const language = new URLSearchParams(location.search).get("lang");
+    if (language) state.set("lang", language);
+    const address = location.pathname + (state.size ? `?${state}` : "");
+    history.replaceState(history.state, "", address);
+    try {
+      sessionStorage.setItem("hitradar.list", address);
+    } catch {
+      // Storage can be unavailable; the address alone still works.
+    }
+  }
+
   async function loadRows(append = false) {
     const current = ++revision;
     libraryRequest?.abort();
@@ -279,6 +299,7 @@
       params.set("direction", params.has("descending") ? "desc" : "asc");
       params.delete("descending");
       params.set("offset", append ? cursor : 0);
+      if (!append) rememberList(params);
       for (const [from, to] of [["year_from", "year_to"], ["week_from", "week_to"]]) {
         if (params.get(from) && params.get(to) && Number(params.get(from)) > Number(params.get(to))) {
           status.textContent = copy.editionError;
@@ -381,6 +402,13 @@
           search.elements[name].value = value;
         }
       }
+      const text = search.elements.q;
+      if (text && requested.get("q")) text.value = requested.get("q").slice(0, 100);
+      const sort = requested.get("sort");
+      if (sort && search.elements.sort && Array.from(search.elements.sort.options).some((o) => o.value === sort)) {
+        search.elements.sort.value = sort;
+      }
+      if (search.elements.descending) search.elements.descending.checked = requested.get("direction") !== "asc";
       initialFilters = false;
     }
     el("chart-names")?.replaceChildren(
