@@ -974,6 +974,15 @@ def create_app():
             abort(404)
         return jsonify(result)
 
+    @app.get("/api/charts/compare/search")
+    async def chart_compare_search():
+        if not await auth.signed_in():
+            abort(401)
+        edition, query = request.args.get("edition", ""), request.args.get("q", "").strip()
+        if not re.fullmatch(r"[a-f0-9]{32}", edition) or not 1 <= len(query) <= 100:
+            abort(400)
+        return jsonify(await finish_thread(charts.compare_search, edition, query))
+
     @app.get("/api/charts/<edition>/entries")
     async def chart_entries(edition):
         if not await auth.signed_in():
