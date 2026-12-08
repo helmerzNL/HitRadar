@@ -68,6 +68,14 @@
     } catch {
       origin = "";
     }
+    let list = "";
+    try {
+      list = sessionStorage.getItem("hitradar.list") || "";
+    } catch {
+      list = "";
+    }
+    // Without a usable earlier page, the link goes to the list as the visitor last left it.
+    if (list.startsWith("/?") || list === "/") back.href = list;
     if (origin === window.location.origin && window.history.length > 1) {
       back.querySelector("span").textContent = back.dataset.previous;
       back.addEventListener("click", (event) => {
