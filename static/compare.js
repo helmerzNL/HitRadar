@@ -19,6 +19,8 @@
   let pinned = null;
   let request = 0;
   let fitted = false;
+  const searches = new Map();
+  let pendingFocus = null;
   const DEFAULTS = { big_up: "#1a7f37", small_up: "#7bc47f", big_down: "#c62828", small_down: "#f0a35e", threshold: 10 };
   const STORAGE = "hitradar.compareColours";
   let settings = { ...DEFAULTS };
@@ -147,7 +149,9 @@
     const ticket = ++request;
     if (ids.length < 2) return hideBoard(copy.compareEmpty);
     if (new Set(ids).size !== ids.length) return hideBoard(copy.compareDuplicate);
-    setStatus(copy.loading, true);
+    if (!pendingFocus) setStatus(copy.loading, true);
+    // Keep the board's height while a new window loads so the page below does not jump up and down.
+    if (!board.hidden) board.style.minHeight = `${board.offsetHeight}px`;
     try {
       const query = new URLSearchParams([...ids.map((id) => ["edition", id]), ["start", start], ["limit", limit]]);
       const response = await fetch(`/api/charts/compare?${query}`, { cache: "no-store" });
@@ -156,15 +160,166 @@
       if (ticket !== request) return;
       current = { ...data, start, limit };
       render();
+      if (pendingFocus) {
+        const target = pendingFocus;
+        pendingFocus = null;
+        showMatch(target.id);
+      }
       if (data.editions.length > 3 && !fitted) {
         fitted = true;
         fit();
       }
+      board.style.minHeight = "";
       setStatus("");
     } catch (error) {
       if (ticket !== request) return;
+      board.style.minHeight = "";
       console.warn("Could not compare chart editions", error);
       hideBoard(copy.failure);
+    }
+  }
+
+  function searchState(id) {
+    if (!searches.has(id)) searches.set(id, { query: "", matches: [], index: -1, more: false, timer: 0, ticket: 0 });
+    return searches.get(id);
+  }
+
+  function searchForm(column) {
+    const state = searchState(column.id);
+    const form = make("form", "compare-search");
+    form.setAttribute("role", "search");
+    form.dataset.edition = column.id;
+    const input = make("input");
+    input.type = "search";
+    input.maxLength = 100;
+    input.placeholder = copy.search;
+    input.value = state.query;
+    input.setAttribute("aria-label", `${copy.search} \u00b7 ${column.chart} ${label(column)}`);
+    const up = make("button", "secondary compare-step", "\u25b2");
+    const down = make("button", "secondary compare-step", "\u25bc");
+    for (const [button, text_] of [[up, copy.compareMatchPrevious], [down, copy.compareMatchNext]]) {
+      button.type = "button";
+      button.setAttribute("aria-label", text_);
+      button.title = text_;
+    }
+    const count = make("span", "compare-count");
+    count.setAttribute("role", "status");
+    form.append(input, up, down, count);
+    input.addEventListener("input", () => {
+      clearTimeout(state.timer);
+      state.timer = setTimeout(() => search(column.id, input.value), 250);
+    });
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      clearTimeout(state.timer);
+      if (input.value.trim() !== state.query) search(column.id, input.value);
+      else step(column.id, 1);
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        step(column.id, event.key === "ArrowDown" ? 1 : -1);
+      }
+    });
+    up.addEventListener("click", () => step(column.id, -1));
+    down.addEventListener("click", () => step(column.id, 1));
+    renderSearch(column.id, form);
+    return form;
+  }
+
+  function renderSearch(id, form) {
+    const target = form || board.querySelector(`.compare-search[data-edition="${id}"]`);
+    if (!target) return;
+    const state = searchState(id);
+    const [up, down] = target.querySelectorAll("button");
+    up.disabled = down.disabled = state.matches.length < 2;
+    const count = target.querySelector(".compare-count");
+    if (!state.query) count.textContent = "";
+    else if (!state.matches.length) count.textContent = copy.compareMatchNone;
+    else {
+      count.textContent = text(state.more ? copy.compareMatchMore : copy.compareMatchCount,
+        { n: state.index + 1, total: state.matches.length });
+    }
+  }
+
+  function markMatches() {
+    if (!current) return;
+    current.editions.forEach((column, index) => {
+      const state = searches.get(column.id);
+      const matches = new Set(state?.matches || []);
+      const currentPosition = state?.matches[state.index];
+      for (const row of board.querySelectorAll(`.compare-row[data-column="${index}"]`)) {
+        const position = Number(row.dataset.position);
+        row.classList.toggle("is-match", matches.has(position));
+        row.classList.toggle("is-current", position === currentPosition);
+      }
+    });
+  }
+
+  async function search(id, value) {
+    const state = searchState(id);
+    const query = value.trim();
+    const ticket = ++state.ticket;
+    state.query = query;
+    state.matches = [];
+    state.index = -1;
+    state.more = false;
+    markMatches();
+    renderSearch(id);
+    if (!query) return;
+    try {
+      const response = await fetch(`/api/charts/compare/search?${new URLSearchParams({ edition: id, q: query })}`,
+        { cache: "no-store" });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      if (ticket !== state.ticket) return;
+      state.matches = data.positions;
+      state.more = data.more;
+      state.index = data.positions.length ? 0 : -1;
+      renderSearch(id);
+      showMatch(id);
+    } catch (error) {
+      if (ticket !== state.ticket) return;
+      console.warn("Could not search the chart edition", error);
+      renderSearch(id);
+    }
+  }
+
+  function step(id, delta) {
+    const state = searchState(id);
+    if (state.matches.length < 2) return;
+    state.index = (state.index + delta + state.matches.length) % state.matches.length;
+    renderSearch(id);
+    showMatch(id);
+  }
+
+  // Scrolls the column to the current match; a match outside the shown positions moves the window first.
+  function showMatch(id) {
+    const state = searchState(id);
+    const position = state.matches[state.index];
+    if (!current || position === undefined) return;
+    const index = current.editions.findIndex((column) => column.id === id);
+    if (index < 0) return;
+    const { start, limit } = current;
+    if (position < start || position >= start + limit) {
+      pendingFocus = { id };
+      startInput.value = String(Math.max(1, position - Math.floor(limit / 3)));
+      load(false);
+      return;
+    }
+    markMatches();
+    const row = board.querySelector(`.compare-row[data-column="${index}"][data-position="${position}"]`);
+    if (!row) return;
+    pinned = row.dataset.track;
+    highlight(pinned);
+    // Move only the board, instantly: a smooth page scroll lagged behind quick taps on the arrows and made
+    // the whole page sweep up and down.
+    const box = board.getBoundingClientRect();
+    const spot = row.getBoundingClientRect();
+    board.scrollTop += spot.top - box.top - (board.clientHeight - spot.height) / 2;
+    const view = row.getBoundingClientRect();
+    if (view.top < 0 || view.bottom > window.innerHeight) {
+      window.scrollBy(0, view.top - (window.innerHeight - view.height) / 2);
     }
   }
 
@@ -181,7 +336,7 @@
       const part = make("section", "compare-column");
       part.setAttribute("aria-label", `${column.chart} · ${label(column)}`);
       const head = make("header", "compare-head");
-      head.append(make("strong", "", column.chart), make("span", "", label(column)));
+      head.append(make("strong", "", column.chart), make("span", "compare-edition", label(column)), searchForm(column));
       const list = make("ol", "compare-rows");
       list.setAttribute("role", "list");
       if (!column.rows.length) list.append(make("li", "compare-empty", copy.noResults));
@@ -251,6 +406,7 @@
     el("compare-previous").disabled = start <= 1;
     el("compare-next").disabled = columns.every((column) => column.entries <= end);
     draw();
+    markMatches();
   }
 
   function draw() {

@@ -746,6 +746,21 @@ class Charts:
                     positions.setdefault(row["track_id"], {})[row["edition_id"]] = row["position"]
             return {"editions": editions, "positions": positions}
 
+    def compare_search(self, edition_id, query, limit=500):
+        """Positions in one edition whose artist or title contains the query, best position first."""
+        needle = key(query)
+        if not needle:
+            return {"positions": [], "more": False}
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                """SELECT entries.position FROM entries JOIN tracks ON tracks.id = entries.track_id
+                WHERE entries.edition_id = ?
+                AND (instr(tracks.artist_key, ?) > 0 OR instr(tracks.title_key, ?) > 0)
+                ORDER BY entries.position LIMIT ?""",
+                (edition_id, needle, needle, limit + 1),
+            ).fetchall()
+        return {"positions": [row["position"] for row in rows[:limit]], "more": len(rows) > limit}
+
     def update_chart(self, chart_id, name, description, country, logo=None, *, remove_logo=False):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")

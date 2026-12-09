@@ -48,7 +48,7 @@
   </nav>
   <div id="compare-copy" hidden
     data-locale="{{ locale }}"
-    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'compare_board', 'compare_export_busy', 'compare_export_done', 'compare_export_failed', 'compare_export_help', 'compare_unchanged', 'compare_big_up', 'compare_small_up', 'compare_big_down', 'compare_small_down', 'no_results') %}
+    {% for name in ('week', 'failure', 'loading', 'compare_slot', 'compare_chart', 'compare_edition', 'compare_choose', 'compare_remove', 'compare_duplicate', 'compare_empty', 'compare_new', 'compare_new_label', 'compare_gone', 'compare_to', 'compare_range', 'compare_lines', 'search', 'compare_match_previous', 'compare_match_next', 'compare_match_count', 'compare_match_more', 'compare_match_none', 'compare_board', 'compare_export_busy', 'compare_export_done', 'compare_export_failed', 'compare_export_help', 'compare_unchanged', 'compare_big_up', 'compare_small_up', 'compare_big_down', 'compare_small_down', 'no_results') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
     {% endfor %}></div>
 </section>
