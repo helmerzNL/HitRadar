@@ -14,7 +14,28 @@
       <div class="spotlight-award" id="artist-award" hidden><small>{{ charts.best }}</small><strong id="artist-best"></strong>{{ icon("award") }}</div>
     </div>
   </div>
+  <form class="box artist-filter" id="artist-filter" aria-labelledby="artist-filter-title" hidden>
+    <h2 id="artist-filter-title">{{ charts.artist_filter }}</h2>
+    <div class="artist-filter__fields">
+      <div class="artist-filter__field"><label for="artist-filter-chart">{{ charts.chart }}</label><select id="artist-filter-chart"></select></div>
+      <div class="artist-filter__field"><label for="artist-filter-from">{{ charts.artist_from }}</label><select id="artist-filter-from"></select></div>
+      <div class="artist-filter__field"><label for="artist-filter-to">{{ charts.artist_to }}</label><select id="artist-filter-to"></select></div>
+      <button type="reset" class="secondary" id="artist-filter-reset">{{ charts.artist_reset }}</button>
+    </div>
+  </form>
   <div id="artist-summary" aria-live="polite"></div>
+  <section class="box artist-overview" id="artist-overview" aria-labelledby="artist-overview-title" hidden>
+    <h2 id="artist-overview-title">{{ charts.artist_overview }}</h2>
+    <div class="table-scroll">
+      <table class="artist-places">
+        <thead><tr>
+          <th scope="col">{{ charts.chart }}</th><th scope="col">{{ charts.stat_tracks }}</th><th scope="col">{{ charts.artist_entries_label }}</th>
+          <th scope="col">{{ charts.best }}</th><th scope="col">{{ charts.artist_period }}</th>
+        </tr></thead>
+        <tbody id="artist-overview-rows"></tbody>
+      </table>
+    </div>
+  </section>
   <div class="spotlight-columns">
     <section aria-labelledby="artist-tracks-title">
       <h2 id="artist-tracks-title">{{ charts.artist_tracks }}</h2>
@@ -34,6 +55,6 @@
   <audio id="artist-audio" preload="none"></audio>
 </section>
 <div id="chart-copy" hidden
-  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'stat_charts', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing', 'first_appearance', 'last_appearance', 'failure', 'empty', 'chart_journey', 'artist_chart_help', 'chart_help_label') %}
+  {% for name in ('chart', 'year', 'week', 'position', 'stat_tracks', 'stat_entries', 'stat_charts', 'best', 'artist_type', 'artist_country', 'artist_active', 'artist_genres', 'artist_links', 'artist_source', 'artist_unavailable', 'artist_missing', 'artist_disabled', 'loading', 'play', 'stop', 'no_preview', 'artist_entries', 'now_playing', 'first_appearance', 'last_appearance', 'failure', 'empty', 'chart_journey', 'artist_chart_help', 'chart_help_label', 'artist_all_charts', 'artist_no_match') %}
     data-{{ name | replace('_', '-') }}="{{ charts[name] }}"
   {% endfor %}></div>
