@@ -214,7 +214,9 @@ class Statistics(Analyses):
             if d["metric"] == "by_year":
                 ordered = sorted(groups.items(), key=lambda item: item[0])
             elif d["metric"] == "by_chart":
-                ordered = sorted(groups.items(), key=lambda item: (-item[1]["count"], chart_names[item[0]], item[0]))
+                ordered = sorted(
+                    groups.items(), key=lambda item: (-item[1]["count"], chart_names[item[0]], item[0])
+                )
             else:
                 ordered = sorted(
                     groups.items(),

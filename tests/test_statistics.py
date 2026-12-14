@@ -341,12 +341,17 @@ def test_artist_and_group_metrics_cover_one_or_more_charts(engine):
     assert tracks["groups"] == len(tracks["rows"]) == 3
 
     years = engine.run(definition("by_year"))
-    assert [(row["label"], row["count"], row["best"]) for row in years["rows"]] == [("2024", 4, 1), ("2025", 6, 1)]
+    assert [(row["label"], row["count"], row["best"]) for row in years["rows"]] == [
+        ("2024", 4, 1),
+        ("2025", 6, 1),
+    ]
     assert sum(row["share_pct"] for row in years["rows"]) == 100.0
 
     per_chart = engine.run(definition("by_chart"))
     assert [(row["label"], row["count"], row["editions"]) for row in per_chart["rows"]] == [
-        ("Annual", 6, 2), ("Weekly", 3, 2), ("Other", 1, 1),
+        ("Annual", 6, 2),
+        ("Weekly", 3, 2),
+        ("Other", 1, 1),
     ]
     assert per_chart["rows"][0]["artists"] == 3
 
