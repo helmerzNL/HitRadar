@@ -206,13 +206,21 @@
     el("empty").hidden = !result.empty;
     el("table").replaceChildren(); el("graph").replaceChildren();
     if (!result.empty) {
-      const genre = result.definition.metric === "genres";
-      const columns = genre ? ["genre", "count", "share_pct"] :
-        ["artist", "count", "tracks", "editions", "charts", "chart_names", "share_pct"];
+      const metric = result.definition.metric;
+      const genre = metric === "genres";
+      const columns = genre ? ["genre", "count", "share_pct"] : {
+        artist_tracks: ["artist", "tracks", "count", "best", "charts", "chart_names", "share_pct"],
+        artist_peak: ["artist", "best", "count", "tracks", "charts", "chart_names", "share_pct"],
+        top_tracks: ["label", "count", "best", "editions", "charts", "chart_names", "share_pct"],
+        by_year: ["label", "count", "artists", "tracks", "editions", "charts", "best", "share_pct"],
+        by_chart: ["label", "count", "artists", "tracks", "editions", "best", "share_pct"],
+      }[metric] || ["artist", "count", "tracks", "editions", "charts", "chart_names", "share_pct"];
+      const heading = (column) => column === "label" ? text(`col_${metric}`)
+        : column === "artists" ? text("distinct_artists") : text(column);
       const table = node("table", undefined, el("table"));
       node("caption", text(result.definition.metric), table);
       const head = node("tr", undefined, node("thead", undefined, table));
-      for (const column of columns) node("th", text(column), head).scope = "col";
+      for (const column of columns) node("th", heading(column), head).scope = "col";
       const body = node("tbody", undefined, table);
       for (const row of result.rows) {
         const tr = node("tr", undefined, body);
@@ -223,11 +231,11 @@
         }
       }
       if (result.definition.presentation === "both") {
-        const field = genre ? "share_pct" : result.definition.metric === "cross_charts" ? "charts" : "count";
+        const field = genre ? "share_pct" : { cross_charts: "charts", artist_tracks: "tracks" }[metric] || "count";
         const maximum = genre ? 100 : Math.max(1, ...result.rows.map((row) => row[field]));
         for (const row of result.rows) {
           const bar = node("div", undefined, el("graph"));
-          node("span", `${row.artist || row.genre || text("unknown")} · ${text(field)}: ${format.format(row[field])}`, bar)
+          node("span", `${row.label || row.artist || row.genre || text("unknown")} · ${text(field)}: ${format.format(row[field])}`, bar)
             .className = "statistics-bar-label";
           const track = node("div", undefined, bar); track.className = "statistics-bar-track"; track.setAttribute("aria-hidden", "true");
           const fill = node("div", undefined, track); fill.className = "statistics-bar-fill";
