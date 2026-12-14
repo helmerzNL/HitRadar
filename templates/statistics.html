@@ -3,7 +3,7 @@
   <p>{{ statistics_copy.intro }}</p>
   <form id="statistics-form">
     <label>{{ statistics_copy.metric }}
-      <select id="statistics-metric">{% for metric in ("artists", "cross_charts", "genres") %}<option value="{{ metric }}">{{ statistics_copy[metric] }}</option>{% endfor %}</select>
+      <select id="statistics-metric">{% for metric in ("artists", "artist_tracks", "artist_peak", "cross_charts", "top_tracks", "by_year", "by_chart", "genres") %}<option value="{{ metric }}">{{ statistics_copy[metric] }}</option>{% endfor %}</select>
     </label>
     <p id="statistics-metric-help"></p>
     <h2>{{ statistics_copy.builder }}</h2>

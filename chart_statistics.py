@@ -7,7 +7,9 @@ from contextlib import closing
 from analyses import MAX_ENTRIES, Analyses, AnalysisProblem, identifier, integer
 from charts import key
 
-METRICS = {"artists", "cross_charts", "genres"}
+ARTIST_METRICS = {"artists", "cross_charts", "artist_tracks", "artist_peak"}
+GROUP_METRICS = {"top_tracks", "by_year", "by_chart"}
+METRICS = ARTIST_METRICS | GROUP_METRICS | {"genres"}
 FILTERS = {"charts", "years", "positions", "artist", "genre"}
 
 
@@ -105,7 +107,7 @@ class Statistics(Analyses):
             db.execute("BEGIN")
             self.check_references(db, d)
             records = db.execute(
-                f"""SELECT edition_id, track_id, MIN(position) AS position, artist, tracks.artist_key,
+                f"""SELECT edition_id, track_id, MIN(position) AS position, artist, tracks.title, tracks.artist_key,
                            editions.chart_id, year, week, artist_info.payload
                     FROM entries JOIN tracks ON tracks.id = track_id
                     JOIN editions ON editions.id = edition_id
@@ -182,6 +184,74 @@ class Statistics(Analyses):
                 for _, group in ordered[: d["limit"]]
             ]
             result["groups"] = len(groups)
+        elif d["metric"] in GROUP_METRICS:
+            groups = {}
+            for row, _ in cohort:
+                if d["metric"] == "top_tracks":
+                    ident = row["track_id"]
+                elif d["metric"] == "by_year":
+                    ident = row["year"]
+                else:
+                    ident = row["chart_id"]
+                group = groups.setdefault(
+                    ident,
+                    {
+                        "row": row,
+                        "count": 0,
+                        "best": row["position"],
+                        "artists": set(),
+                        "tracks": set(),
+                        "editions": set(),
+                        "charts": set(),
+                    },
+                )
+                group["count"] += 1
+                group["best"] = min(group["best"], row["position"])
+                group["artists"].add(row["artist_key"])
+                group["tracks"].add(row["track_id"])
+                group["editions"].add(row["edition_id"])
+                group["charts"].add(row["chart_id"])
+            if d["metric"] == "by_year":
+                ordered = sorted(groups.items(), key=lambda item: item[0])
+            elif d["metric"] == "by_chart":
+                ordered = sorted(
+                    groups.items(), key=lambda item: (-item[1]["count"], chart_names[item[0]], item[0])
+                )
+            else:
+                ordered = sorted(
+                    groups.items(),
+                    key=lambda item: (
+                        -item[1]["count"],
+                        item[1]["best"],
+                        item[1]["row"]["artist_key"],
+                        item[1]["row"]["title"],
+                        item[0],
+                    ),
+                )
+            rows = []
+            for ident, group in ordered[: d["limit"]]:
+                row = group["row"]
+                if d["metric"] == "top_tracks":
+                    label = f"{row['artist']} – {row['title']}"
+                elif d["metric"] == "by_year":
+                    label = str(ident)
+                else:
+                    label = chart_names[ident]
+                rows.append(
+                    {
+                        "label": label,
+                        "count": group["count"],
+                        "best": group["best"],
+                        "artists": len(group["artists"]),
+                        "tracks": len(group["tracks"]),
+                        "editions": len(group["editions"]),
+                        "charts": len(group["charts"]),
+                        "chart_names": sorted(chart_names[chart_id] for chart_id in group["charts"]),
+                        "share_pct": round(100 * group["count"] / len(cohort), 2),
+                    }
+                )
+            result["rows"] = rows
+            result["groups"] = len(groups)
         else:
             groups = {}
             for row, _ in cohort:
@@ -190,12 +260,14 @@ class Statistics(Analyses):
                     {
                         "artist": row["artist"],
                         "count": 0,
+                        "best": row["position"],
                         "tracks": set(),
                         "editions": set(),
                         "charts": set(),
                     },
                 )
                 group["count"] += 1
+                group["best"] = min(group["best"], row["position"])
                 group["tracks"].add(row["track_id"])
                 group["editions"].add(row["edition_id"])
                 group["charts"].add(row["chart_id"])
@@ -204,17 +276,17 @@ class Statistics(Analyses):
                 for artist_key, group in groups.items()
                 if d["metric"] != "cross_charts" or len(group["charts"]) >= 2
             ]
-            candidates.sort(
-                key=lambda item: (
-                    -len(item[1]["charts"]) if d["metric"] == "cross_charts" else -item[1]["count"],
-                    -item[1]["count"],
-                    item[0],
-                )
-            )
+            lead = {
+                "cross_charts": lambda group: -len(group["charts"]),
+                "artist_tracks": lambda group: -len(group["tracks"]),
+                "artist_peak": lambda group: group["best"],
+            }.get(d["metric"], lambda group: -group["count"])
+            candidates.sort(key=lambda item: (lead(item[1]), -item[1]["count"], item[0]))
             result["rows"] = [
                 {
                     "artist": group["artist"],
                     "count": group["count"],
+                    "best": group["best"],
                     "tracks": len(group["tracks"]),
                     "editions": len(group["editions"]),
                     "charts": len(group["charts"]),
