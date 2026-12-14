@@ -11,6 +11,14 @@ Loading a definition restores its block order and settings; running recalculates
   editions and charts per normalized imported artist credit. Collaborations remain together, not split.
 - **Artists in multiple charts:** only credits observed in at least two distinct selected charts.
   Sort by chart count, then appearance count, then normalized credit.
+- **Artists by number of tracks:** `artist_tracks`; sort by distinct tracks, then appearances, then credit. Includes highest position.
+- **Artists by highest position:** `artist_peak`; sort by best original rank, then appearances, then credit.
+- **Most-charted tracks:** `top_tracks`; one row per track with appearances, highest position, editions and charts.
+  Combine with the artist filter for the full track overview of one artist.
+- **Appearances per year:** `by_year`; one row per edition year, oldest first (the display limit keeps the earliest
+  years; narrow the year filter to see later ones). Combine with the artist filter for an artist's development.
+- **Comparison per chart:** `by_chart`; one row per selected chart with appearances, distinct artists/tracks,
+  editions and highest position. Select several (yearly) charts to compare them.
 - **Genre proportions:** locally cached MusicBrainz artist genres/tags, not verified track genres. No provider
   requests are made. Normalize and deduplicate labels; divide each track appearance equally among its labels.
   Missing labels contribute to a separate Unknown group. Display cache coverage as known/total appearances.
@@ -40,7 +48,7 @@ Duplicate track rows within an edition use the best imported rank before rank fi
 }
 ```
 
-`metric` is `artists`, `cross_charts` or `genres`; `presentation` is `both` or `table`.
+`metric` is `artists`, `cross_charts`, `artist_tracks`, `artist_peak`, `top_tracks`, `by_year`, `by_chart` or `genres`; `presentation` is `both` or `table`.
 An empty filter list means the whole library. At most one block per type; all blocks use AND.
 Charts within a block use OR (1–100 unique existing chart IDs). Years are inclusive edition years (1900–9999),
 not release years; positions are inclusive original ranks (1–10000). Artist is a normalized literal substring,

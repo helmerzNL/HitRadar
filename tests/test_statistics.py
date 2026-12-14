@@ -64,6 +64,7 @@ def test_appearances_distinct_counts_collaborations_and_cross_chart_order(engine
     assert result["rows"][0] == {
         "artist": "A",
         "count": 5,
+        "best": 1,
         "tracks": 2,
         "editions": 4,
         "charts": 2,
@@ -324,3 +325,34 @@ def test_javascript_syntax():
     node = shutil.which("node")
     if node:
         subprocess.run([node, "--check", str(app.ROOT / "static/statistics.js")], check=True)
+
+
+def test_artist_and_group_metrics_cover_one_or_more_charts(engine):
+    by_tracks = engine.run(definition("artist_tracks"))
+    assert by_tracks["rows"][0]["artist"] == "A" and by_tracks["rows"][0]["tracks"] == 2
+
+    peak = engine.run(definition("artist_peak"))
+    assert [row["best"] for row in peak["rows"]] == sorted(row["best"] for row in peak["rows"])
+    assert peak["rows"][-1]["artist"] == "A & B" and peak["rows"][-1]["best"] == 4
+
+    tracks = engine.run(definition("top_tracks", [{"type": "artist", "value": "A"}]))
+    assert tracks["rows"][0]["label"] == "A – One"
+    assert (tracks["rows"][0]["count"], tracks["rows"][0]["best"], tracks["rows"][0]["charts"]) == (4, 1, 2)
+    assert tracks["groups"] == len(tracks["rows"]) == 3
+
+    years = engine.run(definition("by_year"))
+    assert [(row["label"], row["count"], row["best"]) for row in years["rows"]] == [("2024", 4, 1), ("2025", 6, 1)]
+    assert sum(row["share_pct"] for row in years["rows"]) == 100.0
+
+    per_chart = engine.run(definition("by_chart"))
+    assert [(row["label"], row["count"], row["editions"]) for row in per_chart["rows"]] == [
+        ("Annual", 6, 2), ("Weekly", 3, 2), ("Other", 1, 1),
+    ]
+    assert per_chart["rows"][0]["artists"] == 3
+
+    limited = engine.run(definition("by_year", limit=1))
+    assert (len(limited["rows"]), limited["groups"]) == (1, 2)
+    chart_id = next(iter(engine.sources()))["id"] if hasattr(engine, "sources") else None
+    assert chart_id is not None
+    one = engine.run(definition("by_chart", [{"type": "charts", "ids": [chart_id]}]))
+    assert len(one["rows"]) == 1
