@@ -802,6 +802,17 @@ dialog::backdrop { background: var(--overlay); backdrop-filter: blur(2px); }
 .artist-places th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .artist-places td { padding: 6px 12px; border-bottom: 1px solid var(--border); }
 .artist-places tr:last-child td { border-bottom: 0; }
+.artist-filter { display: grid; gap: 12px; }
+.artist-filter h2 { font-size: var(--text-lg, 1.1rem); }
+.artist-filter__fields { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.artist-filter__field { display: grid; gap: 4px; min-width: 150px; flex: 1 1 150px; }
+.artist-filter__field label { color: var(--muted); font-size: var(--text-md); }
+.artist-overview { display: grid; gap: 12px; }
+.table-scroll { overflow-x: auto; }
+.artist-places th[scope="row"] { color: inherit; }
+.link-button { all: unset; cursor: pointer; color: var(--primary); font-weight: 600; overflow-wrap: anywhere; }
+.link-button:hover, .link-button:active { background: none; box-shadow: none; border: 0; color: var(--primary-strong); text-decoration: underline; }
+.link-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .artist-places__position { font-weight: 700; font-variant-numeric: tabular-nums; }
 .track-hero .play-button { width: 64px; height: 64px; }
 .artist-track__links { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-md); }

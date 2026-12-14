@@ -92,7 +92,10 @@
     el("artist-best").textContent = Number.isFinite(best) ? "#" + best : "";
     const appearances = tracks.flatMap((track) => track.appearances.map((place) => ({ ...place, title: track.title })))
       .sort((a, b) => a.year - b.year || a.week - b.week || a.position - b.position);
-    if (!appearances.length) return;
+    if (!appearances.length) {
+      el("artist-timeline").hidden = true;
+      return;
+    }
     const peak = appearances.reduce((previous, place) => place.position < previous.position ? place : previous);
     const milestones = [
       [copy.firstAppearance, appearances[0]],
@@ -188,7 +191,8 @@
     player.append(cover, meta);
     card.append(player);
 
-    if (track.appearances?.length) {
+    const buildHistory = (track) => {
+      if (!track.appearances?.length) return null;
       const history = node("section", "artist-track-history");
       history.setAttribute("aria-label", track.title + " · " + copy.chartJourney);
       const heading = node("div", "track-history__head");
@@ -235,8 +239,8 @@
       window.HitRadarChartHistory(select, plot, track.appearances, {
         ...copy, chartJourneyDescription: copy.artistChartHelp,
       }, select.id, 360);
-      card.append(history);
-    }
+      return history;
+    };
 
     const links = node("div", "artist-track__links");
     const term = encodeURIComponent(track.artist + " " + track.title);
@@ -246,6 +250,16 @@
       externalLink("https://music.apple.com/search?term=" + term, "Apple Music"),
     );
     card.append(links);
+    const subtitle = meta.querySelector("small");
+    let history = null;
+    card.update = (current) => {
+      const range = current.first_year === current.last_year ? current.first_year : current.first_year + "–" + current.last_year;
+      subtitle.textContent = message(copy.artistEntries, current.entries) + (current.entries ? " · " + range : "");
+      history?.remove();
+      history = buildHistory(current);
+      if (history) card.insertBefore(history, links);
+    };
+    card.update(track);
 
     let preview = null;
     play.addEventListener("click", async () => {
@@ -304,12 +318,133 @@
   }, { rootMargin: "200px" });
 
   const query = "?name=" + encodeURIComponent(name);
+  const cards = new Map();
+  const form = el("artist-filter");
+  const controls = { chart: el("artist-filter-chart"), from: el("artist-filter-from"), to: el("artist-filter-to") };
+  let allTracks = [];
+
+  function option(value, label) {
+    const item = node("option", "", label);
+    item.value = value;
+    return item;
+  }
+
+  // The selection is applied on the appearances the server already returned, so changing it is instant.
+  function select(tracks, { chart, from, to }) {
+    const active = Boolean(chart || from || to);
+    return tracks.map((track) => {
+      const appearances = track.appearances.filter((place) =>
+        (!chart || place.chart === chart) && (!from || place.year >= from) && (!to || place.year <= to));
+      const years = appearances.map((place) => place.year);
+      return {
+        ...track,
+        appearances,
+        entries: appearances.length,
+        first_year: Math.min(...years),
+        last_year: Math.max(...years),
+        best: appearances.length ? Math.min(...appearances.map((place) => place.position)) : null,
+      };
+    }).filter((track) => track.entries || !active)
+      .sort((a, b) => b.entries - a.entries || a.title.localeCompare(b.title));
+  }
+
+  function renderOverview(tracks) {
+    const charts = new Map();
+    for (const track of tracks) {
+      for (const place of track.appearances) {
+        const row = charts.get(place.chart) || { chart: place.chart, tracks: new Set(), entries: 0, best: Infinity, first: Infinity, last: -Infinity };
+        row.tracks.add(track.track_id);
+        row.entries += 1;
+        row.best = Math.min(row.best, place.position);
+        row.first = Math.min(row.first, place.year);
+        row.last = Math.max(row.last, place.year);
+        charts.set(place.chart, row);
+      }
+    }
+    const rows = [...charts.values()].sort((a, b) => b.entries - a.entries || a.chart.localeCompare(b.chart)).map((row) => {
+      const line = node("tr");
+      const first = node("th");
+      first.scope = "row";
+      const pick = node("button", "link-button", row.chart);
+      pick.type = "button";
+      pick.addEventListener("click", () => {
+        controls.chart.value = row.chart;
+        apply();
+      });
+      first.append(pick);
+      line.append(
+        first,
+        node("td", "", String(row.tracks.size)),
+        node("td", "", String(row.entries)),
+        node("td", "artist-places__position", "#" + row.best),
+        node("td", "", row.first === row.last ? String(row.first) : row.first + "–" + row.last),
+      );
+      return line;
+    });
+    el("artist-overview-rows").replaceChildren(...rows);
+    el("artist-overview").hidden = !rows.length;
+  }
+
+  function apply() {
+    const from = Number(controls.from.value) || 0;
+    const to = Number(controls.to.value) || 0;
+    if (from && to && from > to) {
+      // Keep the range valid by moving whichever bound was not just changed.
+      if (document.activeElement === controls.to) controls.from.value = String(to);
+      else controls.to.value = String(from);
+    }
+    const choice = {
+      chart: controls.chart.value,
+      from: Number(controls.from.value) || 0,
+      to: Number(controls.to.value) || 0,
+    };
+    const params = new URLSearchParams(location.search);
+    for (const [key, value] of Object.entries(choice)) {
+      if (value) params.set(key, String(value));
+      else params.delete(key);
+    }
+    history.replaceState(history.state, "", location.pathname + "?" + params.toString() + location.hash);
+    const shown = select(allTracks, choice);
+    renderSummary(shown);
+    renderOverview(shown);
+    const ids = new Set(shown.map((track) => track.track_id));
+    if (active && !ids.has(Number(active.dataset.id))) audio.pause();
+    el("artist-tracks").replaceChildren(...(shown.length
+      ? shown.map((track) => {
+        const card = cards.get(track.track_id);
+        card.update(track);
+        return card;
+      })
+      : [node("p", "muted", copy.artistNoMatch)]));
+  }
+
+  function setupFilter() {
+    const places = allTracks.flatMap((track) => track.appearances);
+    if (!places.length) return;
+    const params = new URLSearchParams(location.search);
+    const charts = [...new Set(places.map((place) => place.chart))].sort((a, b) => a.localeCompare(b));
+    const years = [...new Set(places.map((place) => place.year))].sort((a, b) => a - b);
+    controls.chart.replaceChildren(option("", copy.artistAllCharts), ...charts.map((chart) => option(chart, chart)));
+    for (const key of ["from", "to"]) {
+      controls[key].replaceChildren(option("", "–"), ...years.map((year) => option(String(year), String(year))));
+    }
+    if (charts.includes(params.get("chart"))) controls.chart.value = params.get("chart");
+    for (const key of ["from", "to"]) {
+      if (years.includes(Number(params.get(key)))) controls[key].value = params.get(key);
+    }
+    form.hidden = false;
+    form.addEventListener("change", apply);
+    form.addEventListener("reset", () => setTimeout(apply));
+  }
+
   json("/api/artists/tracks" + query)
     .then((tracks) => {
-      renderSummary(tracks);
-      el("artist-tracks").replaceChildren(...(tracks.length
-        ? tracks.map((track) => renderTrack(track, observer))
-        : [node("p", "muted", copy.empty)]));
+      allTracks = tracks;
+      for (const track of tracks) cards.set(track.track_id, renderTrack(track, observer));
+      for (const [id, card] of cards) card.dataset.id = String(id);
+      setupFilter();
+      apply();
+      if (!tracks.length) el("artist-tracks").replaceChildren(node("p", "muted", copy.empty));
     })
     .catch(() => el("artist-tracks").replaceChildren(node("p", "muted", copy.failure)))
     .finally(() => el("artist-tracks").setAttribute("aria-busy", "false"));
